@@ -1,0 +1,64 @@
+# TODO — behavior-pack
+
+> 新项目的待办。**Done when** 必须可复现；语句成立才算完成。
+
+## P0 — 先证明数据模型（不写引擎）
+
+- [ ] **B-001 选第一个 seam**
+  条件：低爆炸半径、消费者 1–3 个且已知、能录流量、无真实 PII、有人懂业务、几天能刻画完。
+  **Done when:** 一页候选评分（8 个条件）选出一个，并写明为什么不是另外两个。
+- [ ] **B-002 填 boundary 声明**
+  `pack/systems/<id>.boundary.yaml`：三个面、排除项、状态映射、环境、comparator。
+  **Done when:** `unknowns: []`，所有 store 已分类，每个排除项有理由 + risk_owner。
+- [ ] **B-003 录 20 条 trace**
+  覆盖 happy path、4xx、5xx/超时、幂等、下游失败。
+  **Done when:** `corpus/*.jsonl` 20 条，`sanitized: true`，可重放。
+- [ ] **B-004 手写 comparator 表**
+  **Done when:** 每个观察量有 mode + rule；每条归一化有理由和 owner。
+- [ ] **B-005 旧版 vs 新版手工 diff + 四分类**
+  **Done when:** 未声明行为零 unexplained diff；至少一条 `declared change` 被正确分类。
+- [ ] **B-006 数据模型结论**
+  **Done when:** 一页记录通过/失败信号。失败 → 改 `MODEL.md` 再试，不写引擎。
+
+## P1 — 最小引擎
+
+- [ ] **B-010 corpus loader + 校验**（缺 state/env 拒收，prod 未脱敏拒收）
+- [ ] **B-011 comparator registry 执行器**（exact / normalized / invariant / membership / distribution / sequence）
+- [ ] **B-012 diff 报告 + 四分类**（regression / declared change / ambiguity / known deviation）
+- [ ] **B-013 pack/boundary 机械校验**（结构、引用、`unknowns`、store 未分类）
+- [ ] **B-014 对账**：实际路由/页面/topic/store vs 声明面
+
+**Done when:** 一条命令跑完给定 `pack + corpus`，输出机器可读 diff 报告，退出码区分 clean / regression。
+
+## P2 — 测试与再生
+
+- [ ] **B-020 测试生成器**：从 pack 生成，信息隔离，不读实现；换 agent/模型
+- [ ] **B-021 冻结套件**：绑定 behavior id + `since`；按 `pack@version` 签入
+- [ ] **B-022 变更协议**：改测试需 pack diff 授权；削弱检测（哈希 / 变异分数）
+- [ ] **B-023 N 版本再生 + 歧义率**
+- [ ] **B-024 已知偏差 ledger** + 到期复核
+
+**Done when:** 一个 seam 上能演示三种情况：重构（旧测试全绿）、增量（新测试过、旧零 diff）、行为变更（只声明内失败）。
+
+## P3 — 体验与产品化
+
+- [ ] **B-030 CLI**：`bp check` / `bp diff` / `bp regen` / `bp accept`
+- [ ] **B-031 指标**：human minutes、diff noise、flaky、ambiguity、mutation score
+- [ ] **B-032 app**（Copilot SDK 或薄壳）：只在 loop 验证后做
+
+## 阻塞项（需要人拍板）
+
+- 遗留系统 owner 是谁；没有 owner 能否声明
+- 语料来源与脱敏责任人
+- UI 等价口径：语义 DOM 还是视觉 diff
+- 异步顺序口径：sequence 还是 multiset
+- 已知 bug 保留策略
+- 测试削弱检测方式
+- Copilot SDK 锁定 vs model-agnostic worker
+- shared state 两系统协调再生
+
+## 不做
+
+- 不在 specd 核心上扩展 `validate → demote`
+- 不先写 app/UI
+- 不先写再生引擎
