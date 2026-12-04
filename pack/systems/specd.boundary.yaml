@@ -10,9 +10,9 @@ version: 1
 declared_at: 2026-12-04
 
 source:
-  repo: ../specd
+  repo: legacy/specd
   commit: e90eb13c3b805d94813d390aa2e46aa432de2242
-  entry: tools/specd.py
+  entry: specd.py
   language: python
   python: "3.13.5"
   deps: stdlib-only

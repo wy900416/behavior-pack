@@ -20,7 +20,7 @@ class FrozenSuiteTest(unittest.TestCase):
         self.boundary = load_yaml(self.repo / "pack/systems/specd.boundary.yaml")
         self.pack = load_yaml(self.repo / "pack/behaviors/specd.pack.yaml")
         self.corpus = self.repo / "corpus/specd.cli.jsonl"
-        self.source = self.repo.parent / "specd/tools/specd.py"
+        self.source = self.repo / "legacy/specd/specd.py"
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
 

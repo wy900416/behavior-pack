@@ -16,7 +16,7 @@ class CheckCommandTest(unittest.TestCase):
         self.boundary = self.repo / "pack/systems/specd.boundary.yaml"
         self.pack = self.repo / "pack/behaviors/specd.pack.yaml"
         self.corpus = self.repo / "corpus/specd.cli.jsonl"
-        self.source = self.repo.parent / "specd/tools/specd.py"
+        self.source = self.repo / "legacy/specd/specd.py"
         self.traces = load_corpus(
             self.corpus,
             boundary=load_yaml(self.boundary), pack=load_yaml(self.pack),

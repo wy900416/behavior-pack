@@ -3,7 +3,7 @@
 - id: KD-001
   system: specd@e90eb13
   symptom: "hash / ctx / render on a missing input file raise an uncaught traceback and exit 1"
-  repro: "python3 ../specd/tools/specd.py hash corpus/fixtures/nope.slf"
+  repro: "python3 legacy/specd/specd.py hash corpus/fixtures/nope.slf"
   why_excluded: "the traceback embeds absolute paths and interpreter line numbers, so it is not a stable oracle"
   risk: "a regenerated implementation that returns a clean error is not flagged; the current crash is not treated as a defect"
   owner: yukun-wang

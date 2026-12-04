@@ -14,7 +14,7 @@ class AmbiguityTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[2]
         self.suite = load_suite(self.repo / "tests/frozen/specd.cli@1")
-        self.source = self.repo.parent / "specd/tools/specd.py"
+        self.source = self.repo / "legacy/specd/specd.py"
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
 

@@ -4,7 +4,7 @@ This is the P1 acceptance command:
 
     python3 -m engine.check pack/systems/specd.boundary.yaml \\
         pack/behaviors/specd.pack.yaml corpus/specd.cli.jsonl \\
-        --source ../specd/tools/specd.py
+        --source legacy/specd/specd.py
 
 It validates the declarations, loads the corpus, runs the CLI implementation for
 each trace (or consumes recorded actuals), applies the comparators, classifies

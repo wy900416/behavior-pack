@@ -30,7 +30,7 @@ python3 -m engine.frozen generate \
 
 ```bash
 python3 -m engine.frozen run tests/frozen/specd.cli@1 \
-  --source ../specd/tools/specd.py
+  --source legacy/specd/specd.py
 # suite specd.cli@1: 23/23 case(s) pass
 ```
 
@@ -74,7 +74,7 @@ python3 -m engine.known ledger/known-deviations.yaml --today 2027-02-01
 ```bash
 python3 -m engine.regenerate \
   --suite tests/frozen/specd.cli@1 \
-  --impl old=../specd/tools/specd.py \
+  --impl old=legacy/specd/specd.py \
   --impl risk=/tmp/bp-risk.py \
   --root .
 ```

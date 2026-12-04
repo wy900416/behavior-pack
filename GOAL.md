@@ -1,7 +1,7 @@
 # 行为再生层 — 目标
 
-> 这是行为再生层项目的起点目录，不属于 specd seed；可以整体复制到新工作区。
-> 配套：`MODEL.md`（数据模型）、`SPEC-TO-PORT.md`（specd 移植清单）。
+> 这是 behavior-pack 的目标与约束说明。
+> 配套：`MODEL.md`（数据模型）、`docs/GUIDE.md`（使用说明）。
 
 ## 一句话
 
@@ -85,9 +85,3 @@
 - 测试削弱检测：哈希、变异分数、还是人工签？
 - Copilot SDK 锁定 vs model-agnostic worker？
 - 共享 DB（shared state）的两个系统如何协调再生？
-
-## 与 specd 的关系
-
-- **specd**：高风险变更的审计 lane，保留记录、hash、fence、信息隔离。不承担吞吐。
-- **新系统**：提速 lane，行为包 + 语料 + 等价 + 再生。
-- 两者不要混在一个规则体系里：specd 的 validate→demote 与速度目标直接冲突。

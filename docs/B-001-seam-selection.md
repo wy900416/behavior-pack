@@ -1,6 +1,7 @@
 # B-001 — 首个 seam 选择
 
 > 状态：**已选 A：`specd` CLI**（2026-12-04，用户拍板）
+> 2026-12-04 更新：specd 已 vendored 到 `legacy/specd/specd.py`；下文 `../specd` 是当时的路径。
 > 判据来源：`TODO.md` B-001；补充条件来自 `GOAL.md` 不变量 1–2 与 `MODEL.md` §1 硬规则。
 > 本文件只记录选择依据，不是 boundary 声明；boundary 由 owner 签字后才生效。
 

@@ -1,57 +1,173 @@
-# behavior-pack — 行为再生层
+# behavior-pack
 
-这是行为再生层项目的**起点目录**，位于 specd 工作区内，但**不属于 specd seed**。可以整体复制到新工作区。
+**Behavior is the asset. Code is a build artifact.**
 
-## 状态（2026-12-04）
+behavior-pack is a framework for **behavior-driven regeneration**. You declare a
+system's boundary and behaviors, freeze real traces as an executable suite, and
+then verify independently written implementations against it. A regenerated
+implementation is accepted only if it reproduces the frozen behavior; every
+difference must be classified before it can land.
 
-- **P0 已通过**：seam = specd CLI；boundary、12 个 behaviors、23 条语料；23/23 replay clean。
-- **P1 最小引擎已通过**：`python3 -m engine.check ...` 一条命令输出机器可读 diff 报告，退出码区分 clean / regression。
-- **P2 测试与冻结层已通过**：生成器、冻结套件（`tests/frozen/specd.cli@1`，23/23）、变更审计、KD 到期、歧义率；三场景见 `tests/engine/test_p2_scenarios.py`。
-- `engine/regenerate` 有再生 prompt、歧义测量，并已完成一次隔离再生实验：两个实现者在 20 条训练上 20/20、3 条留出上 0/3、歧义率 2/12。报告见 [`docs/B-023-regeneration-experiment.md`](docs/B-023-regeneration-experiment.md)。
+It is not a code generator and not a spec language. It is the loop that makes
+regeneration safe and the evidence that "nothing changed" is true.
 
-## 文件
+## Why
 
-| 文件 | 内容 |
-|---|---|
-| `GOAL.md` | 目标、八条不变量、人的位置、验收标志、度量、风险 |
-| `MODEL.md` | 可落地的数据模型：边界声明、行为包、语料、比较器、冻结测试、diff 分类 |
-| `SPEC-TO-PORT.md` | specd 哪些机制直接搬、哪些改、哪些明确不搬；数据映射与最小骨架 |
+- Prose specs drift, and an agent can satisfy their letter without preserving the
+  behavior users depend on.
+- Tests written from an implementation tend to confirm that implementation, not
+  the system's contract.
+- Legacy behavior lives in traces, contracts, and edge cases that were never
+  written down.
+- Regeneration is only useful if there is an oracle that is independent of the
+  code being regenerated.
 
-## 怎么用
+behavior-pack makes the behavior pack that oracle, and turns every disagreement
+into a concrete question about the pack.
 
-```bash
-# 复制到新工作区根目录
-cp -r <specd>/behavior-pack/* /path/to/new-workspace/
-```
-
-然后：
-
-1. 读 `GOAL.md`，确认目标没有歧义。
-2. 读 `MODEL.md`，把 `pack/` 的目录和 YAML 结构立起来。
-3. 读 `SPEC-TO-PORT.md`，按表决定搬什么。
-4. P0/P1 已完成；引擎入口见 `docs/P1-engine.md`。下一步是 P2，**不要先写 UI**。
-
-## 新仓建议布局
+## The loop
 
 ```text
-pack/systems/*.boundary.yaml
-pack/behaviors/*.pack.yaml
-corpus/*.jsonl + snapshots/ + fixtures/
-tests/frozen/<pack>@<version>/
-contracts/
-ledger/
-engine/
-cli/            # 或 app/
+boundary + behavior pack + corpus
+                │
+          validate / reconcile
+                │
+           freeze a suite  ──────────────┐
+                │                        │
+     run an implementation               │
+                │                        │
+            compare  ◄───────────────────┘
+                │
+   classify: clean / declared change / regression / ambiguity / known deviation
 ```
 
-## 三条不要做
+## Core concepts
 
-- **不要先写 app/UI**：loop 没验证过，产品化的是想象。
-- **不要先写再生引擎**：先手工跑通一次"边界 → 语料 → 比较器 → diff"。
-- **不要直接改 specd 的核心来用**：它的 validate→demote 会和速度目标打架；把它当参考和移植源。
+| Concept | What it is |
+|---|---|
+| **Boundary** | What enters the system, what consumers observe, which stores exist, and which faces are explicitly unprotected. |
+| **Behavior pack** | Stable behavior ids with given/when/then, invariants, comparators, and executable examples. |
+| **Corpus** | Recorded or constructed traces: one complete input tuple and its expected observation. |
+| **Comparator** | How one observable is compared: exact by default; normalized or invariant only with a reason and an owner. |
+| **Frozen suite** | A content-addressed snapshot of a pack, its corpus, and the selected cases, signed in under `tests/frozen/`. |
+| **Change scope** | A declared set of behaviors allowed to differ. Anything outside it is a regression. |
+| **Known deviation** | An old behavior explicitly kept, with an owner and a review date. |
+| **Ambiguity** | A case where two independent implementations disagree. It is a pack question, not a verdict about who is right. |
 
-## 已定 / 待定
+## Quickstart
 
-已定：行为包为真相、边界由 owner 声明、同 input 同 output、等价关系按观察量声明、测试从行为包生成并冻结、新仓。
+Requirements: Python 3.10+ and PyYAML.
 
-待定（`GOAL.md` 风险清单）：遗留系统 owner、语料来源与脱敏、UI 等价口径、异步顺序口径、已知 bug 策略、测试削弱检测、SDK 锁定、shared state 协调。
+```bash
+git clone https://github.com/wy900416/behavior-pack.git
+cd behavior-pack
+python3 -m pip install -r requirements.txt
+
+# 1. Validate the declarations.
+python3 -m engine.validate \
+  pack/systems/specd.boundary.yaml \
+  pack/behaviors/specd.pack.yaml
+
+# 2. Run the implementation against the corpus.
+python3 -m engine.check \
+  pack/systems/specd.boundary.yaml \
+  pack/behaviors/specd.pack.yaml \
+  corpus/specd.cli.jsonl \
+  --source legacy/specd/specd.py
+
+# 3. Run the frozen suite.
+python3 -m engine.frozen run tests/frozen/specd.cli@1 \
+  --source legacy/specd/specd.py
+
+# 4. Run the framework's own tests.
+python3 -m unittest discover -s tests -t .
+```
+
+Expected: `23 clean`, `23/23 case(s) pass`, and `135 tests ... OK`.
+
+`engine.check` exits `0` when there is no regression, `1` on a regression, and
+`2` when the declarations, corpus, or observations are unusable.
+
+## Use it on your system
+
+1. **Pick one seam.** Low blast radius, one to three known consumers, no real
+   PII, and small enough to describe in a day.
+2. **Declare the boundary** in `pack/systems/<system>.boundary.yaml`: upstream
+   operations, user observables, downstream calls, outcome classes, stores,
+   environment, comparators, and explicit exclusions.
+3. **Write the behavior pack** in `pack/behaviors/<system>.pack.yaml`: stable
+   behavior ids, given/when/then, invariants, and examples.
+4. **Record at least 20 traces** in `corpus/<system>.jsonl`, covering every
+   declared outcome class, not just the happy path.
+5. **Declare comparators.** Default to exact. Any normalization needs a rule, a
+   reason, and an owner; any clock-derived value needs an explicit declaration.
+6. **Validate and run** with `engine.validate`, `engine.reconcile`, and
+   `engine.check`.
+7. **Freeze** the accepted behavior as a suite under `tests/frozen/`.
+8. **Change safely.** A suite change needs a `changes/<id>.yaml` scope and passes
+   `engine.frozen audit`. Removing a case or weakening a comparator is blocked.
+9. **Measure ambiguity.** Give a fresh agent/model only the pack, corpus, and
+   regeneration prompt; run `engine.regenerate` over the implementations.
+
+The full walkthrough, file formats, and command reference are in
+**[docs/GUIDE.md](docs/GUIDE.md)**.
+
+## What is in the box
+
+| Path | Role |
+|---|---|
+| `engine/corpus/` | Load and validate corpus traces against boundary and pack. |
+| `engine/compare/` | Comparator registry: exact, normalized, invariant, membership, distributional, sequence. |
+| `engine/classify/` | Diff report and five-class classification with change scopes. |
+| `engine/validate.py` | Mechanical boundary/pack validation. |
+| `engine/reconcile.py` | Declared commands/outcomes/behaviors/stores vs. the implementation and corpus. |
+| `engine/frozen/` | Generate, load, run, and audit content-addressed frozen suites. |
+| `engine/regenerate/` | Pairwise ambiguity measurement and a pack-only regeneration prompt. |
+| `engine/known.py` | Known-deviation ledger and expiry review. |
+| `engine/check.py` | One command over boundary + pack + corpus. |
+
+## Repository layout
+
+```text
+pack/systems/       boundary declarations
+pack/behaviors/     behavior packs
+corpus/             traces + fixtures
+tests/frozen/       frozen suites
+tests/engine/       framework tests
+changes/            change scopes
+ledger/             evidence, known deviations, experiments
+legacy/specd/       vendored implementation used by the bundled example
+engine/             the framework
+docs/               guide + design notes + reports
+```
+
+## Status
+
+- **P0 (data model)** passed: one seam, 12 behaviors, 23 traces, 23/23 replay.
+- **P1 (minimal engine)** passed: one command produces a machine-readable diff
+  and distinguishes clean from regression.
+- **P2 (tests, freeze, audit)** passed: frozen suite, change audit, known
+  deviations, ambiguity measurement, and the three acceptance scenarios
+  (refactor, increment, declared behavior change).
+- **P3 (CLI and metrics)** not started.
+
+The bundled example is a small CLI under [`legacy/specd`](legacy/specd/README.md).
+It is a test seam, not a framework dependency: delete it and the engine still
+works.
+
+## Design notes
+
+The long-form rationale and data model live in [`GOAL.md`](GOAL.md) and
+[`MODEL.md`](MODEL.md). They are currently in Chinese; the English guide is the
+entry point for using the framework.
+
+## Limitations
+
+- Regeneration is performed by an external agent or model; this repository
+  provides the contract, the freeze, and the verification, not the generator.
+- The built-in runner executes Python CLIs. Other protocols need a runner; the
+  comparison and classification layers are protocol-agnostic.
+- "Equivalent" means "equal under the declared comparators", not "correct".
+  Known deviations are explicit, not fixed.
+- The framework protects declared faces. Undeclared behavior is an accepted risk
+  signed by the boundary owner.

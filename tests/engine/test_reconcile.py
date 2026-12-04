@@ -40,7 +40,7 @@ class ReconcileTest(unittest.TestCase):
             self.repo / "corpus/specd.cli.jsonl",
             boundary=self.boundary, pack=self.pack, check_paths=True, root=self.repo,
         )
-        self.actual = scan_cli_commands_file(self.repo.parent / "specd/tools/specd.py")
+        self.actual = scan_cli_commands_file(self.repo / "legacy/specd/specd.py")
 
     def test_live_seam_reconciles(self):
         result = reconcile(self.boundary, self.pack, self.traces, actual_commands=self.actual)
@@ -101,7 +101,7 @@ class ReconcileTest(unittest.TestCase):
                 str(repo / "pack/systems/specd.boundary.yaml"),
                 str(repo / "pack/behaviors/specd.pack.yaml"),
                 str(repo / "corpus/specd.cli.jsonl"),
-                "--source", str(repo.parent / "specd/tools/specd.py"),
+                "--source", str(repo / "legacy/specd/specd.py"),
             ])
         self.assertEqual(code, 0)
         self.assertIn("0 error(s)", out.getvalue())

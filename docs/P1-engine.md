@@ -16,14 +16,14 @@ python3 -m engine.check \
   pack/systems/specd.boundary.yaml \
   pack/behaviors/specd.pack.yaml \
   corpus/specd.cli.jsonl \
-  --source ../specd/tools/specd.py
+  --source legacy/specd/specd.py
 
 # 3) 声明 vs 实际：命令来自 argparse 扫描，outcome/behavior/store 来自语料
 python3 -m engine.reconcile \
   pack/systems/specd.boundary.yaml \
   pack/behaviors/specd.pack.yaml \
   corpus/specd.cli.jsonl \
-  --source ../specd/tools/specd.py
+  --source legacy/specd/specd.py
 ```
 
 `engine.check` 的退出码：
