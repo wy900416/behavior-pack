@@ -149,6 +149,9 @@ docs/               guide + design notes + reports
 - **P2 (tests, freeze, audit)** passed: frozen suite, change audit, known
   deviations, ambiguity measurement, and the three acceptance scenarios
   (refactor, increment, declared behavior change).
+- **Pack v2** closes the three format gaps found by the regeneration experiment
+  (`ctx --format card`, `render --check` bad-marker wording, `digest --baseline`
+  diff); suite v2 is checked in and `CHG-2` audits clean.
 - **P3 (CLI and metrics)** not started.
 
 The bundled example is a small CLI under [`legacy/specd`](legacy/specd/README.md).

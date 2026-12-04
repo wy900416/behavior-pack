@@ -70,7 +70,7 @@ diff report and the exit code distinguishes clean from regression.
   never reads the implementation; varies by agent/model — `engine/frozen/generator.py`
   (template generation, no model in the loop); 11 tests.
 - [x] **B-021 Frozen suite**: binds behavior id + `since`; checked in per
-  `pack@version` — `tests/frozen/specd.cli@1`, 23 cases, 23/23 pass.
+  `pack@version` — `tests/frozen/specd.cli@1` and `@2`, 23 cases each, 23/23 pass each.
 - [x] **B-022 Change protocol**: test changes need pack-diff authorization;
   weakening detection (hash / mutation score) — `engine/frozen/audit.py`: change
   authorization + removal/weakening blocks; 8 tests.
@@ -80,6 +80,10 @@ diff report and the exit code distinguishes clean from regression.
   ambiguity 2/12; see `docs/B-023-regeneration-experiment.md`.
 - [x] **B-024 Known-deviation ledger + expiry review** —
   `ledger/known-deviations.yaml` + `engine/known.py` (expiry check, 7 tests).
+- [x] **B-025 Close the three pack gaps from the regeneration experiment** —
+  `pack@2` specifies the `ctx --format card` rendering, the `render --check`
+  bad-marker wording, and the `digest --baseline` diff format; suite v2 is
+  checked in; `CHG-2` audits with 0 errors.
 
 **Done when:** one seam can demonstrate three cases: refactor (old tests all
 green), increment (new tests pass, old zero diff), and behavior change (only

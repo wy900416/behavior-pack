@@ -4,6 +4,9 @@
 > 3 条用例留出，不进入它们的输入。目标不是“写一个能用的 specd”，而是回答：
 > **行为包是否足以让独立实现收敛？分叉处是不是包的缺口？**
 
+> **2026-12-04 更新**：报告里的三处缺口已由 pack@2 补上（`changes/CHG-2.yaml`，
+> `tests/frozen/specd.cli@2`）。本报告保留 pack@1 的原始结果；下一轮用 v2 重跑才能验证修补效果。
+
 ## 1. 协议
 
 | 项 | 内容 |
@@ -91,8 +94,8 @@ error: corpus/views/bad-marker.md: first line is not a specd-view provenance mar
 
 ## 5. 建议
 
-1. 把三条留出 trace 补进 pack/corpus（或每个格式变体加一个代表例子），然后重跑本实验；
-   预期留出从 0/3 上升。
+1. ~~把三条留出 trace 补进 pack/corpus~~ **已做（2026-12-04）**：pack@2 把 card 格式、bad-marker 文案、
+   digest diff 格式写进 `then`；suite v2 已签入，CHG-2 审计通过。下一步是重跑本实验验证留出是否上升。
 2. 对没有例子的格式，在 pack 里显式写 `unknowns` 或一行 canonical 期望，而不是让实现者猜。
 3. 至少跑 3–5 个实现、尽量跨模型；N=2 的 0.167 置信区间很宽。
 4. 保持“实现 vs 期望”和“实现 vs 实现”两条比较同时存在；只做后者会漏掉共同误读。

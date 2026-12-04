@@ -86,7 +86,7 @@ class P2ScenarioTest(unittest.TestCase):
             "captured_at": "2026-12-04T00:00:00Z",
         }
         rows_v2 = rows + [new_row]
-        pack_v2 = copy.deepcopy(self.pack)
+        pack_v2 = copy.deepcopy(self.suite_v1.pack)
         pack_v2["version"] = 2
         behavior = next(b for b in pack_v2["behaviors"] if b["id"] == "BEH-SPECD-002")
         behavior["examples"].append("TR-0024")

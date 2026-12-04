@@ -5,7 +5,7 @@
 # (MODEL.md §2 allows one or more executable examples per behavior).
 
 pack: specd/cli
-version: 1
+version: 2
 boundary: specd@1
 owner: yukun-wang
 updated_at: 2026-12-04
@@ -55,7 +55,19 @@ behaviors:
     title: ctx emits provenance and selected records
     given: a spec file, optional --req and --format
     when: ctx
-    then: provenance line with full sha256 and repo-relative source, then selected records
+    then: >-
+      ctx prints provenance, then selected records. Default/--format slf: "# specd-view
+      sha256:<full> spec=<id> status=<stage>/<status> source=<repo-relative path>", then
+      canonical SLF lines for spec, ctx, goal, req, asm, dec, conf, link (with --req, only
+      the matching req and the goals that map to it). --format card: "specd-view
+      sha:<first 12 hex> spec=<id> status=<stage>/<status> source=<repo-relative path>
+      sha256:<full>", then one card line per selected record: "spec <id> | <stage> | <status>
+      | <owner> | <summary>"; "ctx | <text>" plus " | non-goals: <a>; <b>"; "goal <id> |
+      <signal> | <scenario> | <expect> | <maps comma-separated>"; "req <id> | <p> | <s> |
+      G:<g> | W:<w> | T:<th>"; "asm <id> | <risk> | <conf> | <text>"; "dec <id> | q:<q> |
+      chose:<chosen> | why:<why> | alt:<a>; <b> | rev:<rev> | revisit:<revisit>"; "conf <id>
+      | other:<other> | <conflict> | options:<a>; <b> | resolution:<resolution>"; "link
+      <rel> -> <target>".
     examples: [TR-0009, TR-0010, TR-0011]
     invariants: [provenance-carries-full-sha256, source-is-repo-relative]
     comparators: [exit_code, stdout, stderr]
@@ -75,7 +87,14 @@ behaviors:
     title: render --check validates a saved view
     given: a saved view, its source, or a malformed view
     when: render --check
-    then: 0 ok, 1 stale or tampered, 2 unusable view
+    then: >-
+      0 ok prints "ok: <view>: matches <source> sha256:<hash>"; 1 stale prints "stale:
+      <view>: view records sha256:<expected>, but <source> is now sha256:<actual>"; 1
+      tampered body prints "block: <view>: view body does not match a fresh render of
+      <source>"; 2 unusable prints "error: <view>: first line is not a specd-view provenance
+      marker" when the first line has no marker, "error: <view>: marker source <raw> not
+      found" when the source is missing, and "error: <view>: <os-error>" when the view is
+      unreadable.
     examples: [TR-0013, TR-0014, TR-0015, TR-0016]
     invariants: [stale-view-fails, tampered-body-fails, bad-marker-is-unusable]
     comparators: [exit_code, stdout, stderr]
@@ -105,7 +124,15 @@ behaviors:
     title: digest compares against a baseline
     given: a root and a digest/2 baseline
     when: digest --baseline
-    then: 0 unchanged; 1 with per-record diff lines when records changed
+    then: >-
+      Without --baseline prints "digest/2 sha256:<aggregate> specs:<n>" and one sorted
+      "<spec-id>\t<canonical record>" line per record (hash records excluded). With
+      --baseline: 0 and "unchanged: <n> spec(s) match <baseline>" when equal; 1 when
+      changed. For one old and one new line of the same record, print `~ <type> <id>  <label>: "<old>" -> "<new>"` per changed field, with labels p=priority,
+      s=source, g=given, w=when, th=then, q=question, alt=alternatives, rev=reversible,
+      non_goals=non-goals; for a val record print "~ val (revalidated)  [<spec-id>]"; for
+      added/removed records print "+ <type> <id>  <summary>" / "- <type> <id>  <summary>";
+      for new/deleted specs print "+ spec <id> (new file)" / "- spec <id> (deleted)".
     examples: [TR-0019, TR-0020]
     invariants: [equal-baseline-is-zero-diff]
     comparators: [exit_code, stdout]

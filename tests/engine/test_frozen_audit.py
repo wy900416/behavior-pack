@@ -37,7 +37,7 @@ class FrozenAuditTest(unittest.TestCase):
         )
         return out
 
-    def change(self, behaviors=("BEH-SPECD-011",), status="accepted", pack="specd/cli@1"):
+    def change(self, behaviors=("BEH-SPECD-011",), status="accepted", pack="specd/cli@2"):
         return Change(
             change="CHG-1", pack=pack, boundary="specd@1",
             behaviors=frozenset(behaviors), status=status,
@@ -103,7 +103,7 @@ class FrozenAuditTest(unittest.TestCase):
         self.assertTrue(any("comparator" in error and "stdout" in error for error in result.errors), result.errors)
 
     def test_change_for_the_wrong_pack_is_rejected(self):
-        change = self.change(pack="specd/cli@2")
+        change = self.change(pack="specd/cli@9")
         result = audit_suite_change(self.base, self.base, change)
         self.assertTrue(any("targets pack" in error for error in result.errors), result.errors)
 

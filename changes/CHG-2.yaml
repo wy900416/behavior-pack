@@ -1,0 +1,8 @@
+change: CHG-2
+pack: specd/cli@2
+boundary: specd@1
+behaviors: [BEH-SPECD-005, BEH-SPECD-007, BEH-SPECD-010]
+reason: specify the card rendering, the bad-marker error wording, and the digest baseline diff format
+owner: yukun-wang
+status: accepted
+declared_at: 2026-12-04

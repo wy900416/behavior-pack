@@ -37,7 +37,9 @@ python3 -m engine.frozen run tests/frozen/specd.cli@1 \
 完整性：改任何快照文件都会在 `load_suite` 阶段因 sha256 不匹配而失败；`suite_hash` 由
 `suite/pack/boundary/generator/files` 计算，不包含 `created_at`，所以同一输入重新冻结得到同一个 hash。
 
-当前签入的 suite：`tests/frozen/specd.cli@1`（23 cases，12 behaviors，23/23 pass）。
+当前签入的 suite：
+- `tests/frozen/specd.cli@1`：pack@1，23 cases，23/23 pass（保留作审计/历史）。
+- `tests/frozen/specd.cli@2`：pack@2，23 cases，23/23 pass（当前）。
 
 ## 2. 变更审计（B-022）
 
@@ -55,6 +57,13 @@ python3 -m engine.frozen audit <old-suite> <new-suite> --change changes/CHG-1.ya
 - pack 或 boundary id 变化时，`change.pack` / `change.boundary` 必须指向新的 id。
 
 `changes/CHG-1.yaml` 目前是 `proposed`；把它当授权用会被审计拒绝。这是有意的。
+`changes/CHG-2.yaml` 是 `accepted`，用于 pack@1 → pack@2 的三处格式补齐：
+
+```bash
+python3 -m engine.frozen audit tests/frozen/specd.cli@1 tests/frozen/specd.cli@2 \
+  --change changes/CHG-2.yaml
+# audit: 3 changed behavior(s), 0 comparator change(s), 0 error(s)
+```
 
 ## 3. 已知偏差与到期复核（B-024）
 
@@ -102,7 +111,7 @@ python3 -m engine.regenerate.prompt \
 | 增量 | 临时 `pack@2` 加一条 `TR-0024`（`check` 目录错误） | 旧 suite 全绿；新 suite 24/24；旧语料行零变化；审计无 error |
 | 行为变更 | 实现改成 `risk=high` 标签 | 只有 `TR-0021` / `BEH-SPECD-011` 失败；分类为 declared change |
 
-增量场景的 `pack@2` 只在测试里临时生成，没有签入仓库。
+增量场景的 `pack@2` 只在测试里临时生成，没有签入仓库；真正的 `tests/frozen/specd.cli@2` 来自本节的格式补齐。
 
 ## 6. 限制
 
