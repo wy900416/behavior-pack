@@ -1,29 +1,31 @@
-# 数据模型（v1）
+# Data Model (v1)
 
-> v1 修订自 v0（2026-12-04），修掉 `docs/B-006-conclusion.md` §3 的 7 处缺口。
-> 核心没有变：**行为是资产，代码是构建产物；“同 input → 同 output”必须可判定。**
-> v0 → v1 的逐条变更和落地状态见 §9。
+> v1 revises v0 (2026-12-04) and closes the seven gaps in
+> `docs/B-006-conclusion.md` §3. The core is unchanged: **behavior is the asset,
+> code is a build artifact; "same input → same output" must be decidable.**
+> §9 lists every v0 → v1 change and its implementation status.
 
-## 0. 术语
+## 0. Terms
 
-| 术语 | 含义 |
+| Term | Meaning |
 |---|---|
-| 行为包（pack） | 一个可再生单元：behaviors + 例子 + 不变量 + 比较器 + 状态/环境引用 |
-| 边界声明（boundary） | 每系统一份：三个面、结果分类、排除项、状态映射、环境、comparator |
-| 语料（corpus） | 录制/构造的 trace，每条是一个完整 input tuple + 期望 output |
-| 观察量（observable） | 消费者能看到的一个输出面：HTTP status/body、stdout、exit code…… |
-| 比较器（comparator） | 某个观察量的等价模式与规则 |
-| 结果分类（outcome） | 该 seam 的成功/错误种类；语料必须每类都覆盖 |
-| 变更范围（change scope） | 一次变更允许触碰的 behavior 集合，是 diff 分类的输入 |
-| 已知偏差（known deviation） | 明确选择保留的旧行为，带 owner 和复核点 |
-| 冻结测试套件 | 某行为版本生成并签入的测试，作为回归判据 |
-| 再生 | 从 pack 生成实现；N 版本再生用于检测歧义 |
+| Behavior pack | A regenerable unit: behaviors + examples + invariants + comparators + state/environment references |
+| Boundary declaration | One per system: three faces, outcome classes, exclusions, state map, environment, comparators |
+| Corpus | Recorded or constructed traces; each is a complete input tuple + expected output |
+| Observable | One output surface a consumer can see: HTTP status/body, stdout, exit code, ... |
+| Comparator | The equivalence mode and rule for one observable |
+| Outcome class | A success/error class for the seam; the corpus must cover every class |
+| Change scope | The set of behaviors a change may touch; input to diff classification |
+| Known deviation | Old behavior deliberately kept, with an owner and a review point |
+| Frozen suite | Tests generated from a behavior version and checked in as the regression oracle |
+| Regeneration | Generating an implementation from the pack; N-version regeneration detects ambiguity |
 
-## 1. 系统边界声明
+## 1. System boundary declaration
 
-边界是**数据**，不是散文。它回答四个问题：谁进来、消费者看到什么、碰了哪些状态、允许什么差异。
+The boundary is **data**, not prose. It answers four questions: who enters, what
+consumers see, which state is touched, and what differences are allowed.
 
-`pack/systems/orders.boundary.yaml`：
+`pack/systems/orders.boundary.yaml`:
 
 ```yaml
 system: orders
@@ -50,14 +52,14 @@ faces:
       contract: contracts/inventory@5
       shared: true
 
-outcomes:                                 # 本 seam 的结果分类；语料必须每类至少一条
+outcomes:                                 # outcome classes for this seam; the corpus must cover each one
   success: "2xx"
   invalid-input: "4xx"
   server-error: "5xx"
   timeout: "no response within deadline"
   downstream-failure: "a downstream call fails"
 
-exclude:                                  # 未声明 = 不受保护；排除必须显式
+exclude:                                  # undeclared = unprotected; exclusions must be explicit
   - what: /admin/**
     why: internal ops only, no external consumer
     risk_owner: order-platform
@@ -66,17 +68,17 @@ exclude:                                  # 未声明 = 不受保护；排除必
     risk_owner: order-platform
     until: 2027-03
 
-state:                                    # 系统触碰的每个 store 都要在这里出现
+state:                                    # every store the system touches must appear here
   orders-db:
-    mode: inside                          # 快照进 input，删除后可从快照重建
+    mode: inside                          # snapshot into the input; can be rebuilt from the snapshot after deletion
     snapshot: pg_dump --table=orders
     reset: truncate
   inventory-db:
-    mode: shared                          # 两边都读写；必须有跨系统契约
+    mode: shared                          # both sides read/write; a cross-system contract is required
     contract: contracts/inventory@5
     note: never regenerate both sides at once
   redis-cache:
-    mode: outside                         # 别人的状态：回放请求/响应
+    mode: outside                         # someone else's state: replay requests/responses
     replay: vcr/cache
 
 env:
@@ -95,7 +97,7 @@ comparators:
   - path: response.body.order.created_at
     mode: normalized
     rule: mask-timestamp
-    clock: true                           # 该观察量来自时钟，必须有 reason + owner
+    clock: true                           # this observable comes from the clock; it needs reason + owner
     reason: the value is a wall-clock timestamp
     owner: order-platform
   - path: response.body.order.id
@@ -106,10 +108,11 @@ comparators:
   - path: effects.kafka.orders.created
     mode: sequence
 
-unknowns: []                              # 非空则不得声称等价
+unknowns: []                              # non-empty means no equivalence claim may be made
 ```
 
-同样的结构可以描述一个 CLI（`pack/systems/specd.boundary.yaml` 的片段）：
+The same structure describes a CLI (an excerpt from
+`pack/systems/specd.boundary.yaml`):
 
 ```yaml
 faces:
@@ -120,37 +123,46 @@ faces:
   user:
     - surface: terminal
       observables: [stdout, stderr, exit_code]
-  downstream: []                          # 空列表是合法的
+  downstream: []                          # empty list is valid
 outcomes:
   success: "exit 0"
   blocked: "exit 1"
   usage-error: "exit 2"
 state:
   repo-tree:
-    mode: read-only                       # 只读输入：不需要 reset，但不能被改写
+    mode: read-only                       # read-only input: no reset, but it must not be rewritten
     paths: "per trace, from the trace's state.paths"
 env:
   clock: real
 ```
 
-**硬规则**
+**Hard rules**
 
-- 每个被触碰的 store / 输入树必须在 `state` 里分类；未分类 → block。
-- `inside` 必须能 snapshot + reset；做不到就改成 `outside` 或先补能力。
-- `outside` 必须能 replay + 有契约；做不到，等价测试会 flaky。
-- `shared` 必须有跨系统契约，且两边不能同时再生。
-- `read-only` 的输入必须逐 trace 列出路径，且运行前后字节不变；需要 reset 说明它不是只读。
-- **时钟**：`env.clock.mode` 不是 `fixed` 时，每个从时钟读出的观察量都必须在 `comparators` 里
-  标 `clock: true`，并给出 `reason` + `owner`；没有这条声明 → block。`fixed` / `injectable`
-  的时钟允许 exact 比较。
-- **结果分类**：`outcomes` 里的每一类都必须被语料覆盖；语料里出现未声明的 outcome → block。
-  没列进 `outcomes` 的错误形态不受保护，是 owner 签下的风险。
-- 声明要和实际面对账：实际存在但未声明（且不在 exclude）→ block；声明了但无流量 → warn。
-- 改一条归属、排除项或 outcome 分类 = 行为包变更，走显式 diff。
+- Every store or input tree that is touched must be classified in `state`;
+  unclassified → block.
+- `inside` must support snapshot + reset; if it cannot, change it to `outside`
+  or add the capability first.
+- `outside` must support replay + a contract; otherwise equivalence tests will be
+  flaky.
+- `shared` must have a cross-system contract, and both sides must not be
+  regenerated at the same time.
+- A `read-only` input must list its paths per trace and stay byte-identical
+  before and after the run; needing a reset means it is not read-only.
+- **Clock**: when `env.clock.mode` is not `fixed`, every observable read from the
+  clock must be marked `clock: true` in `comparators` and carry `reason` +
+  `owner`; without that declaration → block. A `fixed` or `injectable` clock may
+  use exact comparison.
+- **Outcome classes**: every class in `outcomes` must be covered by the corpus;
+  a corpus outcome that is not declared → block. Error shapes not listed in
+  `outcomes` are unprotected and a risk the owner signs.
+- Reconcile declarations with the real surface: exists but undeclared (and not in
+  `exclude`) → block; declared but no traffic → warn.
+- Changing an ownership, an exclusion, or an outcome class is a behavior-pack
+  change and goes through an explicit diff.
 
-## 2. 行为包
+## 2. Behavior pack
 
-`pack/behaviors/orders.create.pack.yaml`：
+`pack/behaviors/orders.create.pack.yaml`:
 
 ```yaml
 pack: orders/create
@@ -165,7 +177,7 @@ behaviors:
     given: inventory has the item
     when: POST /api/orders with a valid cart
     then: 201 + order id; exactly one orders.created event
-    examples: [TR-0001, TR-0002]          # corpus trace ids，不是独立文件
+    examples: [TR-0001, TR-0002]          # corpus trace ids, not separate files
     invariants: [one-event-per-order, order-id-unique]
     comparators: [response.status, effects.kafka.orders.created]
     since: 7
@@ -181,21 +193,27 @@ behaviors:
     since: 7
 ```
 
-**规则**
+**Rules**
 
-- behavior id 稳定、永不复用；删除行为要显式标注 `deprecated` 和 `replaced_by`。
-- `examples` 是 corpus 里的 trace id；每个 example 必须能解析到一条 `behavior` 相同的 trace，
-  每条 trace 只能属于一个 behavior。不再使用独立的 `examples/*.yaml`。
-- `since` 是引入该行为的行为包版本；测试和语料按它冻结。
-- 行为包版本在 behavior / 例子 / 不变量 / comparator / state / env / outcomes 任一变化时递增。
-- `boundary` 必须指向已存在的 `boundary@version`；指向不存在的版本 → block。
+- Behavior ids are stable and never reused; deleting a behavior requires an
+  explicit `deprecated` marker and its `replaced_by`.
+- `examples` are corpus trace ids; every example must resolve to a trace with the
+  same `behavior`, and each trace belongs to exactly one behavior. Separate
+  `examples/*.yaml` files are no longer used.
+- `since` is the pack version that introduced the behavior; tests and corpus are
+  frozen against it.
+- The pack version increments when any behavior, example, invariant, comparator,
+  state, environment, or outcome entry changes.
+- `boundary` must point to an existing `boundary@version`; a dangling version →
+  block.
 
-## 3. 语料条目
+## 3. Corpus entries
 
-一条语料 = 一个完整 input tuple。协议决定 `inbound` / `outbound` / `effects` 的字段，
-但四件事永远都在：**输入、下游、状态、环境**。
+One corpus entry = one complete input tuple. The protocol determines the fields
+inside `inbound` / `outbound` / `effects`, but four things are always present:
+**input, downstream, state, environment**.
 
-HTTP：
+HTTP:
 
 ```json
 {"id":"TR-0001","behavior":"BEH-ORDERS-001","boundary":"orders@3","outcome":"success",
@@ -208,7 +226,7 @@ HTTP：
  "source":"prod","sanitized":true,"captured_at":"2026-11-30T10:00:00Z"}
 ```
 
-CLI：
+CLI:
 
 ```json
 {"id":"TR-0001","behavior":"BEH-SPECD-001","boundary":"specd@1","outcome":"success",
@@ -221,71 +239,82 @@ CLI：
  "source":"hand","sanitized":true,"captured_at":"2026-12-04T00:00:00Z"}
 ```
 
-**规则**
+**Rules**
 
-- 一条语料 = 一个完整 input tuple；缺 `state`、`env` 或 `boundary` 的条目不可用。
-- `boundary`、`behavior`、`outcome` 三者必须能对上：behavior 属于该 boundary，outcome 在该
-  boundary 的 `outcomes` 里声明。
-- `state` 有两种合法形状：store → snapshot 引用（`inside` / `outside` / `shared`），
-  或只读 seam 的 `{"paths": [...]}`（对应 boundary 的 `mode: read-only`）。loader 统一成
-  `(store, ref)` 对。
-- `source` 是 `prod` / `test` / `hand`；`prod` 必须 `sanitized: true`。
-- 有状态行为用 trace 序列：同一 `"trace": "<id>"` 的多条按 `"step": 1..n` 首尾相接，
-  不是散装请求。
-- 语料是回归判据，冻结；新增语料不改旧条目（schema 迁移是一次显式变更，见 §9）。
+- One corpus entry = one complete input tuple; an entry missing `state`, `env`,
+  or `boundary` is unusable.
+- `boundary`, `behavior`, and `outcome` must agree: the behavior belongs to that
+  boundary, and the outcome is declared in that boundary's `outcomes`.
+- `state` has two valid shapes: a store → snapshot reference map (`inside` /
+  `outside` / `shared`), or `{"paths": [...]}` for a read-only seam (matching the
+  boundary's `mode: read-only`). The loader normalizes both into `(store, ref)`
+  pairs.
+- `source` is `prod` / `test` / `hand`; `prod` requires `sanitized: true`.
+- Stateful behaviors use trace sequences: several entries sharing
+  `"trace": "<id>"` and ordered by `"step": 1..n`, not loose requests.
+- The corpus is a regression oracle and is frozen; new entries must not rewrite
+  old ones (a schema migration is an explicit change; see §9).
 
-## 4. 比较器与 diff 分类
+## 4. Comparators and diff classification
 
-| 模式 | 适用 | 规则示例 |
+| Mode | Use for | Rule example |
 |---|---|---|
-| exact | 状态码、错误码、schema 字段、stdout | 必须相等 |
-| normalized | 时间戳、UUID、顺序、浮点 | 掩码后相等；必须写 `rule` |
-| invariant | 唯一性、总和、引用完整性 | 谓词成立 |
-| membership | 允许的合法变化 | 任意 6 位 base62 / 任意 UUID |
-| distributional | 延迟、采样 | p99 < 200ms |
-| sequence | 事件顺序、幂等 | 顺序一致 / 重复调用只产生一次副作用 |
+| exact | status codes, error codes, schema fields, stdout | must be equal |
+| normalized | timestamps, UUIDs, order, floats | mask both sides first; `rule` is required |
+| invariant | uniqueness, totals, referential integrity | predicate holds |
+| membership | allowed shapes | any 6-char base62 / any UUID |
+| distributional | latency, sampling | p99 < 200ms |
+| sequence | event order, idempotency | ordered / one side effect per repeated call |
 
-**比较器规则**
+**Comparator rules**
 
-- 默认 exact。任何 normalized / invariant / membership / distributional / sequence 都要给出
-  `rule`；任何放宽都要有 `reason` + `owner`（不变量 5）。
-- 路径是观察量内部的点分指针，例如 `response.body.order.id`、`stdout`、`effects.0.kind`。
-- 来自时钟的观察量必须同时满足两条：`clock: true`、`env.clock.mode` 不是 `fixed` 时不得用 exact。
-- 比较顺序固定：exit/status → 主输出 → 诊断输出。先报 diff，再分类；比较器不负责猜原因。
+- Default to exact. Any normalized / invariant / membership / distributional /
+  sequence comparator must provide a `rule`; any relaxation needs `reason` +
+  `owner` (invariant 5).
+- A path is a dotted pointer inside an observation, e.g.
+  `response.body.order.id`, `stdout`, `effects.0.kind`.
+- A clock-derived observable must satisfy both conditions: `clock: true`, and no
+  exact comparison while `env.clock.mode` is not `fixed`.
+- Comparison order is fixed: exit/status → primary output → diagnostic output.
+  Report the diff first, then classify; comparators do not guess causes.
 
-diff 只允许四类：
+A diff is one of exactly four classes:
 
-| 类 | 判定 | 动作 |
+| Class | Judgment | Action |
 |---|---|---|
-| regression | diff 的 behavior 不在本次 `change scope` 内，或行为不符合声明 | block |
-| declared change | behavior 在 scope 内，差异符合预期，且 change 已接受 | 更新 pack / 测试 / 语料 |
-| ambiguity | 独立再生之间不一致 | 开一个 behavior 问题，收敛后更新 pack |
-| known deviation | 旧 bug，明确选择保留 | `ledger/known-deviations.yaml` + 到期复核 |
+| regression | the behavior is outside this change scope, or the difference does not match the declaration | block |
+| declared change | the behavior is in scope, the difference is expected, and the change is accepted | update pack / tests / corpus |
+| ambiguity | independent regenerations disagree | open a behavior question; update the pack after convergence |
+| known deviation | an old bug deliberately kept | `ledger/known-deviations.yaml` + expiry review |
 
-**change scope 是数据**（`changes/CHG-1.yaml`）：
+**The change scope is data** (`changes/CHG-1.yaml`):
 
 ```yaml
 change: CHG-1
 pack: specd/cli@1
 boundary: specd@1
-behaviors: [BEH-SPECD-011]     # 只有这些 behavior 允许出现 declared change
+behaviors: [BEH-SPECD-011]     # only these behaviors may produce a declared change
 reason: add an explicit risk label to digest --risks output
 owner: yukun-wang
 status: proposed               # proposed / accepted / rejected
 declared_at: 2026-12-04
 ```
 
-- `scope.behaviors` 之外的任何 diff 都是 regression，即使“看起来像”预期变更。
-- change 未 `accepted` 时，scope 内的 diff 也只能算 proposed，不能自动更新语料或测试。
-- 一次 diff 运行产出一份机器可读记录（谁跑的、什么 commit、每条的 class），写入 `ledger/`。
+- Any diff outside `scope.behaviors` is a regression, even if it "looks like" the
+  intended change.
+- While a change is not `accepted`, in-scope diffs remain proposed and must not
+  auto-update the corpus or tests.
+- Every diff run produces a machine-readable record (who ran it, which commit,
+  each class) under `ledger/`.
 
-**known deviation 的固定字段**（`ledger/known-deviations.yaml`，每条）：
-`id`、`system`、`symptom`、`repro`、`why_excluded`、`risk`、`owner`、`review_by`，外加生命周期 `status`（open/closed）。
-缺任一字段 → 视为未记录，不得引用。
+**Fixed fields of a known deviation** (`ledger/known-deviations.yaml`, per entry):
+`id`, `system`, `symptom`, `repro`, `why_excluded`, `risk`, `owner`, `review_by`,
+plus the lifecycle field `status` (open/closed). A missing field means the entry
+is not recorded and must not be cited.
 
-## 5. 冻结测试与变更协议
+## 5. Frozen tests and the change protocol
 
-一条测试记录：
+A test record:
 
 ```json
 {"test":"test_create_order_201","behavior":"BEH-ORDERS-001","pack":"orders/create@7",
@@ -293,58 +322,73 @@ declared_at: 2026-12-04
  "change": null,"frozen_at":"2026-12-03T09:00:00Z"}
 ```
 
-**规则**
+**Rules**
 
-- 测试从 pack 生成，生成器**不读实现**；换 agent/模型生成，避免自我确认。
-- 测试按 `pack@version` 冻结并签入；不运行时现生成（否则预期会被悄悄改掉）。
-- 改测试必须由行为包 diff 授权：`change` 字段指向 `changes/<id>.yaml`；行为没变而测试变了
-  = 削弱判据 → block。
-- 变更分类决定旧测试的预期：
+- Tests are generated from the pack; the generator **does not read the
+  implementation**. Use a different agent/model to avoid self-confirmation.
+- Tests are frozen per `pack@version` and checked in; do not generate them at
+  runtime (otherwise expectations can be silently changed).
+- Changing a test must be authorized by a behavior-pack diff: the `change` field
+  points at `changes/<id>.yaml`. Tests changing while behavior does not =
+  weakening the oracle → block.
+- The change class determines what old tests should do:
 
-| 变更 | 旧测试 | 新测试 | 语料 |
+| Change | Old tests | New tests | Corpus |
 |---|---|---|---|
-| 重构 | 100% 保持通过 | 可选 | 零 diff |
-| 增量 | 全绿 | 覆盖新行为 | 旧部分零 diff |
-| 行为变更 | 只有 scope 内的 behavior 允许失败 | 更新对应测试 | 只允许 scope 内 diff |
-| 破坏性 | 消费者契约 + 迁移 | 更新 | 显式列出 |
+| Refactor | 100% stay green | optional | zero diff |
+| Increment | all green | cover the new behavior | zero diff on the old part |
+| Behavior change | only in-scope behaviors may fail | update the matching tests | diff only inside the scope |
+| Breaking | consumer contracts + migration | update | listed explicitly |
 
-## 6. 再生与歧义
+## 6. Regeneration and ambiguity
 
-- 同一 `pack@version` 用不同 agent/模型各生成一次实现。
-- 在语料上跑差分；分叉处 = pack 歧义，不是“谁对谁错”。
-- 歧义率 = 分叉行为数 / 已声明行为数。
-- 再生实现必须能“删掉再从 pack 重建”，否则不算可再生。
+- The same `pack@version` is used by different agents/models to generate one
+  implementation each.
+- Run the diff over the corpus; a fork is a pack ambiguity, not "who is right".
+- Ambiguity rate = diverging behaviors / declared behaviors.
+- A regenerated implementation must support "delete it and rebuild from the
+  pack"; otherwise it is not regenerable.
 
-## 7. 版本与证据链
+## 7. Versions and evidence chain
 
-- `boundary@version`、`pack@version`、`frozen suite`、`corpus snapshot` 四者互相引用。
-- 任何 pack 变更产出新的 `pack@version` 和新的冻结套件；旧套件保留用于审计。
-- 等价运行记录（谁跑的、什么 commit、哪些语料、结果）写入 `ledger/`，作为“没变”的证据；
-  机器可读的 diff 记录也要入库，而不只是报告里的引用。
+- `boundary@version`, `pack@version`, the frozen suite, and the corpus snapshot
+  reference each other.
+- Any pack change produces a new `pack@version` and a new frozen suite; old
+  suites are kept for audit.
+- Equivalence runs (who ran them, which commit, which corpus, the result) go to
+  `ledger/` as evidence of "unchanged"; machine-readable diff records must be
+  checked in, not only cited from a report.
 
-## 8. Concierge 验证（写引擎之前做）
+## 8. Concierge validation (before writing the engine)
 
-1. 选一个 seam，填一页 boundary：三个面、`outcomes`、`state`、`env`、comparators，`unknowns: []`。
-2. 录 20 条 trace，覆盖 `outcomes` 的每一类（不只是 happy path）。
-3. 手写 comparator 表：每个观察量有 mode + rule；所有放宽有 reason + owner；所有时钟观察量
-   标 `clock: true`。
-4. 定义一个 change scope，拿旧版和新版跑 diff，人工四分类。
-5. 通过标准：scope 外零 unexplained diff；至少一条 `declared change` 被正确分类；全程 < 1 天。
-6. 失败信号：下游不可回放、store 未分类、消费者未知、`outcomes` 有类无覆盖 → 先修声明/录制，
-   不要写引擎。
+1. Pick one seam and fill a one-page boundary: three faces, `outcomes`, `state`,
+   `env`, comparators, `unknowns: []`.
+2. Record 20 traces covering every class in `outcomes` (not only happy paths).
+3. Hand-write the comparator table: every observable has a mode + rule; every
+   relaxation has a reason + owner; every clock observable is marked
+   `clock: true`.
+4. Define a change scope, run old vs. new, and classify by hand into the four
+   classes.
+5. Pass criteria: zero unexplained diff outside the scope; at least one
+   `declared change` classified correctly; the whole exercise takes < 1 day.
+6. Failure signals: downstream cannot be replayed, a store is unclassified, a
+   consumer is unknown, or an `outcomes` class has no coverage → fix the
+   declaration or the recording; do not write the engine.
 
-## 9. v0 → v1 迁移
+## 9. v0 → v1 migration
 
-| # | v0 的问题 | v1 的修法 | 落地状态 |
+| # | v0 problem | v1 fix | Status |
 |---|---|---|---|
-| 1 | faces 是 HTTP+浏览器形状 | face 只声明 `protocol` / `surface` / `observables` / `operations`；CLI 用 `stdout, stderr, exit_code` | 已落地（`specd.boundary.yaml`） |
-| 2 | state 只有 inside / outside / shared | 增加 `read-only`：只读输入树，逐 trace 列 `paths`，不 reset | 已落地 |
-| 3 | 时钟只有 `env.clock: fixed` | 时钟观察量必须 `clock: true` + reason + owner；非 fixed 时钟禁止 exact | 已落地（C-04） |
-| 4 | 错误分类写死 4xx/5xx/timeout | 每个 boundary 自己声明 `outcomes`；语料必须覆盖每一类 | 已落地（success / blocked / usage-error） |
-| 5 | examples 指向独立 YAML，与 corpus 脱节 | `examples` 就是 corpus trace id；双向校验 | 已落地 |
-| 6 | 四分类缺 scope 数据结构 | `changes/<id>.yaml` 的 `behaviors` 列表是分类依据；未接受的 change 不能更新语料 | 结构已定，B-012 实现 |
-| 7 | known deviation 没有固定位置/字段 | `ledger/known-deviations.yaml` + 8 个必填字段 | 已落地（KD-001，B-024） |
+| 1 | faces were shaped like HTTP + browser | a face declares only `protocol` / `surface` / `observables` / `operations`; CLI uses `stdout, stderr, exit_code` | landed (`specd.boundary.yaml`) |
+| 2 | state had only inside / outside / shared | add `read-only`: an input tree listed per trace, no reset | landed |
+| 3 | clock was only `env.clock: fixed` | clock observables need `clock: true` + reason + owner; non-fixed clocks forbid exact | landed (C-04) |
+| 4 | error classes were hard-coded as 4xx/5xx/timeout | each boundary declares its own `outcomes`; the corpus must cover every class | landed (success / blocked / usage-error) |
+| 5 | examples pointed at separate YAML files and drifted from the corpus | `examples` are corpus trace ids; both directions are validated | landed |
+| 6 | the four classes had no scope data structure | the `behaviors` list in `changes/<id>.yaml` is the classification input; an unaccepted change cannot update the corpus | landed (`engine/classify/`) |
+| 7 | known deviations had no fixed location or fields | `ledger/known-deviations.yaml` + 8 required fields | landed (KD-001, B-024) |
 
-**破坏性变更**：语料新增必填 `outcome`；`state` 允许 `{"paths": [...]}` 形状；`outbound.exit`
-统一为 `outbound.exit_code`；pack 的 `examples` 从文件路径改为 trace id。现有 `specd/cli@1` 与 23 条语料已按 v1 迁移，
-行为本身零变化（见 `ledger/2026-12-04-replay.md` 与迁移后的重放记录）。
+**Breaking changes**: the corpus now requires `outcome`; `state` may use the
+`{"paths": [...]}` shape; `outbound.exit` is standardized as
+`outbound.exit_code`; pack `examples` changed from file paths to trace ids. The
+existing `specd/cli@1` and its 23 traces are migrated to v1 with zero behavior
+change (see `ledger/2026-12-04-replay.md` and the post-migration replay record).

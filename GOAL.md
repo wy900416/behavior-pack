@@ -1,87 +1,122 @@
-# 行为再生层 — 目标
+# behavior-pack — Goal
 
-> 这是 behavior-pack 的目标与约束说明。
-> 配套：`MODEL.md`（数据模型）、`docs/GUIDE.md`（使用说明）。
+> The goal and constraints of behavior-pack.
+> Companion documents: `MODEL.md` (data model), `docs/GUIDE.md` (usage).
 
-## 一句话
+## In one sentence
 
-**人声明行为，机器再生实现，用冻结的旧行为证明新版本没有改变不该改变的东西。**
-代码是可丢弃的构建产物，行为是资产。
+**Humans declare behavior, machines regenerate implementations, and frozen old
+behavior proves the new version did not change what it must not change.**
+Code is a disposable build artifact; behavior is the asset.
 
-## 为什么不能用 spec 当唯一验收标准
+## Why a spec cannot be the only acceptance criterion
 
-1. **Goodhart**：agent 会对字面最优——"response 包含短码"返回 `x` 也能过测试。
-2. **自我指涉**：spec、验收例子、conformance test 常由同一个 agent 从同一段描述生成，验证的是它自己的理解。
-3. **反馈滞后**：spec 在第一步冻结，验收在最后一步发生，改动成本指数上升。
-4. **遗留系统**：真正的约束是"别弄坏 X"，它藏在代码、数据和消费者里，写不进 prose。
+1. **Goodhart**: an agent optimizes for the literal text — "the response contains
+   a short code" passes even when it returns `x`.
+2. **Self-reference**: the spec, acceptance examples, and conformance tests are
+   often produced by the same agent from the same paragraph; the test verifies
+   its own interpretation.
+3. **Late feedback**: the spec freezes at step one and acceptance happens at the
+   end; the cost of change grows exponentially.
+4. **Legacy systems**: the real constraint is "do not break X", and it lives in
+   code, data, and consumers, not in prose.
 
-所以验收必须变成**可执行的行为等价**，不是文档。
+Acceptance therefore has to become **executable behavioral equivalence**, not a
+document.
 
-## 系统定义
+## System definition
 
-- **边界**：上游、用户、下游三个面 + 状态映射（inside / outside / shared）。由 owner 声明，并与实际面（路由、页面、topic、store）对账。
-- **input tuple**：请求/操作 + 下游回放（含失败/超时）+ 状态快照 + 环境（时钟、seed、配置、locale、auth）。
-- **output 账本**：响应 + 下游调用（端点、payload、顺序、次数、幂等）+ 用户可见状态 + 副作用。
-- **等价**：按观察量声明的 comparator（exact / normalized / invariant / membership / distribution / sequence）。默认 exact；归一化是逐条例外，必须写理由。
-- **再生**：实现从行为包生成；不同 agent/模型独立再生，分叉处 = 行为包歧义。
-- **测试**：从行为包生成，不从实现生成；绑定 behavior id + 比较模式；按行为版本冻结。
-- **回归**：旧测试 + 语料 + 消费者契约，三者缺一不可。
+- **Boundary**: upstream, user, and downstream faces plus a state map
+  (inside / outside / shared / read-only). Declared by the owner and reconciled
+  against the actual faces (routes, pages, topics, stores).
+- **Input tuple**: request/operation + downstream replay (including failures and
+  timeouts) + state snapshot + environment (clock, seed, config, locale, auth).
+- **Output ledger**: response + downstream calls (endpoint, payload, order,
+  count, idempotency) + user-visible state + side effects.
+- **Equivalence**: comparators declared per observable (exact / normalized /
+  invariant / membership / distributional / sequence). Default to exact;
+  normalization is a per-case exception and needs a written reason.
+- **Regeneration**: the implementation is generated from the behavior pack.
+  Different agents/models regenerate independently; a fork is a pack ambiguity.
+- **Tests**: generated from the behavior pack, not from the implementation;
+  bound to behavior id + comparison mode; frozen per behavior version.
+- **Regression**: old tests + corpus + consumer contracts — all three.
 
-## 八条不变量
+## Eight invariants
 
-1. 行为包是唯一真相，版本化；代码不是。
-2. 边界由 owner 声明；未声明的面不被保护，是 owner 签下的风险；排除项必须显式。
-3. "同 input" 必须把下游、状态、环境都算进 input，否则比较无定义。
-4. 优先确定性注入（clock、seed、ID、下游回放），归一化是例外和债。
-5. 默认 exact；每个归一化/放宽规则要有一条理由和一个 owner。
-6. 测试从行为包生成，信息隔离；改测试必须有行为包 diff 授权。
-7. diff 只分四类：`regression` / `declared change` / `ambiguity` / `known deviation`。
-8. 等价证明的是"没变"，不是"正确"；旧 bug 要显式列为已知偏差，不能默默再生。
+1. The behavior pack is the single source of truth, versioned; code is not.
+2. The boundary is declared by an owner. Undeclared faces are unprotected and a
+   risk the owner signs; exclusions must be explicit.
+3. "Same input" must include downstream, state, and environment; otherwise the
+   comparison is undefined.
+4. Prefer deterministic injection (clock, seed, ID, downstream replay);
+   normalization is an exception and a debt.
+5. Default to exact; every normalization or relaxation needs a reason and an
+   owner.
+6. Tests are generated from the pack with information isolation; changing a test
+   requires a pack-diff authorization.
+7. A diff is one of four classes: `regression` / `declared change` / `ambiguity`
+   / `known deviation`.
+8. Equivalence proves "unchanged", not "correct". Old bugs must be listed as
+   known deviations, never silently regenerated.
 
-## 人的位置
+## Where humans sit
 
-- **意图**：确认例子、非目标、参考（批量，一次 5 分钟）。
-- **品味**：看到原型才反应，放在原型阶段。
-- **风险**：不可逆、钱、PII、合规。
-- **抽样**：按周/月抽 behavior diff 和线上行为，不是逐次。
-- **owner 签边界声明**：哪些面受保护、哪些面自担风险。
+- **Intent**: confirm examples, non-goals, and references (batched, five minutes
+  at a time).
+- **Taste**: react to a prototype; place it in the prototype phase.
+- **Risk**: irreversible actions, money, PII, compliance.
+- **Sampling**: sample behavior diffs and production behavior weekly or monthly,
+  not per change.
+- **Owner signs the boundary**: which faces are protected, which risks are
+  accepted.
 
-例行变更的目标：**人工分钟数趋近于 0**。
+The target for routine changes: **human minutes approach zero**.
 
-## 达成的标志（可验收）
+## Acceptance signals
 
-- 一个真实遗留 seam：删掉实现，从行为包再生，旧语料零 diff（或只在声明范围内）。
-- 加一个新行为：旧测试全绿、旧语料零 diff、新例子通过、消费者契约通过，全程无人工验收。
-- 独立再生（换模型/agent）的歧义率低于阈值，且每次分叉都收敛成一条明确的 behavior 问题。
-- 例行变更人类介入中位数低于阈值；逃逸缺陷不高于现状；flaky 率可接受。
+- A real legacy seam: delete the implementation, regenerate from the pack, and
+  get zero diff on the old corpus (or only within the declared scope).
+- Add a behavior: old tests stay green, old corpus has zero diff, new examples
+  pass, and consumer contracts pass — with no manual acceptance.
+- Independent regeneration (different model/agent) has an ambiguity rate below
+  the threshold, and every fork converges into a concrete behavior question.
+- Median human involvement for routine changes is below the threshold; escaped
+  defects are no worse than today; the flaky rate is acceptable.
 
-## 非目标
+## Non-goals
 
-- 不是字节级相同：等价在声明的关系下。
-- 不是无人负责：责任从逐次审批转为定义规则、抽样、处理异常。
-- 不是一次完美的 spec：歧义靠再生分叉和差分暴露、收敛。
-- 不是替代产品判断：品味和风险永远归人，只是被压缩成少数、批量、便宜的决策点。
-- 不是对遗留系统跳过行为录制：没有语料和契约，再生就是重写。
+- Not byte-identical: equivalence is under the declared relations.
+- Not responsibility-free: responsibility moves from per-change approval to
+  defining rules, sampling, and handling exceptions.
+- Not a one-shot perfect spec: ambiguity is exposed and converged through
+  regeneration forks and diffs.
+- Not a replacement for product judgment: taste and risk stay with humans,
+  compressed into fewer, batched, cheaper decisions.
+- Not skipping behavior recording for legacy systems: without corpus and
+  contracts, regeneration is a rewrite.
 
-## 度量
+## Metrics
 
-| 指标 | 定义 | 方向 |
+| Metric | Definition | Direction |
 |---|---|---|
-| human minutes | 每个被接受的例行变更的人类介入分钟数（中位数） | ↓ |
-| escaped defects | 合并后发现的、未被语料/测试捕获的行为缺陷 | ≤ 现状 |
-| ambiguity rate | 独立再生之间行为分叉的行为占比 | ↓ |
-| diff noise | 误报 diff / 总 diff | ↓ |
-| flaky rate | 非确定性失败 / 总运行 | ↓ |
-| mutation score | 测试套件杀死的实现变异比例 | ↑ |
-| behavior coverage | 有冻结测试 + 语料的已声明行为占比 | ↑ |
+| human minutes | Human involvement per accepted routine change (median) | ↓ |
+| escaped defects | Behavior defects found after merge that the corpus/tests missed | ≤ status quo |
+| ambiguity rate | Share of behaviors that diverge between independent regenerations | ↓ |
+| diff noise | False-positive diffs / total diffs | ↓ |
+| flaky rate | Non-deterministic failures / total runs | ↓ |
+| mutation score | Share of implementation mutations killed by the suite | ↑ |
+| behavior coverage | Share of declared behaviors with a frozen suite + corpus | ↑ |
 
-## 风险与开放问题
+## Risks and open questions
 
-- 遗留系统的边界 owner 是谁？没有 owner 能不能声明？
-- 语料从哪来（网关日志 / APM / DB 快照），脱敏谁做？
-- UI 等价用语义 DOM 还是视觉 diff？阈值多少？
-- 异步/并发下，output 是序列还是 multiset？
-- 已知 bug 的"保留"策略：默认保留、显式列偏差？
-- 测试削弱检测：哈希、变异分数、还是人工签？
-- Copilot SDK 锁定 vs model-agnostic worker？
-- 共享 DB（shared state）的两个系统如何协调再生？
+- Who owns the boundary of a legacy system? Can a boundary be declared without an
+  owner?
+- Where does the corpus come from (gateway logs / APM / DB snapshots), and who
+  sanitizes it?
+- Is UI equivalence semantic DOM or visual diff? What threshold?
+- Under async/concurrency, is the output a sequence or a multiset?
+- Policy for keeping known bugs: keep by default, or list deviations explicitly?
+- Test weakening detection: hashes, mutation score, or manual sign-off?
+- Copilot SDK lock-in vs. a model-agnostic worker?
+- How do two systems that share a DB (shared state) coordinate regeneration?

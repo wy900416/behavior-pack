@@ -158,8 +158,8 @@ works.
 ## Design notes
 
 The long-form rationale and data model live in [`GOAL.md`](GOAL.md) and
-[`MODEL.md`](MODEL.md). They are currently in Chinese; the English guide is the
-entry point for using the framework.
+[`MODEL.md`](MODEL.md). [`TODO.md`](TODO.md) tracks the backlog and the
+done-when criteria.
 
 ## Limitations
 

@@ -1,71 +1,111 @@
 # TODO — behavior-pack
 
-> 新项目的待办。**Done when** 必须可复现；语句成立才算完成。
+> Backlog for behavior-pack. **Done when** must be reproducible; a task is done
+> only when its statement is true.
 
-## P0 — 先证明数据模型（不写引擎）
+## P0 — Prove the data model first (no engine code)
 
-- [x] **B-001 选第一个 seam** — 2026-12-04 选 A：`specd` CLI（`docs/B-001-seam-selection.md`）
-  条件：低爆炸半径、消费者 1–3 个且已知、能录流量、无真实 PII、有人懂业务、几天能刻画完。
-  **Done when:** 一页候选评分（8 个条件）选出一个，并写明为什么不是另外两个。
-- [x] **B-002 填 boundary 声明** — `pack/systems/specd.boundary.yaml`，`unknowns: []`，6 个文件已分类/排除
-  `pack/systems/<id>.boundary.yaml`：三个面、排除项、状态映射、环境、comparator。
-  **Done when:** `unknowns: []`，所有 store 已分类，每个排除项有理由 + risk_owner。
-- [x] **B-003 录 20 条 trace** — 23 条，12 behaviors，replay 23/23 clean（`ledger/2026-12-04-replay.md`）
-  覆盖 happy path、4xx、5xx/超时、幂等、下游失败。
-  **Done when:** `corpus/*.jsonl` 20 条，`sanitized: true`，可重放。
-- [x] **B-004 手写 comparator 表** — `docs/B-004-comparators.md`，1 条归一化（`index.generated_at`）带理由与 owner
-  **Done when:** 每个观察量有 mode + rule；每条归一化有理由和 owner。
-- [x] **B-005 旧版 vs 新版手工 diff + 四分类** — `docs/B-005-diff-report.md`：1 declared + 1 regression + 1 ambiguity + 1 known deviation，0 unexplained
-  **Done when:** 未声明行为零 unexplained diff；至少一条 `declared change` 被正确分类。
-- [x] **B-006 数据模型结论** — `docs/B-006-conclusion.md`：P0 通过；MODEL v0 对 CLI 有 7 处缺口，进 P1 前先修
-  **Done when:** 一页记录通过/失败信号。失败 → 改 `MODEL.md` 再试，不写引擎。
+- [x] **B-001 Pick the first seam** — 2026-12-04: chose A, the `specd` CLI
+  (`docs/B-001-seam-selection.md`).
+  Conditions: low blast radius, one to three known consumers, recordable
+  traffic, no real PII, someone who understands the business, and describable in
+  a few days.
+  **Done when:** a one-page score of eight conditions picks one and explains why
+  not the other two.
+- [x] **B-002 Fill the boundary declaration** — `pack/systems/specd.boundary.yaml`,
+  `unknowns: []`, all six exclusions classified with reasons.
+  `pack/systems/<id>.boundary.yaml`: three faces, exclusions, state map,
+  environment, comparators.
+  **Done when:** `unknowns: []`, every store classified, every exclusion has a
+  reason + risk_owner.
+- [x] **B-003 Record 20 traces** — 23 traces, 12 behaviors, 23/23 replay clean
+  (`ledger/2026-12-04-replay.md`).
+  Covers happy path, 4xx, 5xx/timeout, idempotency, and downstream failure.
+  **Done when:** 20 entries in `corpus/*.jsonl`, `sanitized: true`, replayable.
+- [x] **B-004 Hand-write the comparator table** — `docs/B-004-comparators.md`,
+  one normalization (`index.generated_at`) with a reason and an owner.
+  **Done when:** every observable has a mode + rule; every normalization has a
+  reason and an owner.
+- [x] **B-005 Old vs. new manual diff + four classes** — `docs/B-005-diff-report.md`:
+  1 declared + 1 regression + 1 ambiguity + 1 known deviation, 0 unexplained.
+  **Done when:** zero unexplained diffs outside the declared behavior; at least
+  one `declared change` classified correctly.
+- [x] **B-006 Data-model conclusion** — `docs/B-006-conclusion.md`: P0 passes;
+  MODEL v0 had seven gaps for CLI seams, to fix before P1.
+  **Done when:** a one-page record of pass/fail signals. On failure, fix
+  `MODEL.md` and retry; do not write the engine.
 
-## P0.5 — 模型修订（B-006 的后续）
+## P0.5 — Model revision (follow-up to B-006)
 
-- [x] **B-007 把 MODEL 修订到 v1** — 2026-12-04：`MODEL.md` §9 的 7 处缺口全部落地；specd 的 boundary/pack/corpus 已迁移，23/23 replay clean
-  **Done when:** v1 与现有 `specd` 产物一致；行为零变化。
+- [x] **B-007 Revise MODEL to v1** — 2026-12-04: all seven gaps in `MODEL.md` §9
+  are landed; specd's boundary/pack/corpus are migrated; 23/23 replay clean.
+  **Done when:** v1 is consistent with the existing specd artifacts; zero
+  behavior change.
 
-## P1 — 最小引擎
+## P1 — Minimal engine
 
-- [x] **B-010 corpus loader + 校验**（缺 state/env 拒收，prod 未脱敏拒收）— `engine/corpus/loader.py`，`tests/engine/test_corpus_loader.py`（16 tests）
-- [x] **B-011 comparator registry 执行器**（exact / normalized / invariant / membership / distribution / sequence）— `engine/compare/registry.py`，28 tests（44 total）
-- [x] **B-012 diff 报告 + 四分类**（regression / declared change / ambiguity / known deviation）— `engine/classify/`；change scope 数据 + JSON/Markdown 报告，19 tests
-- [x] **B-013 pack/boundary 机械校验**（结构、引用、`unknowns`、store 未分类）— `engine/validate.py` + CLI，17 tests
-- [x] **B-014 对账**：实际路由/页面/topic/store vs 声明面 — `engine/reconcile.py` + CLI（扫描 argparse choices、outcome/behavior/store 覆盖），12 tests
+- [x] **B-010 Corpus loader + validation** (reject missing state/env; reject
+  unsanitized prod) — `engine/corpus/loader.py`, `tests/engine/test_corpus_loader.py`
+  (16 tests).
+- [x] **B-011 Comparator registry executor** (exact / normalized / invariant /
+  membership / distributional / sequence) — `engine/compare/registry.py`, 28 tests
+  (44 total).
+- [x] **B-012 Diff report + four classes** (regression / declared change /
+  ambiguity / known deviation) — `engine/classify/`; change-scope data +
+  JSON/Markdown report, 19 tests.
+- [x] **B-013 Mechanical pack/boundary validation** (structure, references,
+  `unknowns`, unclassified stores) — `engine/validate.py` + CLI, 17 tests.
+- [x] **B-014 Reconciliation**: actual routes/pages/topics/stores vs. declared
+  faces — `engine/reconcile.py` + CLI (argparse choices, outcome/behavior/store
+  coverage), 12 tests.
 
-**Done when:** 一条命令跑完给定 `pack + corpus`，输出机器可读 diff 报告，退出码区分 clean / regression。
-**已达成：** `python3 -m engine.check ...`（23 clean / exit 0），见 `docs/P1-engine.md`。
+**Done when:** one command over a given `pack + corpus` outputs a machine-readable
+diff report and the exit code distinguishes clean from regression.
+**Achieved:** `python3 -m engine.check ...` (23 clean / exit 0), see
+`docs/P1-engine.md`.
 
-## P2 — 测试与再生
+## P2 — Tests and regeneration
 
-- [x] **B-020 测试生成器**：从 pack 生成，信息隔离，不读实现；换 agent/模型 — `engine/frozen/generator.py`（模板生成，无模型在环）；11 tests
-- [x] **B-021 冻结套件**：绑定 behavior id + `since`；按 `pack@version` 签入 — `tests/frozen/specd.cli@1`，23 cases，23/23 pass
-- [x] **B-022 变更协议**：改测试需 pack diff 授权；削弱检测（哈希 / 变异分数）— `engine/frozen/audit.py`：change 授权 + 移除/削弱阻断；8 tests
-- [x] **B-023 N 版本再生 + 歧义率** — `engine/regenerate/`：再生 prompt、pairwise diff、歧义率；真实实验（2 个隔离实现者，20 训练/3 留出）：训练 20/20、留出 0/3、歧义率 2/12，见 `docs/B-023-regeneration-experiment.md`
-- [x] **B-024 已知偏差 ledger** + 到期复核 — `ledger/known-deviations.yaml` + `engine/known.py`（到期检查，7 tests）
+- [x] **B-020 Test generator**: generated from the pack, information-isolated,
+  never reads the implementation; varies by agent/model — `engine/frozen/generator.py`
+  (template generation, no model in the loop); 11 tests.
+- [x] **B-021 Frozen suite**: binds behavior id + `since`; checked in per
+  `pack@version` — `tests/frozen/specd.cli@1`, 23 cases, 23/23 pass.
+- [x] **B-022 Change protocol**: test changes need pack-diff authorization;
+  weakening detection (hash / mutation score) — `engine/frozen/audit.py`: change
+  authorization + removal/weakening blocks; 8 tests.
+- [x] **B-023 N-version regeneration + ambiguity rate** — `engine/regenerate/`:
+  regeneration prompt, pairwise diff, ambiguity rate; real experiment (two
+  isolated implementers, 20 training / 3 held out): training 20/20, held-out 0/3,
+  ambiguity 2/12; see `docs/B-023-regeneration-experiment.md`.
+- [x] **B-024 Known-deviation ledger + expiry review** —
+  `ledger/known-deviations.yaml` + `engine/known.py` (expiry check, 7 tests).
 
-**Done when:** 一个 seam 上能演示三种情况：重构（旧测试全绿）、增量（新测试过、旧零 diff）、行为变更（只声明内失败）。
-**已达成：** `tests/engine/test_p2_scenarios.py`；增量场景用临时 `pack@2`。
+**Done when:** one seam can demonstrate three cases: refactor (old tests all
+green), increment (new tests pass, old zero diff), and behavior change (only
+declared failures).
+**Achieved:** `tests/engine/test_p2_scenarios.py`; the increment scenario uses a
+temporary `pack@2`.
 
-## P3 — 体验与产品化
+## P3 — Experience and productization
 
-- [ ] **B-030 CLI**：`bp check` / `bp diff` / `bp regen` / `bp accept`
-- [ ] **B-031 指标**：human minutes、diff noise、flaky、ambiguity、mutation score
-- [ ] **B-032 app**（Copilot SDK 或薄壳）：只在 loop 验证后做
+- [ ] **B-030 CLI**: `bp check` / `bp diff` / `bp regen` / `bp accept`
+- [ ] **B-031 Metrics**: human minutes, diff noise, flaky, ambiguity, mutation score
+- [ ] **B-032 app** (Copilot SDK or a thin shell): only after the loop is validated
 
-## 阻塞项（需要人拍板）
+## Blockers (need a human decision)
 
-- 遗留系统 owner 是谁；没有 owner 能否声明
-- 语料来源与脱敏责任人
-- UI 等价口径：语义 DOM 还是视觉 diff
-- 异步顺序口径：sequence 还是 multiset
-- 已知 bug 保留策略
-- 测试削弱检测方式
-- Copilot SDK 锁定 vs model-agnostic worker
-- shared state 两系统协调再生
+- Who owns a legacy system's boundary; can it be declared without an owner?
+- Corpus source and the sanitization owner
+- UI equivalence: semantic DOM or visual diff
+- Async ordering: sequence or multiset
+- Policy for keeping known bugs
+- Test weakening detection method
+- Copilot SDK lock-in vs. model-agnostic worker
+- Coordinating regeneration for two systems that share state
 
-## 不做
+## Out of scope
 
-- 不在 specd 核心上扩展 `validate → demote`
-- 不先写 app/UI
-- 不先写再生引擎
+- Do not extend a legacy spec store's `validate → demote` lifecycle
+- Do not build the app/UI first
+- Do not build the regeneration engine first
