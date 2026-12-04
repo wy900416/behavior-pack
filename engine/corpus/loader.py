@@ -115,6 +115,7 @@ def load_corpus(
     pack: dict,
     check_paths: bool = False,
     root: str | Path = ".",
+    text: str | None = None,
 ) -> list[Trace]:
     """Load and validate one JSONL corpus against its boundary and pack.
 
@@ -152,7 +153,8 @@ def load_corpus(
     raw_by_id: dict[str, dict] = {}
 
     try:
-        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        text = text if text is not None else Path(path).read_text(encoding="utf-8")
+        lines = text.splitlines()
     except OSError as exc:
         raise CorpusError([f"{path}: {exc}"]) from exc
 

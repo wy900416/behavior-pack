@@ -38,8 +38,8 @@
 
 ## P2 — 测试与再生
 
-- [ ] **B-020 测试生成器**：从 pack 生成，信息隔离，不读实现；换 agent/模型
-- [ ] **B-021 冻结套件**：绑定 behavior id + `since`；按 `pack@version` 签入
+- [x] **B-020 测试生成器**：从 pack 生成，信息隔离，不读实现；换 agent/模型 — `engine/frozen/generator.py`（模板生成，无模型在环）；11 tests
+- [x] **B-021 冻结套件**：绑定 behavior id + `since`；按 `pack@version` 签入 — `tests/frozen/specd.cli@1`，23 cases，23/23 pass
 - [ ] **B-022 变更协议**：改测试需 pack diff 授权；削弱检测（哈希 / 变异分数）
 - [ ] **B-023 N 版本再生 + 歧义率**
 - [ ] **B-024 已知偏差 ledger** + 到期复核

@@ -1,0 +1,128 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from engine.frozen import (
+    FILES,
+    SuiteError,
+    generate,
+    load_suite,
+    run_suite,
+)
+from engine.frozen.runner import main as run_main
+from engine.validate import load_yaml
+
+
+class FrozenSuiteTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = Path(__file__).resolve().parents[2]
+        self.boundary = load_yaml(self.repo / "pack/systems/specd.boundary.yaml")
+        self.pack = load_yaml(self.repo / "pack/behaviors/specd.pack.yaml")
+        self.corpus = self.repo / "corpus/specd.cli.jsonl"
+        self.source = self.repo.parent / "specd/tools/specd.py"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make_suite(self, name="suite", created_at="2026-12-04T00:00:00+00:00"):
+        out = self.root / name
+        manifest = generate(
+            self.boundary, self.pack, self.corpus, out,
+            root=self.repo, created_at=created_at,
+        )
+        return out, manifest
+
+    def test_generate_and_load(self):
+        out, manifest = self.make_suite()
+        self.assertEqual(set(manifest["files"]), set(FILES))
+        suite = load_suite(out)
+        self.assertEqual(suite.suite_id, "specd.cli@1")
+        self.assertEqual(len(suite.cases), 23)
+        self.assertEqual(len(suite.traces), 23)
+        self.assertEqual(len(suite.behavior_ids), 12)
+        self.assertEqual(manifest["generator"], "engine.frozen.generator@1")
+
+    def test_suite_hash_is_deterministic(self):
+        _, first = self.make_suite("a", "2026-12-04T00:00:00+00:00")
+        _, second = self.make_suite("b", "2026-12-04T00:00:00+00:00")
+        _, other_time = self.make_suite("c", "2026-12-05T00:00:00+00:00")
+        self.assertEqual(first["suite_hash"], second["suite_hash"])
+        self.assertEqual(first["suite_hash"], other_time["suite_hash"])
+        self.assertNotEqual(first["created_at"], other_time["created_at"])
+
+    def test_refuses_to_overwrite(self):
+        out, _ = self.make_suite()
+        with self.assertRaises(SuiteError):
+            generate(self.boundary, self.pack, self.corpus, out, root=self.repo)
+
+    def test_tampered_corpus_is_rejected(self):
+        out, _ = self.make_suite()
+        path = out / "corpus.jsonl"
+        path.write_text(path.read_text() + "\n", encoding="utf-8")
+        with self.assertRaises(SuiteError) as ctx:
+            load_suite(out)
+        self.assertIn("sha256", str(ctx.exception))
+
+    def test_tampered_boundary_is_rejected(self):
+        out, _ = self.make_suite()
+        path = out / "boundary.json"
+        data = json.loads(path.read_text())
+        data["owner"] = "someone-else"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(SuiteError):
+            load_suite(out)
+
+    def test_tampered_manifest_hash_is_rejected(self):
+        out, _ = self.make_suite()
+        path = out / "manifest.json"
+        data = json.loads(path.read_text())
+        data["suite_hash"] = "0" * 64
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(SuiteError) as ctx:
+            load_suite(out)
+        self.assertIn("suite_hash", str(ctx.exception))
+
+    def test_cases_bind_since(self):
+        out, _ = self.make_suite()
+        suite = load_suite(out)
+        behaviors = {b["id"]: b for b in self.pack["behaviors"]}
+        for case in suite.cases:
+            self.assertEqual(case.since, behaviors[case.behavior]["since"])
+
+    def test_run_against_the_recorded_implementation(self):
+        out, _ = self.make_suite()
+        suite = load_suite(out)
+        result = run_suite(suite, self.source, root=self.repo)
+        self.assertEqual(result.cases, 23)
+        self.assertEqual(result.failures, ())
+
+    def test_run_detects_a_regression(self):
+        out, _ = self.make_suite()
+        suite = load_suite(out)
+        source = self.source.read_text(encoding="utf-8")
+        needle = 'print(f"{category:<6}asm'
+        self.assertEqual(source.count(needle), 1)
+        mutant = self.root / "mutant.py"
+        mutant.write_text(source.replace(needle, 'print(f"risk={category} asm'), encoding="utf-8")
+        result = run_suite(suite, mutant, root=self.repo)
+        self.assertEqual(len(result.failures), 1)
+        self.assertEqual(result.failures[0].trace, "TR-0021")
+
+    def test_runner_cli_passes(self):
+        out, _ = self.make_suite()
+        self.assertEqual(run_main([str(out), "--source", str(self.source), "--root", str(self.repo)]), 0)
+
+    def test_checked_in_suite_exists_and_runs(self):
+        checked_in = self.repo / "tests/frozen/specd.cli@1"
+        if not checked_in.is_dir():
+            self.skipTest("checked-in suite not generated yet")
+        suite = load_suite(checked_in)
+        result = run_suite(suite, self.source, root=self.repo)
+        self.assertEqual(result.failures, ())
+
+
+if __name__ == "__main__":
+    unittest.main()

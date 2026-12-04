@@ -15,43 +15,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 
 from engine.classify import ClassificationError, ChangeError, classify, load_change
 from engine.compare import ComparatorError
 from engine.corpus import CorpusError, load_corpus
+from engine.runner import run_cli
 from engine.validate import ValidationError, load_yaml, validate
-
-
-def run_cli(source: str | Path, traces, root: str | Path) -> dict[str, dict]:
-    env = dict(os.environ)
-    env.update({
-        "LANG": "en_US.UTF-8",
-        "LC_ALL": "en_US.UTF-8",
-        "TZ": "UTC",
-        "PYTHONIOENCODING": "utf-8",
-        "PYTHONHASHSEED": "0",
-    })
-    source = Path(source).resolve()
-    root = Path(root)
-    actuals: dict[str, dict] = {}
-    for trace in traces:
-        argv = trace.inbound.get("argv") if isinstance(trace.inbound, dict) else None
-        if not isinstance(argv, list) or not argv:
-            raise ValueError(f"trace {trace.id}: inbound.argv must be a non-empty list")
-        proc = subprocess.run(
-            [sys.executable, str(source), *argv],
-            cwd=root, env=env, capture_output=True, text=True,
-        )
-        actuals[trace.id] = {
-            "exit_code": proc.returncode,
-            "stdout": proc.stdout,
-            "stderr": proc.stderr,
-        }
-    return actuals
 
 
 def load_actuals(path: str | Path) -> dict[str, dict]:
