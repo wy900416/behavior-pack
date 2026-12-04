@@ -55,7 +55,7 @@ ambiguity > clean > declared change > known deviation > regression
 ```
 
 `known deviations` 目前通过调用参数传入（`[{"id": "KD-001", "behaviors": [...]}]`），
-还没有从 `ledger/known-deviations.md` 解析。
+`engine/known.py` 已能加载与检查到期，但分类器仍通过参数接收结构化 KD，尚未自动接线。
 
 ## 3. 当前验证到哪
 

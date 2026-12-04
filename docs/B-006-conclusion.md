@@ -39,7 +39,7 @@
    v0 的 `examples: [examples/create-201.yaml]` 暗示独立文件。v1 应二选一并写清楚。
 6. **四分类缺“scope”数据结构**。P0 用一句自然语言 scope（`BEH-SPECD-011`）分类成功，
    但不可机械执行；P1 的 B-012 需要把 scope 变成数据。
-7. **known deviation 没有存放位置**。v0 只说“ledger 记录”，P0 落成 `ledger/known-deviations.md`；
+7. **known deviation 没有存放位置**。v0 只说“ledger 记录”，P0 落成 `ledger/known-deviations.md`，P2 迁移为 `ledger/known-deviations.yaml`；
    v1 应固定字段（观察、复现、风险、owner、复核点）。
 
 ## 4. 这次真正学到的东西

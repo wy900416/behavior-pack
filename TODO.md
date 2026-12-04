@@ -40,11 +40,12 @@
 
 - [x] **B-020 测试生成器**：从 pack 生成，信息隔离，不读实现；换 agent/模型 — `engine/frozen/generator.py`（模板生成，无模型在环）；11 tests
 - [x] **B-021 冻结套件**：绑定 behavior id + `since`；按 `pack@version` 签入 — `tests/frozen/specd.cli@1`，23 cases，23/23 pass
-- [ ] **B-022 变更协议**：改测试需 pack diff 授权；削弱检测（哈希 / 变异分数）
-- [ ] **B-023 N 版本再生 + 歧义率**
-- [ ] **B-024 已知偏差 ledger** + 到期复核
+- [x] **B-022 变更协议**：改测试需 pack diff 授权；削弱检测（哈希 / 变异分数）— `engine/frozen/audit.py`：change 授权 + 移除/削弱阻断；8 tests
+- [x] **B-023 N 版本再生 + 歧义率** — `engine/regenerate/`：再生 prompt、pairwise diff、歧义率；最小实验用手写变体（1/12），真模型再生未做
+- [x] **B-024 已知偏差 ledger** + 到期复核 — `ledger/known-deviations.yaml` + `engine/known.py`（到期检查，7 tests）
 
 **Done when:** 一个 seam 上能演示三种情况：重构（旧测试全绿）、增量（新测试过、旧零 diff）、行为变更（只声明内失败）。
+**已达成：** `tests/engine/test_p2_scenarios.py`；增量场景用临时 `pack@2`。
 
 ## P3 — 体验与产品化
 

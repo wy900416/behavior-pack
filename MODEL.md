@@ -260,7 +260,7 @@ diff 只允许四类：
 | regression | diff 的 behavior 不在本次 `change scope` 内，或行为不符合声明 | block |
 | declared change | behavior 在 scope 内，差异符合预期，且 change 已接受 | 更新 pack / 测试 / 语料 |
 | ambiguity | 独立再生之间不一致 | 开一个 behavior 问题，收敛后更新 pack |
-| known deviation | 旧 bug，明确选择保留 | `ledger/known-deviations.md` + 到期复核 |
+| known deviation | 旧 bug，明确选择保留 | `ledger/known-deviations.yaml` + 到期复核 |
 
 **change scope 是数据**（`changes/CHG-1.yaml`）：
 
@@ -279,8 +279,8 @@ declared_at: 2026-12-04
 - change 未 `accepted` 时，scope 内的 diff 也只能算 proposed，不能自动更新语料或测试。
 - 一次 diff 运行产出一份机器可读记录（谁跑的、什么 commit、每条的 class），写入 `ledger/`。
 
-**known deviation 的固定字段**（`ledger/known-deviations.md`，每条）：
-`id`、`system`、`symptom`、`repro`、`why_excluded`、`risk`、`owner`、`review_by`。
+**known deviation 的固定字段**（`ledger/known-deviations.yaml`，每条）：
+`id`、`system`、`symptom`、`repro`、`why_excluded`、`risk`、`owner`、`review_by`，外加生命周期 `status`（open/closed）。
 缺任一字段 → 视为未记录，不得引用。
 
 ## 5. 冻结测试与变更协议
@@ -343,7 +343,7 @@ declared_at: 2026-12-04
 | 4 | 错误分类写死 4xx/5xx/timeout | 每个 boundary 自己声明 `outcomes`；语料必须覆盖每一类 | 已落地（success / blocked / usage-error） |
 | 5 | examples 指向独立 YAML，与 corpus 脱节 | `examples` 就是 corpus trace id；双向校验 | 已落地 |
 | 6 | 四分类缺 scope 数据结构 | `changes/<id>.yaml` 的 `behaviors` 列表是分类依据；未接受的 change 不能更新语料 | 结构已定，B-012 实现 |
-| 7 | known deviation 没有固定位置/字段 | `ledger/known-deviations.md` + 8 个必填字段 | 已落地（KD-001） |
+| 7 | known deviation 没有固定位置/字段 | `ledger/known-deviations.yaml` + 8 个必填字段 | 已落地（KD-001，B-024） |
 
 **破坏性变更**：语料新增必填 `outcome`；`state` 允许 `{"paths": [...]}` 形状；`outbound.exit`
 统一为 `outbound.exit_code`；pack 的 `examples` 从文件路径改为 trace id。现有 `specd/cli@1` 与 23 条语料已按 v1 迁移，

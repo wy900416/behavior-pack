@@ -38,7 +38,7 @@ new vs new2：23 条里 1 条有 diff。
 
 | # | 现象 | 分类 | 记录 |
 |---|---|---|---|
-| D-5 | `hash` / `ctx` / `render` 指向不存在的文件时抛出未捕获 traceback，exit 1 | **known deviation** | `ledger/known-deviations.md` KD-001 |
+| D-5 | `hash` / `ctx` / `render` 指向不存在的文件时抛出未捕获 traceback，exit 1 | **known deviation** | `ledger/known-deviations.yaml` KD-001 |
 
 ## 3. 统计
 

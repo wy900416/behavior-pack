@@ -6,7 +6,8 @@
 
 - **P0 已通过**：seam = specd CLI；boundary、12 个 behaviors、23 条语料；23/23 replay clean。
 - **P1 最小引擎已通过**：`python3 -m engine.check ...` 一条命令输出机器可读 diff 报告，退出码区分 clean / regression。
-- `engine/regenerate` 仍然为空；P2（测试与再生）未开始。入口见 [`docs/P1-engine.md`](docs/P1-engine.md)。
+- **P2 测试与冻结层已通过**：生成器、冻结套件（`tests/frozen/specd.cli@1`，23/23）、变更审计、KD 到期、歧义率；三场景见 `tests/engine/test_p2_scenarios.py`。
+- `engine/regenerate` 有再生 prompt 与歧义测量，但还没有自动的模型再生。入口见 [`docs/P2-tests.md`](docs/P2-tests.md)。
 
 ## 文件
 
