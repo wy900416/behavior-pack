@@ -214,7 +214,7 @@ CLI：
  "downstream":[],
  "state":{"paths":["corpus/fixtures/url-shortener"]},
  "env":{"python":"3.13.5","locale":"en_US.UTF-8","clock":"real"},
- "outbound":{"exit":0,"stdout":"checked 1 spec(s), 1 plan(s), 0 change(s): 0 block(s), 0 warning(s)\n","stderr":""},
+ "outbound":{"exit_code":0,"stdout":"checked 1 spec(s), 1 plan(s), 0 change(s): 0 block(s), 0 warning(s)\n","stderr":""},
  "effects":[],
  "source":"hand","sanitized":true,"captured_at":"2026-12-04T00:00:00Z"}
 ```
@@ -247,7 +247,7 @@ CLI：
 
 - 默认 exact。任何 normalized / invariant / membership / distributional / sequence 都要给出
   `rule`；任何放宽都要有 `reason` + `owner`（不变量 5）。
-- 路径是观察量内部的点分指针，例如 `response.body.order.id`、`stdout`、`stdout.index.generated_at`。
+- 路径是观察量内部的点分指针，例如 `response.body.order.id`、`stdout`、`effects.0.kind`。
 - 来自时钟的观察量必须同时满足两条：`clock: true`、`env.clock.mode` 不是 `fixed` 时不得用 exact。
 - 比较顺序固定：exit/status → 主输出 → 诊断输出。先报 diff，再分类；比较器不负责猜原因。
 
@@ -343,6 +343,6 @@ declared_at: 2026-12-04
 | 6 | 四分类缺 scope 数据结构 | `changes/<id>.yaml` 的 `behaviors` 列表是分类依据；未接受的 change 不能更新语料 | 结构已定，B-012 实现 |
 | 7 | known deviation 没有固定位置/字段 | `ledger/known-deviations.md` + 8 个必填字段 | 已落地（KD-001） |
 
-**破坏性变更**：语料新增必填 `outcome`；`state` 允许 `{"paths": [...]}` 形状；pack 的
-`examples` 从文件路径改为 trace id。现有 `specd/cli@1` 与 23 条语料已按 v1 迁移，
+**破坏性变更**：语料新增必填 `outcome`；`state` 允许 `{"paths": [...]}` 形状；`outbound.exit`
+统一为 `outbound.exit_code`；pack 的 `examples` 从文件路径改为 trace id。现有 `specd/cli@1` 与 23 条语料已按 v1 迁移，
 行为本身零变化（见 `ledger/2026-12-04-replay.md` 与迁移后的重放记录）。

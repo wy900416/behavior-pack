@@ -72,7 +72,7 @@ env:
   locale: "en_US.UTF-8"
   timezone: UTC
   clock:
-    mode: real            # not injectable; see stdout.index.generated_at exception
+    mode: real            # not injectable; see the stdout comparator exception
     note: "the only clock read is datetime.now(timezone.utc) in index"
   network: none
   git: present            # .git affects provenance source= paths
@@ -81,16 +81,15 @@ comparators:
   - path: exit_code
     mode: exact
   - path: stdout
-    mode: exact
+    mode: normalized
+    rule: mask-json-field       # mask one field's value, leave every other byte alone
+    field: generated_at
+    clock: true
+    reason: "specd calls datetime.now(timezone.utc) for index; the clock is read outside the input tuple"
+    owner: yukun-wang
+    note: "only the generated_at value in the first JSON line; key names, order, and all other bytes stay exact"
+    debt: "replace with clock injection if specd ever accepts it"
   - path: stderr
     mode: exact
-  - path: stdout.index.generated_at
-    mode: normalized
-    rule: mask-timestamp        # ISO-8601 -> <ts>
-    clock: true
-    reason: "specd calls datetime.now(timezone.utc); clock is read outside the input tuple"
-    owner: yukun-wang
-    note: "only the first stdout line of `index`; all other bytes stay exact"
-    debt: "B-012 should replace this with clock injection if specd ever accepts it"
 
 unknowns: []              # non-empty means no equivalence claim may be made

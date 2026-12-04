@@ -28,7 +28,7 @@
 ## P1 — 最小引擎
 
 - [x] **B-010 corpus loader + 校验**（缺 state/env 拒收，prod 未脱敏拒收）— `engine/corpus/loader.py`，`tests/engine/test_corpus_loader.py`（16 tests）
-- [ ] **B-011 comparator registry 执行器**（exact / normalized / invariant / membership / distribution / sequence）
+- [x] **B-011 comparator registry 执行器**（exact / normalized / invariant / membership / distribution / sequence）— `engine/compare/registry.py`，28 tests（44 total）
 - [ ] **B-012 diff 报告 + 四分类**（regression / declared change / ambiguity / known deviation）
 - [ ] **B-013 pack/boundary 机械校验**（结构、引用、`unknowns`、store 未分类）
 - [ ] **B-014 对账**：实际路由/页面/topic/store vs 声明面
