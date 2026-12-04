@@ -15,9 +15,9 @@
   **Done when:** `corpus/*.jsonl` 20 条，`sanitized: true`，可重放。
 - [x] **B-004 手写 comparator 表** — `docs/B-004-comparators.md`，1 条归一化（`index.generated_at`）带理由与 owner
   **Done when:** 每个观察量有 mode + rule；每条归一化有理由和 owner。
-- [ ] **B-005 旧版 vs 新版手工 diff + 四分类**
+- [x] **B-005 旧版 vs 新版手工 diff + 四分类** — `docs/B-005-diff-report.md`：1 declared + 1 regression + 1 ambiguity + 1 known deviation，0 unexplained
   **Done when:** 未声明行为零 unexplained diff；至少一条 `declared change` 被正确分类。
-- [ ] **B-006 数据模型结论**
+- [x] **B-006 数据模型结论** — `docs/B-006-conclusion.md`：P0 通过；MODEL v0 对 CLI 有 7 处缺口，进 P1 前先修
   **Done when:** 一页记录通过/失败信号。失败 → 改 `MODEL.md` 再试，不写引擎。
 
 ## P1 — 最小引擎

@@ -1,0 +1,35 @@
+[
+  {
+    "id": "TR-0006",
+    "behavior": "BEH-SPECD-003",
+    "argv": [
+      "check",
+      "corpus/fixtures/empty"
+    ],
+    "exit": [
+      2,
+      1
+    ],
+    "stdout_changed": false,
+    "stderr_changed": false,
+    "stdout_diff": "",
+    "stderr_diff": ""
+  },
+  {
+    "id": "TR-0021",
+    "behavior": "BEH-SPECD-011",
+    "argv": [
+      "digest",
+      "corpus/fixtures/url-shortener",
+      "--risks"
+    ],
+    "exit": [
+      0,
+      0
+    ],
+    "stdout_changed": true,
+    "stderr_changed": false,
+    "stdout_diff": "--- TR-0021/old\n+++ TR-0021/new\n@@ -1 +1 @@\n-high  asm ASM-003  Any team member may create a short link  (agent, reopen: before production)  [url-shortener]\n+risk=high asm ASM-003  Any team member may create a short link  (agent, reopen: before production)  [url-shortener]\n",
+    "stderr_diff": ""
+  }
+]
