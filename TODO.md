@@ -20,9 +20,14 @@
 - [x] **B-006 数据模型结论** — `docs/B-006-conclusion.md`：P0 通过；MODEL v0 对 CLI 有 7 处缺口，进 P1 前先修
   **Done when:** 一页记录通过/失败信号。失败 → 改 `MODEL.md` 再试，不写引擎。
 
+## P0.5 — 模型修订（B-006 的后续）
+
+- [x] **B-007 把 MODEL 修订到 v1** — 2026-12-04：`MODEL.md` §9 的 7 处缺口全部落地；specd 的 boundary/pack/corpus 已迁移，23/23 replay clean
+  **Done when:** v1 与现有 `specd` 产物一致；行为零变化。
+
 ## P1 — 最小引擎
 
-- [ ] **B-010 corpus loader + 校验**（缺 state/env 拒收，prod 未脱敏拒收）
+- [x] **B-010 corpus loader + 校验**（缺 state/env 拒收，prod 未脱敏拒收）— `engine/corpus/loader.py`，`tests/engine/test_corpus_loader.py`（16 tests）
 - [ ] **B-011 comparator registry 执行器**（exact / normalized / invariant / membership / distribution / sequence）
 - [ ] **B-012 diff 报告 + 四分类**（regression / declared change / ambiguity / known deviation）
 - [ ] **B-013 pack/boundary 机械校验**（结构、引用、`unknowns`、store 未分类）
