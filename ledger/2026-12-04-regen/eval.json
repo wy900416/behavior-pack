@@ -1,0 +1,100 @@
+{
+  "a": {
+    "path": "/home/tony/Documents/deepseek-harness/behavior-pack/ledger/2026-12-04-regen/impl-a.py",
+    "cases": 23,
+    "passed": 20,
+    "failed": [
+      "TR-0011",
+      "TR-0016",
+      "TR-0020"
+    ],
+    "training_failed": [],
+    "heldout_failed": [
+      "TR-0011",
+      "TR-0016",
+      "TR-0020"
+    ],
+    "details": {
+      "TR-0011": [
+        "mask-json-field: expected 'specd-view sha:39dd12290543 spec=url-shortener status=poc/validated source=corpus/fixtures/url-shortener/specs/system/url-shortener.slf sha256:39dd12290543cc2e2158b94e608d0d8334bcf2858a6db2289f6a58fc1b0fa2fd\\nspec url-shortener | poc | validated | internal-tools | Short links for a small internal team.\\nctx | The internal team shares long links in chat and docs. A short code is easier to paste and read. The POC covers one team and one deployment. | non-goals: custom domains; analytics; public signup; link editing; link expiry\\nreq REQ-URL-SHORTENER-001 | must | user | G:an absolute http or https URL | W:the team member shortens it | T:the response contains a short code\\ngoal GOAL-001 | a teammate can turn a long link into a short one | A teammate pastes a valid URL and shortens it. | The result contains a short code. | REQ-URL-SHORTENER-001\\n', got '# specd-view sha256:39dd12290543cc2e2158b94e608d0d8334bcf2858a6db2289f6a58fc1b0fa2fd spec=url-shortener status=poc/validated source=corpus/fixtures/url-shortener/specs/system/url-shortener.slf\\n## URL Shortener\\n\\n- **Spec:** `url-shortener` (poc/validated)\\n- **Owner:** internal-tools\\n- **Updated:** 2026-12-02\\n- **Summary:** Short links for a small internal team.\\n\\n- **Requirement** `REQ-URL-SHORTENER-001` [must]: Create a short code\\n- **Goal** `GOAL-001`: a teammate can turn a long link into a short one (REQ-URL-SHORTENER-001)\\n'"
+      ],
+      "TR-0016": [
+        "expected 'error: corpus/views/bad-marker.md: first line is not a specd-view provenance marker\\n', got 'error: corpus/views/bad-marker.md: not a specd view\\n'"
+      ],
+      "TR-0020": [
+        "mask-json-field: expected '~ req REQ-URL-SHORTENER-002  title: \"Resolve a short link\" -> \"Resolve a short code\"\\n', got '- url-shortener\\treq|REQ-URL-SHORTENER-002|Resolve a short link|must|user|an existing short code|someone opens it|the browser reaches the original URL|\\n+ url-shortener\\treq|REQ-URL-SHORTENER-002|Resolve a short code|must|user|an existing short code|someone opens it|the browser reaches the original URL|\\n'"
+      ]
+    }
+  },
+  "b": {
+    "path": "/home/tony/Documents/deepseek-harness/behavior-pack/ledger/2026-12-04-regen/impl-b.py",
+    "cases": 23,
+    "passed": 20,
+    "failed": [
+      "TR-0011",
+      "TR-0016",
+      "TR-0020"
+    ],
+    "training_failed": [],
+    "heldout_failed": [
+      "TR-0011",
+      "TR-0016",
+      "TR-0020"
+    ],
+    "details": {
+      "TR-0011": [
+        "mask-json-field: expected 'specd-view sha:39dd12290543 spec=url-shortener status=poc/validated source=corpus/fixtures/url-shortener/specs/system/url-shortener.slf sha256:39dd12290543cc2e2158b94e608d0d8334bcf2858a6db2289f6a58fc1b0fa2fd\\nspec url-shortener | poc | validated | internal-tools | Short links for a small internal team.\\nctx | The internal team shares long links in chat and docs. A short code is easier to paste and read. The POC covers one team and one deployment. | non-goals: custom domains; analytics; public signup; link editing; link expiry\\nreq REQ-URL-SHORTENER-001 | must | user | G:an absolute http or https URL | W:the team member shortens it | T:the response contains a short code\\ngoal GOAL-001 | a teammate can turn a long link into a short one | A teammate pastes a valid URL and shortens it. | The result contains a short code. | REQ-URL-SHORTENER-001\\n', got '# specd-view sha256:39dd12290543cc2e2158b94e608d0d8334bcf2858a6db2289f6a58fc1b0fa2fd spec=url-shortener status=poc/validated source=corpus/fixtures/url-shortener/specs/system/url-shortener.slf\\n\\n# URL Shortener\\n\\n> Short links for a small internal team.\\n\\n- stage: poc\\n- status: validated\\n- owner: internal-tools\\n- source: 2026-12-02\\n- goals: 2\\n- requirements: 2\\n- assumptions: 3\\n- decisions: 2\\n'"
+      ],
+      "TR-0016": [
+        "expected 'error: corpus/views/bad-marker.md: first line is not a specd-view provenance marker\\n', got 'unusable: corpus/views/bad-marker.md: missing specd-view marker\\n'"
+      ],
+      "TR-0020": [
+        "mask-json-field: expected '~ req REQ-URL-SHORTENER-002  title: \"Resolve a short link\" -> \"Resolve a short code\"\\n', got '- url-shortener\\treq|REQ-URL-SHORTENER-002|Resolve a short link|must|user|an existing short code|someone opens it|the browser reaches the original URL|\\n+ url-shortener\\treq|REQ-URL-SHORTENER-002|Resolve a short code|must|user|an existing short code|someone opens it|the browser reaches the original URL|\\n'"
+      ]
+    }
+  },
+  "ambiguity": {
+    "suite": "specd.cli@1",
+    "implementations": [
+      "a",
+      "b"
+    ],
+    "cases": 23,
+    "behaviors": 12,
+    "divergent_cases": 2,
+    "divergent_behaviors": [
+      "BEH-SPECD-005",
+      "BEH-SPECD-007"
+    ],
+    "ambiguity_rate": 0.1667,
+    "divergences": [
+      {
+        "trace": "TR-0011",
+        "behavior": "BEH-SPECD-005",
+        "pairs": [
+          {
+            "left": "a",
+            "right": "b",
+            "differences": [
+              "mask-json-field: expected '# specd-view sha256:39dd12290543cc2e2158b94e608d0d8334bcf2858a6db2289f6a58fc1b0fa2fd spec=url-shortener status=poc/validated source=corpus/fixtures/url-shortener/specs/system/url-shortener.slf\\n## URL Shortener\\n\\n- **Spec:** `url-shortener` (poc/validated)\\n- **Owner:** internal-tools\\n- **Updated:** 2026-12-02\\n- **Summary:** Short links for a small internal team.\\n\\n- **Requirement** `REQ-URL-SHORTENER-001` [must]: Create a short code\\n- **Goal** `GOAL-001`: a teammate can turn a long link into a short one (REQ-URL-SHORTENER-001)\\n', got '# specd-view sha256:39dd12290543cc2e2158b94e608d0d8334bcf2858a6db2289f6a58fc1b0fa2fd spec=url-shortener status=poc/validated source=corpus/fixtures/url-shortener/specs/system/url-shortener.slf\\n\\n# URL Shortener\\n\\n> Short links for a small internal team.\\n\\n- stage: poc\\n- status: validated\\n- owner: internal-tools\\n- source: 2026-12-02\\n- goals: 2\\n- requirements: 2\\n- assumptions: 3\\n- decisions: 2\\n'"
+            ]
+          }
+        ]
+      },
+      {
+        "trace": "TR-0016",
+        "behavior": "BEH-SPECD-007",
+        "pairs": [
+          {
+            "left": "a",
+            "right": "b",
+            "differences": [
+              "expected 'error: corpus/views/bad-marker.md: not a specd view\\n', got 'unusable: corpus/views/bad-marker.md: missing specd-view marker\\n'"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "ambiguity_markdown": "# Ambiguity report\n\n- suite: `specd.cli@1`\n- implementations: a, b\n- cases: 23\n- behaviors: 12\n- divergent behaviors: 2\n- ambiguity rate: 0.167\n\n| trace | behavior | diverging pair | detail |\n|---|---|---|---|\n| TR-0011 | BEH-SPECD-005 | a vs b | mask-json-field: expected '# specd-view sha256:39dd12290543cc2e2158b94e608d0d8334bcf2858a6db2289f6a58fc1b0fa2fd spec=url-shortener status=poc/validated source=corpus/fixtures/url-shortener/specs/system/url-shortener.slf\\n## URL Shortener\\n\\n- **Spec:** `url-shortener` (poc/validated)\\n- **Owner:** internal-tools\\n- **Updated:** 2026-12-02\\n- **Summary:** Short links for a small internal team.\\n\\n- **Requirement** `REQ-URL-SHORTENER-001` [must]: Create a short code\\n- **Goal** `GOAL-001`: a teammate can turn a long link into a short one (REQ-URL-SHORTENER-001)\\n', got '# specd-view sha256:39dd12290543cc2e2158b94e608d0d8334bcf2858a6db2289f6a58fc1b0fa2fd spec=url-shortener status=poc/validated source=corpus/fixtures/url-shortener/specs/system/url-shortener.slf\\n\\n# URL Shortener\\n\\n> Short links for a small internal team.\\n\\n- stage: poc\\n- status: validated\\n- owner: internal-tools\\n- source: 2026-12-02\\n- goals: 2\\n- requirements: 2\\n- assumptions: 3\\n- decisions: 2\\n' |\n| TR-0016 | BEH-SPECD-007 | a vs b | expected 'error: corpus/views/bad-marker.md: not a specd view\\n', got 'unusable: corpus/views/bad-marker.md: missing specd-view marker\\n' |\n"
+}

@@ -7,7 +7,7 @@
 - **P0 已通过**：seam = specd CLI；boundary、12 个 behaviors、23 条语料；23/23 replay clean。
 - **P1 最小引擎已通过**：`python3 -m engine.check ...` 一条命令输出机器可读 diff 报告，退出码区分 clean / regression。
 - **P2 测试与冻结层已通过**：生成器、冻结套件（`tests/frozen/specd.cli@1`，23/23）、变更审计、KD 到期、歧义率；三场景见 `tests/engine/test_p2_scenarios.py`。
-- `engine/regenerate` 有再生 prompt 与歧义测量，但还没有自动的模型再生。入口见 [`docs/P2-tests.md`](docs/P2-tests.md)。
+- `engine/regenerate` 有再生 prompt、歧义测量，并已完成一次隔离再生实验：两个实现者在 20 条训练上 20/20、3 条留出上 0/3、歧义率 2/12。报告见 [`docs/B-023-regeneration-experiment.md`](docs/B-023-regeneration-experiment.md)。
 
 ## 文件
 
