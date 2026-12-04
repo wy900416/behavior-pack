@@ -29,11 +29,12 @@
 
 - [x] **B-010 corpus loader + 校验**（缺 state/env 拒收，prod 未脱敏拒收）— `engine/corpus/loader.py`，`tests/engine/test_corpus_loader.py`（16 tests）
 - [x] **B-011 comparator registry 执行器**（exact / normalized / invariant / membership / distribution / sequence）— `engine/compare/registry.py`，28 tests（44 total）
-- [ ] **B-012 diff 报告 + 四分类**（regression / declared change / ambiguity / known deviation）
-- [ ] **B-013 pack/boundary 机械校验**（结构、引用、`unknowns`、store 未分类）
-- [ ] **B-014 对账**：实际路由/页面/topic/store vs 声明面
+- [x] **B-012 diff 报告 + 四分类**（regression / declared change / ambiguity / known deviation）— `engine/classify/`；change scope 数据 + JSON/Markdown 报告，19 tests
+- [x] **B-013 pack/boundary 机械校验**（结构、引用、`unknowns`、store 未分类）— `engine/validate.py` + CLI，17 tests
+- [x] **B-014 对账**：实际路由/页面/topic/store vs 声明面 — `engine/reconcile.py` + CLI（扫描 argparse choices、outcome/behavior/store 覆盖），12 tests
 
 **Done when:** 一条命令跑完给定 `pack + corpus`，输出机器可读 diff 报告，退出码区分 clean / regression。
+**已达成：** `python3 -m engine.check ...`（23 clean / exit 0），见 `docs/P1-engine.md`。
 
 ## P2 — 测试与再生
 

@@ -2,6 +2,12 @@
 
 这是行为再生层项目的**起点目录**，位于 specd 工作区内，但**不属于 specd seed**。可以整体复制到新工作区。
 
+## 状态（2026-12-04）
+
+- **P0 已通过**：seam = specd CLI；boundary、12 个 behaviors、23 条语料；23/23 replay clean。
+- **P1 最小引擎已通过**：`python3 -m engine.check ...` 一条命令输出机器可读 diff 报告，退出码区分 clean / regression。
+- `engine/regenerate` 仍然为空；P2（测试与再生）未开始。入口见 [`docs/P1-engine.md`](docs/P1-engine.md)。
+
 ## 文件
 
 | 文件 | 内容 |
@@ -22,7 +28,7 @@ cp -r <specd>/behavior-pack/* /path/to/new-workspace/
 1. 读 `GOAL.md`，确认目标没有歧义。
 2. 读 `MODEL.md`，把 `pack/` 的目录和 YAML 结构立起来。
 3. 读 `SPEC-TO-PORT.md`，按表决定搬什么。
-4. 先做 `MODEL.md` §8 的 concierge 验证，**不要先写引擎或 UI**。
+4. P0/P1 已完成；引擎入口见 `docs/P1-engine.md`。下一步是 P2，**不要先写 UI**。
 
 ## 新仓建议布局
 

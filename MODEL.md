@@ -101,6 +101,8 @@ comparators:
   - path: response.body.order.id
     mode: membership
     rule: uuid
+  - path: response.body.code
+    mode: exact
   - path: effects.kafka.orders.created
     mode: sequence
 
