@@ -62,5 +62,6 @@
 ## 6. 下一步
 
 P1（`TODO.md` B-010…B-014）：corpus loader → comparator executor → diff 四分类 → pack 校验 → 对账。
-P1 的第一件事应该是把 §3 的 7 条缺口写进 `MODEL.md` v1，否则引擎会把 v0 的 HTTP 假设固化。
+**2026-12-04 更新**：`MODEL.md` 已修订到 v1（§9 有 7 条对应），specd 的 boundary/pack/corpus 已迁移，
+行为零变化；P1 从 B-010 开始。
 真实验收仍然要等 B-023（换模型/agent 独立再生）和一个 `source: prod` 的 seam。
