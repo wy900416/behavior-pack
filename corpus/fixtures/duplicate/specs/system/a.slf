@@ -1,0 +1,6 @@
+schema|specd/1
+spec|dup|system|poc|draft||demo|2026-12-04|Dup|Duplicate id fixture.
+src|2026-12-04|test fixture
+ctx|Fixture for the duplicate-id error path.|non-goals: none
+goal|GOAL-1|signal|scenario|expect|REQ-DUP-001
+req|REQ-DUP-001|title|must|user|given|when|then|

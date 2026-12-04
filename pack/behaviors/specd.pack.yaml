@@ -1,0 +1,132 @@
+# specd CLI behavior pack (v1)
+#
+# Behavior ids are stable and never reused. Each behavior points at the corpus
+# traces that execute it; the trace ids are the executable examples in P0
+# (MODEL.md §2 allows one or more executable examples per behavior).
+
+pack: specd/cli
+version: 1
+boundary: specd@1
+owner: yukun-wang
+updated_at: 2026-12-04
+
+behaviors:
+  - id: BEH-SPECD-001
+    title: check a clean root reports zero blocks
+    given: a root whose specs, plans, and changes pass validation
+    when: check DIR or check FILE
+    then: exit 0, a summary on stdout with 0 block(s), nothing on stderr
+    examples: [TR-0001, TR-0002]
+    invariants: [summary-counts-match-records]
+    comparators: [exit_code, stdout, stderr]
+    since: 1
+
+  - id: BEH-SPECD-002
+    title: check blocks invalid specs and still summarizes
+    given: a root with a broken record, a duplicate spec id, or an orphan spec file
+    when: check
+    then: exit 1, one "block:" line per violation on stderr, summary on stdout
+    examples: [TR-0003, TR-0004, TR-0005]
+    invariants: [blocks-on-stderr, summary-on-stdout]
+    comparators: [exit_code, stdout, stderr]
+    since: 1
+
+  - id: BEH-SPECD-003
+    title: check refuses an empty root unless allowed
+    given: a root without specs
+    when: check, with and without --allow-empty
+    then: exit 2 by default; exit 0 with a note when --allow-empty
+    examples: [TR-0006, TR-0007]
+    invariants: [empty-root-never-passes-silently]
+    comparators: [exit_code, stdout, stderr]
+    since: 1
+
+  - id: BEH-SPECD-004
+    title: hash returns the canonical record hash
+    given: a spec file
+    when: hash FILE
+    then: one sha256 line over canonical records, excluding `hash` records
+    examples: [TR-0008]
+    invariants: [hash-order-independent, hash-excludes-hash-records]
+    comparators: [exit_code, stdout]
+    since: 1
+
+  - id: BEH-SPECD-005
+    title: ctx emits provenance and selected records
+    given: a spec file, optional --req and --format
+    when: ctx
+    then: provenance line with full sha256 and repo-relative source, then selected records
+    examples: [TR-0009, TR-0010, TR-0011]
+    invariants: [provenance-carries-full-sha256, source-is-repo-relative]
+    comparators: [exit_code, stdout, stderr]
+    since: 1
+
+  - id: BEH-SPECD-006
+    title: render emits a Markdown view with provenance
+    given: a spec file
+    when: render
+    then: a Markdown document whose first line is the specd-view marker
+    examples: [TR-0012]
+    invariants: [view-starts-with-provenance]
+    comparators: [exit_code, stdout]
+    since: 1
+
+  - id: BEH-SPECD-007
+    title: render --check validates a saved view
+    given: a saved view, its source, or a malformed view
+    when: render --check
+    then: 0 ok, 1 stale or tampered, 2 unusable view
+    examples: [TR-0013, TR-0014, TR-0015, TR-0016]
+    invariants: [stale-view-fails, tampered-body-fails, bad-marker-is-unusable]
+    comparators: [exit_code, stdout, stderr]
+    since: 1
+
+  - id: BEH-SPECD-008
+    title: index emits one JSON line per spec
+    given: a directory with specs
+    when: index
+    then: a generated_at JSON line plus sorted per-spec JSON rows
+    examples: [TR-0017]
+    invariants: [rows-sorted-by-id, generated-at-is-the-only-clock-observation]
+    comparators: [exit_code, stdout]
+    since: 1
+
+  - id: BEH-SPECD-009
+    title: digest emits a canonical digest/2 manifest
+    given: a root with specs
+    when: digest
+    then: a digest/2 header plus one canonical record line per record, sorted
+    examples: [TR-0018]
+    invariants: [manifest-lines-are-canonical, hash-records-excluded]
+    comparators: [exit_code, stdout]
+    since: 1
+
+  - id: BEH-SPECD-010
+    title: digest compares against a baseline
+    given: a root and a digest/2 baseline
+    when: digest --baseline
+    then: 0 unchanged; 1 with per-record diff lines when records changed
+    examples: [TR-0019, TR-0020]
+    invariants: [equal-baseline-is-zero-diff]
+    comparators: [exit_code, stdout]
+    since: 1
+
+  - id: BEH-SPECD-011
+    title: digest --risks lists risky assumptions
+    given: a root with high-risk or agent-confirmed assumptions
+    when: digest --risks
+    then: one line per match, or a no-match line
+    examples: [TR-0021]
+    invariants: [high-risk-before-agent-confirmed]
+    comparators: [exit_code, stdout]
+    since: 1
+
+  - id: BEH-SPECD-012
+    title: usage and missing-path errors exit 2
+    given: an invalid flag combination or a non-existent directory
+    when: any command with bad arguments
+    then: exit 2 with an error line on stderr
+    examples: [TR-0022, TR-0023]
+    invariants: [usage-errors-exit-2]
+    comparators: [exit_code, stderr]
+    since: 1

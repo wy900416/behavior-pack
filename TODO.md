@@ -4,16 +4,16 @@
 
 ## P0 — 先证明数据模型（不写引擎）
 
-- [ ] **B-001 选第一个 seam**
+- [x] **B-001 选第一个 seam** — 2026-12-04 选 A：`specd` CLI（`docs/B-001-seam-selection.md`）
   条件：低爆炸半径、消费者 1–3 个且已知、能录流量、无真实 PII、有人懂业务、几天能刻画完。
   **Done when:** 一页候选评分（8 个条件）选出一个，并写明为什么不是另外两个。
-- [ ] **B-002 填 boundary 声明**
+- [x] **B-002 填 boundary 声明** — `pack/systems/specd.boundary.yaml`，`unknowns: []`，6 个文件已分类/排除
   `pack/systems/<id>.boundary.yaml`：三个面、排除项、状态映射、环境、comparator。
   **Done when:** `unknowns: []`，所有 store 已分类，每个排除项有理由 + risk_owner。
-- [ ] **B-003 录 20 条 trace**
+- [x] **B-003 录 20 条 trace** — 23 条，12 behaviors，replay 23/23 clean（`ledger/2026-12-04-replay.md`）
   覆盖 happy path、4xx、5xx/超时、幂等、下游失败。
   **Done when:** `corpus/*.jsonl` 20 条，`sanitized: true`，可重放。
-- [ ] **B-004 手写 comparator 表**
+- [x] **B-004 手写 comparator 表** — `docs/B-004-comparators.md`，1 条归一化（`index.generated_at`）带理由与 owner
   **Done when:** 每个观察量有 mode + rule；每条归一化有理由和 owner。
 - [ ] **B-005 旧版 vs 新版手工 diff + 四分类**
   **Done when:** 未声明行为零 unexplained diff；至少一条 `declared change` 被正确分类。

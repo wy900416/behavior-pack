@@ -1,6 +1,6 @@
 # B-001 — 首个 seam 选择
 
-> 状态：**待 owner 确认**（2026-12-03）
+> 状态：**已选 A：`specd` CLI**（2026-12-04，用户拍板）
 > 判据来源：`TODO.md` B-001；补充条件来自 `GOAL.md` 不变量 1–2 与 `MODEL.md` §1 硬规则。
 > 本文件只记录选择依据，不是 boundary 声明；boundary 由 owner 签字后才生效。
 
@@ -63,33 +63,38 @@
 |---|---|---|---|---|---|---|---|---|
 | ? | ? | ? | ? | ? | ? | ? | ? | **?** |
 
-## 3. 推荐
+## 3. 决定（2026-12-04）
 
-**用 B 做 P0 的 concierge 验证，同时把 C 作为下一轮的真实 seam 候选。**
+**选 A：`specd` CLI。** 用户拍板，接受“6 个命令、P0 更重”的代价。
 
 理由：
 
-1. **便宜**：8 个工具、378 行、只读 JSON；目标是一天内走完 `MODEL.md` §8 的 1–5 步，而不是重建产品。
-2. **输入可完整重放**：stdio JSON-RPC 请求 + fixture 数据 + 注入时钟，正好覆盖不变量 3 的三个要素。
-3. **有现成契约**：`docs/mcp-contract.md` 给出了字段、状态码和降级行为，比较器不用猜。
-4. **能暴露真问题**：`Date.now()` 漂移和 `CONTENT_UNAVAILABLE` 降级会逼我们回答“归一化 vs 注入”和
-   “错误路径是否算行为”这两个关键口径。
+1. **真实系统 + owner 明确**：`../specd` 有 git 历史与 local identity，比 starter-kit mock 更接近
+   `GOAL.md` 的最终验收标志“真实遗留 seam”。
+2. **输入可闭合**：纯文件系统、无外部下游、无网络；state 可以整目录快照，不变量 3 最容易做到。
+3. **契约与语料现成**：`SPEC.md`（459 行）+ `tools/tests/test_specd.py`（426 行）本身就是行为样本。
+4. **恰好暴露归一化口径**：已知的非确定性只有 `index.generated_at`（`tools/specd.py:718`）一处，
+   正好用来检验“默认 exact、归一化必须逐条例外”的规则。
 
-不选 A 的理由：它更“真实”，但 6 个命令 + 459 行规格，P0 会在刻画阶段超时；而且它是移植源，
-不适合同时当第一个验证对象。不选 C 的理由：还不知道是哪个系统，无法评分。
+为什么不选 B：`internalKnowledge` 是 starter kit 的 mock，没有 owner、没有真实流量；它能验证工具链，
+但不能满足“边界由 owner 声明”，也不能支撑 `GOAL.md` 的验收标志。
 
-## 4. 确认 B 之后的未决项（需人拍板）
+为什么不选 C：没有提供具体系统，无法评分；等真实遗留服务进来后再单独跑一次 B-001。
 
-- **owner**：谁签 `pack/systems/internal-knowledge.boundary.yaml`？没有 owner 就只能算预演。
-- **消费者口径**：agent 的 tool 调用算 upstream 还是 user face？建议：MCP 请求 = upstream，tool 返回给
-  agent 的结构化结果 = 观察量，agent 之后的自然语言回答不在边界内。
-- **语料来源**：无真实流量，首版 20 条只能 `source: hand`，需接受“P0 不证明线上等价”。
-- **时钟**：`Date.now()` 不在边界内可注入；要么改 server（加 `BP_CLOCK`），要么把 `days` 类字段
-  声明为 `normalized` 并写明理由。
+## 4. 选定 A 之后的未决项
+
+- **owner 签字**：boundary 的 owner 写 `yukun-wang`（`../specd` 的 local git identity），
+  由用户在首次 diff 报告上确认。
+- **命令范围**：6 个命令全进 boundary。P0 语料优先覆盖 `check` / `hash` / `render` / `digest`，
+  `ctx` / `index` 只做少量，避免 P0 被输出格式细节拖长。
+- **`index.generated_at`**：specd 不接受时钟注入（`datetime.now(timezone.utc)`）。P0 把它声明为
+  `normalized` / `mask-timestamp`，理由和 owner 写进 comparator 表；这是明确的技术债，不隐藏。
+- **provenance 路径**：`render` / `ctx` 的 `source=` 取决于最近的 `.git` 或 `specs/` 祖先。
+  语料固定 `cwd` = 本仓库根，fixture 放在 `corpus/fixtures/` 下，路径才可重放。
 
 ## 5. 下一步
 
-1. owner 确认 seam（本文件）。
-2. 写 `pack/systems/internal-knowledge.boundary.yaml`，要求 `unknowns: []`。
-3. 手工录 20 条 trace（happy path / 4xx 等价错误 / 降级 / 空结果 / 分页边界 / 时钟边界）。
+1. 写 `pack/systems/specd.boundary.yaml`，要求 `unknowns: []`、每个 store 已分类。
+2. 复制 `examples/url-shortener` 为 `corpus/fixtures/url-shortener/`，补 3 个错误 fixture。
+3. 录 20 条 trace（happy path、4 类错误、空 root、stale view、digest 有/无 baseline、index 时钟）。
 4. 手写 comparator 表，跑一次旧版 vs 故意改坏的版本，人工四分类。
