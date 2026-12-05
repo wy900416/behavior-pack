@@ -1,0 +1,63 @@
+{
+  "suite": "specd.cli@2",
+  "suite_hash": "bf3d603e6008922ef164886da8c04df78256ba4431d30bfa279cca9933f9b907",
+  "pack": "specd/cli@2",
+  "a": {
+    "path": "ledger/2026-12-04-regen/pack2/impl-a.py",
+    "lines": 1025,
+    "cases": 23,
+    "passed": 23,
+    "failed": [],
+    "training_failed": [],
+    "heldout_failed": [],
+    "details": {}
+  },
+  "b": {
+    "path": "ledger/2026-12-05-external-b/impl-b.py",
+    "lines": 982,
+    "cases": 23,
+    "passed": 22,
+    "failed": [
+      "TR-0020"
+    ],
+    "training_failed": [],
+    "heldout_failed": [
+      "TR-0020"
+    ],
+    "details": {
+      "TR-0020": [
+        "mask-json-field: expected '~ req REQ-URL-SHORTENER-002  title: \"Resolve a short link\" -> \"Resolve a short code\"\\n', got '~ req REQ-URL-SHORTENER-002  t: \"Resolve a short link\" -> \"Resolve a short code\"\\n'"
+      ]
+    }
+  },
+  "ambiguity": {
+    "suite": "specd.cli@2",
+    "implementations": [
+      "a",
+      "b"
+    ],
+    "cases": 23,
+    "behaviors": 12,
+    "divergent_cases": 1,
+    "divergent_behaviors": [
+      "BEH-SPECD-010"
+    ],
+    "ambiguity_rate": 0.0833,
+    "divergences": [
+      {
+        "trace": "TR-0020",
+        "behavior": "BEH-SPECD-010",
+        "pairs": [
+          {
+            "left": "a",
+            "right": "b",
+            "differences": [
+              "mask-json-field: expected '~ req REQ-URL-SHORTENER-002  title: \"Resolve a short link\" -> \"Resolve a short code\"\\n', got '~ req REQ-URL-SHORTENER-002  t: \"Resolve a short link\" -> \"Resolve a short code\"\\n'"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "ambiguity_markdown": "# Ambiguity report\n\n- suite: `specd.cli@2`\n- implementations: a, b\n- cases: 23\n- behaviors: 12\n- divergent behaviors: 1\n- ambiguity rate: 0.083\n\n| trace | behavior | diverging pair | detail |\n|---|---|---|---|\n| TR-0020 | BEH-SPECD-010 | a vs b | mask-json-field: expected '~ req REQ-URL-SHORTENER-002  title: \"Resolve a short link\" -> \"Resolve a short code\"\\n', got '~ req REQ-URL-SHORTENER-002  t: \"Resolve a short link\" -> \"Resolve a short code\"\\n' |\n"
+}

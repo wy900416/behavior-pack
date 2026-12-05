@@ -129,3 +129,38 @@ python3 evaluate.py
 - 只有 3 条留出，0/3 与 2/12 都只是点估计。
 - 隔离靠指令，不是文件系统沙箱；输入已做路径清洗，但不能证明实现者没有读到目录外的内容。
 - 两个实现各约 900 行，没有逐行审查；它们只作为“行为是否收敛”的证据，不是生产代码。
+
+## 8. 第二轮：pack@2 重跑（2026-12-05）
+
+`CHG-2` 补齐了三处格式后用同一协议重跑（20 条训练，同样留出 `TR-0011`/`TR-0016`/`TR-0020`）。
+
+| 轮次 | pack | 实现 A | 实现 B | 留出 | 歧义率 |
+|---|---|---|---|---|---|
+| 1 | `specd/cli@1` | 20/23 | 20/23 | 0/6 | 0.167 |
+| 2 | `specd/cli@2` | **23/23** | **22/23** | **5/6** | **0.083** |
+
+唯一分叉是 `TR-0020`（`BEH-SPECD-010` 的 baseline 差异行）：A 回落到字段名 `title:`，B 依据
+`then` 写作 `th` 推断 `t` 被 title 占用而输出 `t:`。两者都能从 pack 合法推出——`CHG-2` 的
+label 表列了 `p,s,g,w,th,q,alt,rev,non_goals`，没有 `title`，而 `url-shortener-changed.digest`
+里唯一的变化恰好就是 req 的 title。
+
+结论：`CHG-2` 修好了它针对性补的两处（card、bad-marker 文案，两个实现都字节级命中），
+第三处（`title` 无标签）没修好，且只有靠 N=2 的成对比较才暴露——A 单独 23/23 会把它盖住。
+
+证据：[ledger/2026-12-04-regen/pack2/](ledger/2026-12-04-regen/pack2/README.md)
+（`build_kit.py`、`evaluate.py`、`impl-a.py`、`notes-a.md`、`eval.json`、B 的实现见
+[ledger/2026-12-05-external-b/](ledger/2026-12-05-external-b/impl-b.py)）。
+
+## 9. pack@3（2026-12-05）
+
+`CHG-3` 把 `title` 写进 `BEH-SPECD-010` 的 label 表，并加了一条多 map 的 card trace `TR-0024`
+（现在是 pack@3 的训练数据）。拿两个 pack@2 实现直接跑 v3 只能算 sanity check：
+
+| impl | v2 (23) | v3 (24) | v3 失败 |
+|---|---|---|---|
+| A | 23/23 | 23/24 | `TR-0024`：maps 用 `, `；空 non-goals 仍打印 `| non-goals: ` |
+| B | 22/23 | 22/24 | `TR-0020`（`t:`）；`TR-0024`（maps 保留 `;`，canonical hash 也不同） |
+
+两者都早于 pack@3，所以这不是 pack@3 的结论。它说明：分隔符现在有可执行样例；同时暴露一个
+新候选——空 `non-goals` 时是否省略 `| non-goals:` 段，pack 还没写。下一个真正的 round 应该用
+pack@3 重新生成实现（21 条训练，3 条留出），而不是拿旧实现直接跑新套件。
