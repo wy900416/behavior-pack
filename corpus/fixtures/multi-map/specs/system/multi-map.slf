@@ -1,0 +1,7 @@
+schema|specd/1
+spec|multi-map|system|poc|draft||demo|2026-12-05|Multi Map|A goal that maps to two requirements.
+src|2026-12-05|hand
+ctx|Fixture for the card maps separator.|
+goal|GOAL-001|one goal maps to two requirements|a card is rendered|the goal line joins maps with a comma|REQ-MULTI-MAP-001;REQ-MULTI-MAP-002
+req|REQ-MULTI-MAP-001|First requirement|must|user|g|w|t|
+req|REQ-MULTI-MAP-002|Second requirement|must|user|g|w|t|

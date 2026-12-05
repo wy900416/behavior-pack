@@ -48,7 +48,7 @@ class CheckCommandTest(unittest.TestCase):
         code, out, err = self.run_main("--source", str(self.source))
         self.assertEqual(code, 0, err)
         report = json.loads(out)
-        self.assertEqual(report["summary"]["clean"], 23)
+        self.assertEqual(report["summary"]["clean"], 24)
         self.assertEqual(report["exit_code"], 0)
 
     def test_regression_via_recorded_actuals(self):

@@ -1,0 +1,8 @@
+change: CHG-3
+pack: specd/cli@3
+boundary: specd@1
+behaviors: [BEH-SPECD-005, BEH-SPECD-010]
+reason: add a multi-map card trace to pin the maps separator, and name the title label
+owner: yukun-wang
+status: accepted
+declared_at: 2026-12-05

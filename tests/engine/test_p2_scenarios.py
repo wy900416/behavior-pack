@@ -69,7 +69,7 @@ class P2ScenarioTest(unittest.TestCase):
             cwd=self.repo, capture_output=True, text=True,
         )
         new_row = {
-            "id": "TR-0024",
+            "id": "TR-0025",
             "behavior": "BEH-SPECD-002",
             "boundary": "specd@1",
             "outcome": "blocked",
@@ -89,7 +89,7 @@ class P2ScenarioTest(unittest.TestCase):
         pack_v2 = copy.deepcopy(self.suite_v1.pack)
         pack_v2["version"] = 2
         behavior = next(b for b in pack_v2["behaviors"] if b["id"] == "BEH-SPECD-002")
-        behavior["examples"].append("TR-0024")
+        behavior["examples"].append("TR-0025")
 
         corpus_v2 = self.root / "corpus-v2.jsonl"
         corpus_v2.write_text("\n".join(json.dumps(r) for r in rows_v2) + "\n", encoding="utf-8")

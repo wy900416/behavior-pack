@@ -182,7 +182,7 @@ class LiveSpecdClassificationTest(unittest.TestCase):
             self.traces, {t.id: dict(t.outbound) for t in self.traces},
             self.boundary["comparators"], pack="specd/cli@1",
         )
-        self.assertEqual(report.summary()[CLEAN], 23)
+        self.assertEqual(report.summary()[CLEAN], 24)
         self.assertEqual(report.exit_code, 0)
 
     def _mutated(self):

@@ -61,7 +61,7 @@
 
 **Done when:** one command over a given `pack + corpus` outputs a machine-readable
 diff report and the exit code distinguishes clean from regression.
-**Achieved:** `python3 -m engine.check ...` (23 clean / exit 0), see
+**Achieved:** `python3 -m engine.check ...` (24 clean / exit 0), see
 `docs/P1-engine.md`.
 
 ## P2 — Tests and regeneration
@@ -70,7 +70,7 @@ diff report and the exit code distinguishes clean from regression.
   never reads the implementation; varies by agent/model — `engine/frozen/generator.py`
   (template generation, no model in the loop); 11 tests.
 - [x] **B-021 Frozen suite**: binds behavior id + `since`; checked in per
-  `pack@version` — `tests/frozen/specd.cli@1` and `@2`, 23 cases each, 23/23 pass each.
+  `pack@version` — `tests/frozen/specd.cli@1`, `@2`, and `@3` (24 cases), each 100% pass.
 - [x] **B-022 Change protocol**: test changes need pack-diff authorization;
   weakening detection (hash / mutation score) — `engine/frozen/audit.py`: change
   authorization + removal/weakening blocks; 8 tests.
@@ -84,6 +84,9 @@ diff report and the exit code distinguishes clean from regression.
   `pack@2` specifies the `ctx --format card` rendering, the `render --check`
   bad-marker wording, and the `digest --baseline` diff format; suite v2 is
   checked in; `CHG-2` audits with 0 errors.
+- [x] **B-026 Pin the title label and the multi-map separator** — `pack@3` names
+  `title` and adds the multi-map card trace `TR-0024`; suite v3 has 24 cases;
+  `CHG-3` audits with 0 errors.
 
 **Done when:** one seam can demonstrate three cases: refactor (old tests all
 green), increment (new tests pass, old zero diff), and behavior change (only

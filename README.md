@@ -83,7 +83,7 @@ python3 -m engine.frozen run tests/frozen/specd.cli@1 \
 python3 -m unittest discover -s tests -t .
 ```
 
-Expected: `23 clean`, `23/23 case(s) pass`, and `135 tests ... OK`.
+Expected: `24 clean`, `24/24 case(s) pass`, and `135 tests ... OK`.
 
 `engine.check` exits `0` when there is no regression, `1` on a regression, and
 `2` when the declarations, corpus, or observations are unusable.
@@ -143,7 +143,7 @@ docs/               guide + design notes + reports
 
 ## Status
 
-- **P0 (data model)** passed: one seam, 12 behaviors, 23 traces, 23/23 replay.
+- **P0 (data model)** passed: one seam, 12 behaviors, 24 traces, 24/24 replay.
 - **P1 (minimal engine)** passed: one command produces a machine-readable diff
   and distinguishes clean from regression.
 - **P2 (tests, freeze, audit)** passed: frozen suite, change audit, known
@@ -152,6 +152,8 @@ docs/               guide + design notes + reports
 - **Pack v2** closes the three format gaps found by the regeneration experiment
   (`ctx --format card`, `render --check` bad-marker wording, `digest --baseline`
   diff); suite v2 is checked in and `CHG-2` audits clean.
+- **Pack v3** pins the `title` label and adds a multi-map card trace (`TR-0024`)
+  to pin the maps separator; suite v3 has 24 cases and `CHG-3` audits clean.
 - **P3 (CLI and metrics)** not started.
 
 The bundled example is a small CLI under [`legacy/specd`](legacy/specd/README.md).

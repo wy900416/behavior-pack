@@ -39,9 +39,9 @@ class FrozenSuiteTest(unittest.TestCase):
         out, manifest = self.make_suite()
         self.assertEqual(set(manifest["files"]), set(FILES))
         suite = load_suite(out)
-        self.assertEqual(suite.suite_id, "specd.cli@2")
-        self.assertEqual(len(suite.cases), 23)
-        self.assertEqual(len(suite.traces), 23)
+        self.assertEqual(suite.suite_id, "specd.cli@3")
+        self.assertEqual(len(suite.cases), 24)
+        self.assertEqual(len(suite.traces), 24)
         self.assertEqual(len(suite.behavior_ids), 12)
         self.assertEqual(manifest["generator"], "engine.frozen.generator@1")
 
@@ -96,7 +96,7 @@ class FrozenSuiteTest(unittest.TestCase):
         out, _ = self.make_suite()
         suite = load_suite(out)
         result = run_suite(suite, self.source, root=self.repo)
-        self.assertEqual(result.cases, 23)
+        self.assertEqual(result.cases, 24)
         self.assertEqual(result.failures, ())
 
     def test_run_detects_a_regression(self):
@@ -116,7 +116,7 @@ class FrozenSuiteTest(unittest.TestCase):
         self.assertEqual(run_main([str(out), "--source", str(self.source), "--root", str(self.repo)]), 0)
 
     def test_checked_in_suites_exist_and_run(self):
-        for version in ("specd.cli@1", "specd.cli@2"):
+        for version in ("specd.cli@1", "specd.cli@2", "specd.cli@3"):
             checked_in = self.repo / "tests/frozen" / version
             if not checked_in.is_dir():
                 self.skipTest(f"{version} not generated yet")

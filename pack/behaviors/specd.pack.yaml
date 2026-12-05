@@ -5,7 +5,7 @@
 # (MODEL.md §2 allows one or more executable examples per behavior).
 
 pack: specd/cli
-version: 2
+version: 3
 boundary: specd@1
 owner: yukun-wang
 updated_at: 2026-12-04
@@ -63,12 +63,12 @@ behaviors:
       sha:<first 12 hex> spec=<id> status=<stage>/<status> source=<repo-relative path>
       sha256:<full>", then one card line per selected record: "spec <id> | <stage> | <status>
       | <owner> | <summary>"; "ctx | <text>" plus " | non-goals: <a>; <b>"; "goal <id> |
-      <signal> | <scenario> | <expect> | <maps comma-separated>"; "req <id> | <p> | <s> |
+      <signal> | <scenario> | <expect> | <maps joined by a comma with no space>"; "req <id> | <p> | <s> |
       G:<g> | W:<w> | T:<th>"; "asm <id> | <risk> | <conf> | <text>"; "dec <id> | q:<q> |
       chose:<chosen> | why:<why> | alt:<a>; <b> | rev:<rev> | revisit:<revisit>"; "conf <id>
       | other:<other> | <conflict> | options:<a>; <b> | resolution:<resolution>"; "link
       <rel> -> <target>".
-    examples: [TR-0009, TR-0010, TR-0011]
+    examples: [TR-0009, TR-0010, TR-0011, TR-0024]
     invariants: [provenance-carries-full-sha256, source-is-repo-relative]
     comparators: [exit_code, stdout, stderr]
     since: 1
@@ -130,7 +130,7 @@ behaviors:
       --baseline: 0 and "unchanged: <n> spec(s) match <baseline>" when equal; 1 when
       changed. For one old and one new line of the same record, print `~ <type> <id>  <label>: "<old>" -> "<new>"` per changed field, with labels p=priority,
       s=source, g=given, w=when, th=then, q=question, alt=alternatives, rev=reversible,
-      non_goals=non-goals; for a val record print "~ val (revalidated)  [<spec-id>]"; for
+      non_goals=non-goals, title=title (any field not listed prints its own name); for a val record print "~ val (revalidated)  [<spec-id>]"; for
       added/removed records print "+ <type> <id>  <summary>" / "- <type> <id>  <summary>";
       for new/deleted specs print "+ spec <id> (new file)" / "- spec <id> (deleted)".
     examples: [TR-0019, TR-0020]

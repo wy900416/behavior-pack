@@ -21,7 +21,7 @@ class RegenerationPromptTest(unittest.TestCase):
             self.assertIn(behavior["id"], prompt)
         for command in ("check", "hash", "ctx", "render", "index", "digest"):
             self.assertIn(command, prompt)
-        self.assertIn("tests/frozen/specd.cli@2", prompt)
+        self.assertIn("tests/frozen/specd.cli@3", prompt)
         self.assertNotIn("tools/specd.py", prompt)
         self.assertIn("Do **not** read", prompt)
 

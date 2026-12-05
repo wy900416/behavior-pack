@@ -39,7 +39,8 @@ python3 -m engine.frozen run tests/frozen/specd.cli@1 \
 
 当前签入的 suite：
 - `tests/frozen/specd.cli@1`：pack@1，23 cases，23/23 pass（保留作审计/历史）。
-- `tests/frozen/specd.cli@2`：pack@2，23 cases，23/23 pass（当前）。
+- `tests/frozen/specd.cli@2`：pack@2，23 cases，23/23 pass（保留作审计/历史）。
+- `tests/frozen/specd.cli@3`：pack@3，24 cases，24/24 pass（当前）。
 
 ## 2. 变更审计（B-022）
 
@@ -63,6 +64,15 @@ python3 -m engine.frozen audit <old-suite> <new-suite> --change changes/CHG-1.ya
 python3 -m engine.frozen audit tests/frozen/specd.cli@1 tests/frozen/specd.cli@2 \
   --change changes/CHG-2.yaml
 # audit: 3 changed behavior(s), 0 comparator change(s), 0 error(s)
+```
+
+`changes/CHG-3.yaml` 是 `accepted`，用于 pack@2 → pack@3 的 `title` 标签和多 map card 用例：
+
+```bash
+python3 -m engine.frozen audit tests/frozen/specd.cli@2 tests/frozen/specd.cli@3 \
+  --change changes/CHG-3.yaml
+# warning: case TR-0024 (BEH-SPECD-005) was added
+# audit: 2 changed behavior(s), 0 comparator change(s), 0 error(s)
 ```
 
 ## 3. 已知偏差与到期复核（B-024）
@@ -108,14 +118,14 @@ python3 -m engine.regenerate.prompt \
 | 场景 | 做法 | 结果 |
 |---|---|---|
 | 重构 | 把内部函数 `canon` 改名 | 旧 suite 23/23 全绿 |
-| 增量 | 临时 `pack@2` 加一条 `TR-0024`（`check` 目录错误） | 旧 suite 全绿；新 suite 24/24；旧语料行零变化；审计无 error |
+| 增量 | 临时 `pack@2` 加一条 `TR-0025`（`check` 目录错误） | 旧 suite 全绿；新 suite 24/24；旧语料行零变化；审计无 error |
 | 行为变更 | 实现改成 `risk=high` 标签 | 只有 `TR-0021` / `BEH-SPECD-011` 失败；分类为 declared change |
 
-增量场景的 `pack@2` 只在测试里临时生成，没有签入仓库；真正的 `tests/frozen/specd.cli@2` 来自本节的格式补齐。
+增量场景的 `pack@2` 只在测试里临时生成，没有签入仓库；真正的 `tests/frozen/specd.cli@3` 来自 pack@3 的格式补齐与多 map 用例。
 
 ## 6. 限制
 
-- **没有真正的模型再生**：歧义实验用的是手写变体（`old` vs `risk=`），不是两个 agent/模型从 pack 独立写出的实现。
+- **没有跨模型再生**：B-023 的两个实现者是同 model、独立上下文；不是跨模型，也不是 3–5 个版本。
 - **suite 不内嵌 fixture 文件**：它内嵌 corpus/boundary/pack 快照，但 trace 的 `state.paths` 仍指向仓库里的
   `corpus/fixtures/`；换机器要带上这些文件。
 - **comparator 的任何变化都 block**：P2 没有“授权修改 comparator”的通道。
