@@ -158,7 +158,8 @@ docs/               guide + design notes + reports
   has 24 cases and `CHG-4` audits clean.
 - **Round 3 (pack@4, 21 training / 3 held-out)** passed: A and B both
   **24/24**, held-out **3/3 each**, ambiguity **0.000**.
-- **P3 (CLI and metrics)** not started.
+- **P3 CLI** available: `./cli/bp check|diff|regen|accept|metrics`. Metrics cover
+  flaky, ambiguity, diff noise, and human minutes; mutation score is still pending.
 
 The bundled example is a small CLI under [`legacy/specd`](legacy/specd/README.md).
 It is a test seam, not a framework dependency: delete it and the engine still

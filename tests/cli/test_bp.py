@@ -1,0 +1,122 @@
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+from cli.bp import main
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = main(list(argv))
+    return code, out.getvalue(), err.getvalue()
+
+
+class BpCheckTest(unittest.TestCase):
+    def test_check_defaults(self):
+        code, out, err = run("check")
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["summary"]["clean"], 24)
+        self.assertEqual(report["pack"], "specd/cli@4")
+
+    def test_check_regression_via_actuals(self):
+        rows = [json.loads(line) for line in (REPO / "corpus/specd.cli.jsonl").read_text().splitlines()]
+        for row in rows:
+            if row["id"] == "TR-0021":
+                row["outbound"]["stdout"] = row["outbound"]["stdout"].replace("high  asm", "risk=high asm")
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as fh:
+            for row in rows:
+                fh.write(json.dumps({"id": row["id"], "actual": row["outbound"]}) + "\n")
+            path = fh.name
+        try:
+            code, out, _ = run("check", "--actuals", path)
+        finally:
+            Path(path).unlink()
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        self.assertEqual(report["summary"]["regression"], 1)
+
+
+class BpDiffTest(unittest.TestCase):
+    def setUp(self):
+        self.source = REPO / "legacy/specd/specd.py"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_identical_implementations(self):
+        code, out, _ = run("diff", "--impl", f"a={self.source}", "--impl", f"b={self.source}")
+        self.assertEqual(code, 0)
+        report = json.loads(out)
+        self.assertEqual(report["divergent_cases"], 0)
+        self.assertEqual(report["ambiguity_rate"], 0.0)
+
+    def test_mutant_diverges(self):
+        text = self.source.read_text(encoding="utf-8")
+        needle = 'print(f"{category:<6}asm'
+        self.assertEqual(text.count(needle), 1)
+        mutant = self.root / "mutant.py"
+        mutant.write_text(text.replace(needle, 'print(f"risk={category} asm'), encoding="utf-8")
+        code, out, _ = run("diff", "--impl", f"old={self.source}", "--impl", f"risk={mutant}")
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        self.assertEqual(report["divergent_cases"], 1)
+        self.assertEqual(report["divergent_behaviors"], ["BEH-SPECD-011"])
+
+    def test_one_impl_is_usage_error(self):
+        code, _, err = run("diff", "--impl", f"only={self.source}")
+        self.assertEqual(code, 2)
+        self.assertIn("at least two", err)
+
+
+class BpRegenTest(unittest.TestCase):
+    def test_prompt_has_behaviors_and_no_old_path(self):
+        code, out, _ = run("regen")
+        self.assertEqual(code, 0)
+        self.assertIn("BEH-SPECD-001", out)
+        self.assertIn("tests/frozen/specd.cli@4", out)
+        self.assertNotIn("tools/specd.py", out)
+
+
+class BpAcceptTest(unittest.TestCase):
+    def test_accept_writes_a_ledger_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "accept.md"
+            code, out, err = run(
+                "accept",
+                "--old", "tests/frozen/specd.cli@3",
+                "--new", "tests/frozen/specd.cli@4",
+                "--change", "changes/CHG-4.yaml",
+                "--ledger", str(ledger),
+            )
+            self.assertEqual(code, 0, err)
+            text = ledger.read_text(encoding="utf-8")
+            self.assertIn("Accept CHG-4", text)
+            self.assertIn("specd.cli@4", text)
+            self.assertIn("audit: 0 errors", text)
+
+    def test_accept_rejects_a_proposed_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "accept.md"
+            code, _, err = run(
+                "accept",
+                "--old", "tests/frozen/specd.cli@3",
+                "--new", "tests/frozen/specd.cli@4",
+                "--change", "changes/CHG-1.yaml",
+                "--ledger", str(ledger),
+            )
+            self.assertEqual(code, 1)
+            self.assertFalse(ledger.exists())
+            self.assertIn("not accepted", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

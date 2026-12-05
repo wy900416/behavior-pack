@@ -101,8 +101,10 @@ temporary `pack@2`.
 
 ## P3 — Experience and productization
 
-- [ ] **B-030 CLI**: `bp check` / `bp diff` / `bp regen` / `bp accept`
-- [ ] **B-031 Metrics**: human minutes, diff noise, flaky, ambiguity, mutation score
+- [x] **B-030 CLI**: `bp check` / `bp diff` / `bp regen` / `bp accept` —
+  `cli/bp.py` (also `python3 -m cli`); 8 tests.
+- [ ] **B-031 Metrics** — partial: `bp metrics` has flaky, ambiguity, diff noise,
+  and human minutes; mutation score still needs a mutation runner. 7 tests.
 - [ ] **B-032 app** (Copilot SDK or a thin shell): only after the loop is validated
 
 ## Blockers (need a human decision)
