@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from sdd.model import (
@@ -70,6 +71,7 @@ class PackIndex:
     path: Path | None = None
     behaviors: dict[str, dict] = field(default_factory=dict)
     traces: set[str] = field(default_factory=set)
+    trace_behaviors: dict[str, str] = field(default_factory=dict)
     error: str | None = None
 
     @property
@@ -226,6 +228,8 @@ def load_pack_index(root: Path, pack_root: Path | None) -> PackIndex:
                     continue
                 if isinstance(row, dict) and row.get("id"):
                     index.traces.add(str(row["id"]))
+                    if row.get("behavior"):
+                        index.trace_behaviors[str(row["id"])] = str(row["behavior"])
     return index
 
 
@@ -535,6 +539,15 @@ def _check_tasks(feature: Feature, check: FeatureCheck) -> None:
             check.add(level, "sdd.tasks.open", f"{where}: unfinished task(s): {human_list(unfinished)}")
 
 
+def _as_date(value):
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
 def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex) -> None:
     path = feature.directory / "validation.md"
     where = str(path)
@@ -549,13 +562,20 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex) ->
     criteria = {row["id"] for row in declared_criteria(feature.spec_body)}
     mapping = parse_validation_mapping(body)
     mapped: set[str] = set()
+    seen_rows: set[str] = set()
     behaviors: set[str] = set()
     traces: set[str] = set()
+    real_rows: set[str] = set()
+    na_rows: set[str] = set()
     for row in mapping:
         rid = row["requirement"]
         if rid not in requirements:
             check.add("error", "sdd.validation.unknown_requirement", f"{where}: unknown requirement {rid!r}")
             continue
+        if rid in seen_rows:
+            check.add("error", "sdd.validation.duplicate_row", f"{where}: duplicate validation row for {rid}")
+            continue
+        seen_rows.add(rid)
         mapped.add(rid)
         if not row["evidence"]:
             check.add("error", "sdd.validation.evidence", f"{where}: {rid} has no evidence")
@@ -563,19 +583,35 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex) ->
         found_traces = TRACE_ID_RE.findall(row["trace"])
         behaviors |= set(found_behaviors)
         traces |= set(found_traces)
-        not_applicable = _is_na(row["behavior"]) and _is_na(row["trace"])
-        if not found_behaviors and not not_applicable:
+        behavior_na = _is_na(row["behavior"])
+        trace_na = _is_na(row["trace"])
+        if behavior_na and trace_na:
+            na_rows.add(rid)
+            continue
+        if behavior_na and not trace_na:
             check.add(
-                "warning",
-                "sdd.validation.behavior",
-                f"{where}: {rid} maps to no BEH id (use `n/a` plus evidence if not applicable)",
+                "error", "sdd.validation.mixed_na",
+                f"{where}: {rid} has a trace but n/a behavior; use a BEH id or n/a both",
             )
-        if not found_traces and not not_applicable:
+            continue
+        if trace_na and not behavior_na:
             check.add(
-                "warning",
-                "sdd.validation.trace",
+                "error", "sdd.validation.trace",
+                f"{where}: {rid} has behavior {found_behaviors or '?'} but no corpus trace",
+            )
+            continue
+        real_rows.add(rid)
+        if not found_behaviors:
+            check.add(
+                "error", "sdd.validation.behavior",
+                f"{where}: {rid} maps to no BEH id",
+            )
+        if not found_traces:
+            check.add(
+                "error", "sdd.validation.trace",
                 f"{where}: {rid} maps to no corpus trace",
             )
+        known_behaviors = [b for b in found_behaviors if pack.loaded and b in pack.behaviors]
         for behavior in found_behaviors:
             if not pack.loaded:
                 check.add(
@@ -598,8 +634,44 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex) ->
                     "sdd.validation.unknown_trace",
                     f"{where}: trace {trace} is not in corpus/",
                 )
+                continue
+            actual_behavior = pack.trace_behaviors.get(trace)
+            if not known_behaviors:
+                continue
+            if actual_behavior is None:
+                check.add(
+                    "error", "sdd.validation.trace_behavior",
+                    f"{where}: trace {trace} has no behavior in corpus/",
+                )
+            elif actual_behavior not in known_behaviors:
+                check.add(
+                    "error", "sdd.validation.trace_behavior",
+                    f"{where}: trace {trace} belongs to {actual_behavior}, not "
+                    f"{', '.join(known_behaviors)}",
+                )
+            elif trace not in (pack.behaviors[actual_behavior].get("examples") or []):
+                check.add(
+                    "error", "sdd.validation.trace_example",
+                    f"{where}: trace {trace} is not an example of {actual_behavior}",
+                )
+
     for rid in sorted(requirements - mapped):
         check.add("error", "sdd.validation.unmapped", f"{where}: {rid} has no validation row")
+
+    if real_rows and na_rows:
+        for rid in sorted(na_rows):
+            check.add(
+                "error", "sdd.validation.feature_mixed_na",
+                f"{where}: {rid} is n/a but the feature also has executable behavior rows",
+            )
+
+    validation_date = _as_date(feature.validation_meta.get("updated"))
+    spec_date = _as_date(feature.spec_meta.get("updated"))
+    if validation_date and spec_date and validation_date < spec_date:
+        check.add(
+            "warning", "sdd.validation.stale",
+            f"{where}: updated {validation_date} is older than spec.md ({spec_date})",
+        )
 
     evidence = parse_criteria_evidence(body)
     evidenced: set[str] = set()
@@ -620,6 +692,32 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex) ->
         "mapped_behaviors": len(behaviors),
         "mapped_traces": len(traces),
     })
+
+
+def _check_pack_coverage(features: list[Feature], pack: PackIndex) -> list[Issue]:
+    """Warn about pack behaviors and corpus traces no feature references."""
+    if not pack.loaded:
+        return []
+    referenced_behaviors: set[str] = set()
+    referenced_traces: set[str] = set()
+    for feature in features:
+        if not feature.validation_body:
+            continue
+        for row in parse_validation_mapping(feature.validation_body):
+            referenced_behaviors |= set(BEH_ID_RE.findall(row["behavior"]))
+            referenced_traces |= set(TRACE_ID_RE.findall(row["trace"]))
+    issues: list[Issue] = []
+    for behavior in sorted(set(pack.behaviors) - referenced_behaviors):
+        issues.append(Issue(
+            "warning", "sdd.pack.unreferenced_behavior",
+            f"{behavior} is in the pack but no validation row references it",
+        ))
+    for trace in sorted(pack.traces - referenced_traces):
+        issues.append(Issue(
+            "warning", "sdd.pack.unreferenced_trace",
+            f"{trace} is in the corpus but no validation row references it",
+        ))
+    return issues
 
 
 def _at_least(feature: Feature, stage: str) -> bool:
@@ -684,6 +782,8 @@ def check_root(
         report.pack_issues.append(Issue("error", "sdd.pack", pack.error))
     for feature in features:
         report.features.append(_check_feature(feature, principles, pack))
+    if not selected:
+        report.pack_issues.extend(_check_pack_coverage(features, pack))
     return report
 
 

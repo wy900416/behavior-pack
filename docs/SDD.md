@@ -143,6 +143,12 @@ When `pack/` exists (or `--pack DIR` is passed), `sdd check`:
 
 - requires each cited `BEH-*` to exist in `pack/behaviors/*.yaml`;
 - requires each cited `TR-*` to exist in `corpus/*.jsonl`;
+- requires each cited trace to belong to the cited behavior in the corpus and to
+  be one of that behavior's `examples` (the edge, not just the two ids);
+- rejects a row that mixes `n/a` with a real behavior/trace, and a feature that
+  mixes `n/a` rows with executable behavior rows;
+- warns when a pack behavior or corpus trace is referenced by no validation row,
+  and when `validation.md` is older than `spec.md`;
 - rejects an id that only exists in the spec.
 
 It does **not** run the engine, freeze suites, or decide semantic equivalence.
@@ -231,9 +237,12 @@ Tasks (`tasked`+):
 
 Validation (`implemented`+):
 
-- every requirement mapped with evidence; every `BEH`/`TR` resolvable; every
-  criterion evidenced; `n/a` requires evidence and suppresses the behavior
-  warning; unfinished tasks warn (error at `accepted`).
+- every requirement mapped with evidence; every `BEH`/`TR` resolvable; the cited
+  trace must belong to the cited behavior and be one of its examples; duplicate
+  requirement rows are rejected; a real behavior requires at least one trace;
+  `n/a` must cover both cells and still needs evidence; a feature may not mix
+  `n/a` with executable behavior rows; stale `updated` warns; every criterion
+  evidenced; unfinished tasks warn (error at `accepted`).
 
 Roadmap:
 
@@ -251,9 +260,11 @@ Roadmap:
 - **One feature directory per feature.** Splitting a feature across directories
   is not supported.
 - **The prompt is advisory.** The check is the enforcement.
-- **Behavior coverage is by reference.** The bridge verifies cited ids; it does
-  not require every behavior to be claimed by a requirement. Use
-  `engine.reconcile`/`engine.check` and `sdd trace` together.
+- **Behavior coverage is by reference, with a warning for orphans.** The bridge
+  checks the cited edge and warns when a pack behavior or corpus trace is
+  unclaimed; `--strict` can turn those warnings into a CI failure. It still does
+  not judge semantic equivalence—use `engine.reconcile`/`engine.check` and
+  `sdd trace` together.
 - **Not a replacement** for the guide's boundary/corpus/freeze discipline, and
   not a license to edit frozen suites: those still need a change scope.
 

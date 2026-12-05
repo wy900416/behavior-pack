@@ -240,7 +240,7 @@ class PackBridgeTest(unittest.TestCase):
             self.root / "pack/behaviors/demo.pack.yaml",
             f"pack: demo/cli\nversion: 1\nbehaviors:\n  - id: {behavior}\n    examples: [TR-0001]\n",
         )
-        write(self.root / "corpus/demo.jsonl", f'{{"id": "{trace}"}}\n')
+        write(self.root / "corpus/demo.jsonl", f'{{"id": "{trace}", "behavior": "{behavior}"}}\n')
 
     def test_known_behavior_and_trace(self):
         self.make_pack()
@@ -277,6 +277,118 @@ class PackBridgeTest(unittest.TestCase):
         )
         report = check_root(self.root)
         self.assertIn("sdd.validation.pack", codes(report))
+
+    def make_two(self):
+        write(
+            self.root / "pack/behaviors/demo.pack.yaml",
+            "pack: demo/cli\nversion: 1\nbehaviors:\n"
+            "  - id: BEH-DEMO-001\n    examples: [TR-0001]\n"
+            "  - id: BEH-DEMO-002\n    examples: [TR-0002]\n",
+        )
+        write(
+            self.root / "corpus/demo.jsonl",
+            '{"id": "TR-0001", "behavior": "BEH-DEMO-001"}\n'
+            '{"id": "TR-0002", "behavior": "BEH-DEMO-002"}\n',
+        )
+
+    def test_trace_must_belong_to_the_behavior(self):
+        self.make_two()
+        directory = project(self.root)
+        (directory / "validation.md").write_text(
+            validation(behavior="BEH-DEMO-001", trace="TR-0002")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.trace_behavior", codes(report))
+
+    def test_trace_must_be_an_example(self):
+        write(
+            self.root / "pack/behaviors/demo.pack.yaml",
+            "pack: demo/cli\nversion: 1\nbehaviors:\n"
+            "  - id: BEH-DEMO-001\n    examples: [TR-0009]\n",
+        )
+        write(self.root / "corpus/demo.jsonl", '{"id": "TR-0001", "behavior": "BEH-DEMO-001"}\n')
+        directory = project(self.root)
+        (directory / "validation.md").write_text(
+            validation(behavior="BEH-DEMO-001", trace="TR-0001")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.trace_example", codes(report))
+
+    def test_behavior_row_without_trace_is_an_error(self):
+        self.make_pack()
+        directory = project(self.root)
+        (directory / "validation.md").write_text(
+            validation(behavior="BEH-DEMO-001", trace="n/a")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.trace", codes(report))
+
+    def test_trace_without_behavior_is_an_error(self):
+        self.make_pack()
+        directory = project(self.root)
+        (directory / "validation.md").write_text(
+            validation(behavior="n/a", trace="TR-0001")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.mixed_na", codes(report))
+
+    def test_unreferenced_pack_ids_warn(self):
+        self.make_two()
+        directory = project(self.root)
+        (directory / "validation.md").write_text(
+            validation(behavior="BEH-DEMO-001", trace="TR-0001")
+        )
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertIn("sdd.pack.unreferenced_behavior", codes(report))
+        self.assertIn("sdd.pack.unreferenced_trace", codes(report))
+
+    def test_duplicate_validation_row_is_an_error(self):
+        directory = project(self.root)
+        row = "| FR-001 | n/a | n/a | unit test |"
+        text = (directory / "validation.md").read_text().replace(row, row + "\n" + row)
+        (directory / "validation.md").write_text(text)
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.duplicate_row", codes(report))
+
+    def test_feature_cannot_mix_na_and_behavior(self):
+        self.make_pack()
+        directory = project(self.root)
+        spec_path = directory / "spec.md"
+        spec_path.write_text(
+            spec_path.read_text().replace(
+                "| FR-001 | the thing works | must | US-001 |",
+                "| FR-001 | the thing works | must | US-001 |\n"
+                "| FR-002 | another thing | must | US-001 |",
+            )
+        )
+        tasks_path = directory / "tasks.md"
+        tasks_path.write_text(
+            tasks_path.read_text().replace(
+                "- [x] T001 do the thing (FR-001) in `src/app.py`",
+                "- [x] T001 do the thing (FR-001) in `src/app.py`\n"
+                "- [x] T002 do another thing (FR-002) in `src/app.py`",
+            )
+        )
+        (directory / "validation.md").write_text(
+            validation(behavior="BEH-DEMO-001", trace="TR-0001").replace(
+                "| FR-001 | BEH-DEMO-001 | TR-0001 | unit test |",
+                "| FR-001 | BEH-DEMO-001 | TR-0001 | unit test |\n"
+                "| FR-002 | n/a | n/a | unit test |",
+            )
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.feature_mixed_na", codes(report))
+
+    def test_stale_validation_warns(self):
+        directory = project(self.root)
+        spec_path = directory / "spec.md"
+        spec_path.write_text(
+            spec_path.read_text().replace("updated: 2026-01-01", "updated: 2026-01-02")
+        )
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertIn("sdd.validation.stale", codes(report))
 
 
 class ValidationTest(unittest.TestCase):

@@ -1,6 +1,6 @@
 ---
 feature: 002-specd-seam
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 # Validation: specd CLI seam (worked example)
 
@@ -23,7 +23,7 @@ clock is real but confined to one normalized JSON field.
 | FR-002 | BEH-SPECD-002 | TR-0003, TR-0004, TR-0005 | `python3 -m engine.check` → block lines match on stderr, exit 1 |
 | FR-003 | BEH-SPECD-003 | TR-0006, TR-0007 | `python3 -m engine.check` → exit 2 and `--allow-empty` exit 0 |
 | FR-004 | BEH-SPECD-004 | TR-0008 | `python3 -m engine.check` → sha256 line exact |
-| FR-005 | BEH-SPECD-005 | TR-0009, TR-0010, TR-0011, TR-0024 | `python3 -m engine.check` → slf and card outputs exact; `CHG-2`/`CHG-3` audit clean |
+| FR-005 | BEH-SPECD-005 | TR-0009, TR-0010, TR-0011, TR-0024 | `python3 -m engine.check` → slf and card outputs exact; `CHG-2`/`CHG-3`/`CHG-4` audit clean |
 | FR-006 | BEH-SPECD-006 | TR-0012 | `python3 -m engine.check` → render output exact |
 | FR-007 | BEH-SPECD-007 | TR-0013, TR-0014, TR-0015, TR-0016 | `python3 -m engine.check` → ok/stale/tampered/unusable exit codes match |
 | FR-008 | BEH-SPECD-008 | TR-0017 | `python3 -m engine.check` → generated_at normalized, rows sorted |

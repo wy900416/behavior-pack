@@ -42,8 +42,13 @@ def trace_feature(feature: Feature) -> dict:
             "behaviors": behaviors,
             "traces": traces,
             "validated": bool(validation),
-            "complete": bool(task_ids) and bool(validation),
         })
+
+    executable = any(row["behaviors"] for row in rows)
+    for row in rows:
+        row["complete"] = bool(row["tasks"]) and row["validated"] and (
+            (bool(row["behaviors"]) and bool(row["traces"])) if executable else True
+        )
 
     criterion_rows = [
         {
@@ -82,6 +87,7 @@ def trace_feature(feature: Feature) -> dict:
             if (missing := [name for name, ok in (
                 ("task", bool(row["tasks"])),
                 ("validation", row["validated"]),
+                *([("behavior", bool(row["behaviors"])), ("trace", bool(row["traces"]))] if executable else []),
             ) if not ok])
         ],
     }
@@ -159,8 +165,8 @@ def format_text(report: dict) -> str:
         lines.append("")
     summary = report["summary"]
     lines.append(
-        f"summary: {summary['complete']}/{summary['requirements']} requirements have a task + "
-        f"validation row; {summary['criteria_with_evidence']}/{summary['criteria']} criteria "
-        "have evidence"
+        f"summary: {summary['complete']}/{summary['requirements']} requirements complete "
+        f"(task + validation; executable features also need behavior + trace); "
+        f"{summary['criteria_with_evidence']}/{summary['criteria']} criteria have evidence"
     )
     return "\n".join(lines)
