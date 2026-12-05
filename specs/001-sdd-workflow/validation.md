@@ -31,9 +31,9 @@ test command as evidence.
 | FR-006 | n/a | n/a | `tests/sdd/test_check.py::PackBridgeTest` — unknown behavior and trace rejected |
 | FR-007 | n/a | n/a | `tests/sdd/test_trace.py::TraceTest` — matrix, coverage, gaps |
 | FR-008 | n/a | n/a | `tests/sdd/test_prompt.py::PromptTest` — constitution, artifacts, rules, finish commands |
-| FR-009 | n/a | n/a | `tests/sdd/test_cli.py::NextTest` — one line per unfinished feature |
+| FR-009 | n/a | n/a | `tests/sdd/test_cli.py::NextCliTest` — one line per unfinished feature |
 | FR-010 | n/a | n/a | `tests/sdd/test_scaffold.py::StatusTest` — spec and roadmap move together |
-| FR-011 | n/a | n/a | `tests/sdd/test_cli.py::ExitCodeTest` — 0/1/2 and `--json` |
+| FR-011 | n/a | n/a | `tests/sdd/test_cli.py::CheckCliTest` — 0/1/2 and `--json` |
 
 ## Success criteria evidence
 

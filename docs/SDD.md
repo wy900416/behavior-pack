@@ -149,6 +149,9 @@ When `pack/` exists (or `--pack DIR` is passed), `sdd check`:
   mixes `n/a` rows with executable behavior rows;
 - warns when a pack behavior or corpus trace is referenced by no validation row,
   and when `validation.md` is older than `spec.md`;
+- resolves every `path.py::Class[::method]` reference in an evidence cell
+  (including the test classes used by `n/a` features); a missing file, class, or
+  method is an error;
 - rejects an id that only exists in the spec.
 
 It does **not** run the engine, freeze suites, or decide semantic equivalence.
@@ -242,7 +245,8 @@ Validation (`implemented`+):
   requirement rows are rejected; a real behavior requires at least one trace;
   `n/a` must cover both cells and still needs evidence; a feature may not mix
   `n/a` with executable behavior rows; stale `updated` warns; every criterion
-  evidenced; unfinished tasks warn (error at `accepted`).
+  evidenced; evidence test references resolve to a real test class/function;
+  unfinished tasks warn (error at `accepted`).
 
 Roadmap:
 
@@ -265,6 +269,9 @@ Roadmap:
   unclaimed; `--strict` can turn those warnings into a CI failure. It still does
   not judge semantic equivalence—use `engine.reconcile`/`engine.check` and
   `sdd trace` together.
+- **Evidence is resolved, not executed.** `sdd check` verifies that a
+  `path.py::Class[::method]` exists and is a test; it does not run it. CI runs
+  `python3 -m unittest discover` and the engine gates separately.
 - **Not a replacement** for the guide's boundary/corpus/freeze discipline, and
   not a license to edit frozen suites: those still need a change scope.
 

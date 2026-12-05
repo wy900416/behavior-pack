@@ -391,6 +391,51 @@ class PackBridgeTest(unittest.TestCase):
         self.assertIn("sdd.validation.stale", codes(report))
 
 
+class EvidenceResolutionTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.directory = project(self.root)
+        write(
+            self.root / "tests/sdd/test_sample.py",
+            "import unittest\n\n"
+            "class ExitCodeTest(unittest.TestCase):\n"
+            "    def test_ok(self):\n"
+            "        pass\n",
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def set_evidence(self, evidence: str):
+        (self.directory / "validation.md").write_text(validation(evidence=evidence))
+
+    def test_existing_class_resolves(self):
+        self.set_evidence("`tests/sdd/test_sample.py::ExitCodeTest`")
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+
+    def test_existing_method_resolves(self):
+        self.set_evidence("`tests/sdd/test_sample.py::ExitCodeTest::test_ok`")
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+
+    def test_renamed_class_is_rejected(self):
+        self.set_evidence("`tests/sdd/test_sample.py::ThisTestDoesNotExist`")
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.evidence_unresolved", codes(report))
+
+    def test_missing_method_is_rejected(self):
+        self.set_evidence("`tests/sdd/test_sample.py::ExitCodeTest::test_nope`")
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.evidence_unresolved", codes(report))
+
+    def test_missing_file_is_rejected(self):
+        self.set_evidence("`tests/sdd/nope.py::ExitCodeTest`")
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.evidence_unresolved", codes(report))
+
+
 class ValidationTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

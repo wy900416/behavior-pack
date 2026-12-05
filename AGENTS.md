@@ -27,9 +27,11 @@ Stages: `specify` → `clarify` → `plan` → `tasks` → `implement` → `vali
   file path(s) it touches.
 - `validation.md` — every `FR-` maps to a `BEH-` id and `TR-` trace with
   re-runnable evidence; the trace must belong to that behavior and be one of its
-  pack examples. Every `SC-` has evidence. `n/a` is allowed only for a feature
-  that touches no executable behavior, covers both cells, and still needs
-  evidence; do not mix `n/a` with real behavior rows.
+  pack examples. Every `SC-` has evidence. Evidence that names a test
+  (`path.py::Class[::method]`) must resolve to a real test in the checkout; a
+  renamed class is a broken evidence row, not a silent pass. `n/a` is allowed
+  only for a feature that touches no executable behavior, covers both cells, and
+  still needs evidence; do not mix `n/a` with real behavior rows.
 
 Never renumber ids. Never leave a TODO in an artifact at the stage that owns it.
 

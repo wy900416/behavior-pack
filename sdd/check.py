@@ -9,6 +9,7 @@ Exit semantics live in `sdd.cli`: 0 clean, 1 violations, 2 unusable root.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from dataclasses import dataclass, field
@@ -539,6 +540,65 @@ def _check_tasks(feature: Feature, check: FeatureCheck) -> None:
             check.add(level, "sdd.tasks.open", f"{where}: unfinished task(s): {human_list(unfinished)}")
 
 
+TEST_REF_RE = re.compile(
+    r"([A-Za-z0-9_./-]+\.py)::([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
+)
+
+
+def _test_references(text: str) -> list[str]:
+    return [f"{match.group(1)}::{match.group(2)}" for match in TEST_REF_RE.finditer(text)]
+
+
+def _resolve_test_reference(root: Path, reference: str) -> str | None:
+    path_part, _, selector = reference.partition("::")
+    candidate = (root / path_part).resolve()
+    try:
+        candidate.relative_to(root.resolve())
+    except ValueError:
+        return f"{reference}: path escapes the project root"
+    if not candidate.is_file():
+        return f"{reference}: file not found"
+    try:
+        tree = ast.parse(candidate.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError) as exc:
+        return f"{reference}: cannot parse ({exc})"
+
+    parts = selector.split("::")
+    body = tree.body
+    node = None
+    for index, part in enumerate(parts):
+        node = next(
+            (
+                item for item in body
+                if isinstance(item, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                and item.name == part
+            ),
+            None,
+        )
+        if node is None:
+            return f"{reference}: no {part!r}"
+        if index < len(parts) - 1:
+            if not isinstance(node, ast.ClassDef):
+                return f"{reference}: {part!r} is not a class"
+            body = node.body
+    if isinstance(node, ast.ClassDef):
+        if not any(
+            isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
+            for item in node.body
+        ):
+            return f"{reference}: class has no test method"
+    elif node is not None and not node.name.startswith("test"):
+        return f"{reference}: function is not a test"
+    return None
+
+
+def _check_evidence(root: Path, where: str, evidence: str, check: FeatureCheck) -> None:
+    for reference in _test_references(evidence):
+        problem = _resolve_test_reference(root, reference)
+        if problem:
+            check.add("error", "sdd.validation.evidence_unresolved", f"{where}: {problem}")
+
+
 def _as_date(value):
     if isinstance(value, date):
         return value
@@ -548,7 +608,7 @@ def _as_date(value):
         return None
 
 
-def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex) -> None:
+def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex, root: Path) -> None:
     path = feature.directory / "validation.md"
     where = str(path)
     body = feature.validation_body
@@ -579,6 +639,8 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex) ->
         mapped.add(rid)
         if not row["evidence"]:
             check.add("error", "sdd.validation.evidence", f"{where}: {rid} has no evidence")
+        else:
+            _check_evidence(root, where, row["evidence"], check)
         found_behaviors = BEH_ID_RE.findall(row["behavior"])
         found_traces = TRACE_ID_RE.findall(row["trace"])
         behaviors |= set(found_behaviors)
@@ -683,6 +745,8 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex) ->
         evidenced.add(cid)
         if not row["evidence"]:
             check.add("error", "sdd.validation.criterion_evidence", f"{where}: {cid} has no evidence")
+        else:
+            _check_evidence(root, where, row["evidence"], check)
     for cid in sorted(criteria - evidenced):
         check.add("error", "sdd.validation.criterion_unmapped", f"{where}: {cid} has no evidence row")
 
@@ -730,7 +794,7 @@ def _is_na(value: str) -> bool:
     return value.strip().strip("`* ").casefold() in {"", "n/a", "na", "none", "-"}
 
 
-def _check_feature(feature: Feature, principles: list[dict], pack: PackIndex) -> FeatureCheck:
+def _check_feature(feature: Feature, principles: list[dict], pack: PackIndex, root: Path) -> FeatureCheck:
     check = FeatureCheck(feature=feature)
     for error in feature.errors:
         check.add("error", "sdd.artifact", error)
@@ -743,7 +807,7 @@ def _check_feature(feature: Feature, principles: list[dict], pack: PackIndex) ->
     _check_spec(feature, check)
     _check_plan(feature, check, principles)
     _check_tasks(feature, check)
-    _check_validation(feature, check, pack)
+    _check_validation(feature, check, pack, root)
     return check
 
 
@@ -781,7 +845,7 @@ def check_root(
     if pack.error:
         report.pack_issues.append(Issue("error", "sdd.pack", pack.error))
     for feature in features:
-        report.features.append(_check_feature(feature, principles, pack))
+        report.features.append(_check_feature(feature, principles, pack, root))
     if not selected:
         report.pack_issues.extend(_check_pack_coverage(features, pack))
     return report
