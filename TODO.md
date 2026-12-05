@@ -89,6 +89,9 @@ diff report and the exit code distinguishes clean from regression.
   `CHG-3` audits with 0 errors.
 - [x] **B-027 Omit an empty non-goals segment in the card** — `pack@4` makes the
   omission explicit; suite v4 has 24 cases; `CHG-4` audits with 0 errors.
+- [x] **B-028 Round 3: pack@4, 21 training / 3 held-out** — A and B both
+  24/24, held-out 3/3 each, ambiguity 0.000; evidence in
+  `ledger/2026-12-05-regen3/`.
 
 **Done when:** one seam can demonstrate three cases: refactor (old tests all
 green), increment (new tests pass, old zero diff), and behavior change (only

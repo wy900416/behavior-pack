@@ -156,6 +156,8 @@ docs/               guide + design notes + reports
   to pin the maps separator; suite v3 has 24 cases and `CHG-3` audits clean.
 - **Pack v4** omits the `non-goals` segment when the card list is empty; suite v4
   has 24 cases and `CHG-4` audits clean.
+- **Round 3 (pack@4, 21 training / 3 held-out)** passed: A and B both
+  **24/24**, held-out **3/3 each**, ambiguity **0.000**.
 - **P3 (CLI and metrics)** not started.
 
 The bundled example is a small CLI under [`legacy/specd`](legacy/specd/README.md).

@@ -1,0 +1,37 @@
+{
+  "suite": "specd.cli@4",
+  "suite_hash": "ba5ae4c760156b2104dab179ce01abbffb1cd16dfd8fc8ef3e165383cffd5589",
+  "pack": "specd/cli@4",
+  "a": {
+    "path": "ledger/2026-12-05-regen3/impl-a.py",
+    "cases": 24,
+    "passed": 24,
+    "failed": [],
+    "training_failed": [],
+    "heldout_failed": [],
+    "details": {}
+  },
+  "b": {
+    "path": "ledger/2026-12-05-regen3/impl-b.py",
+    "cases": 24,
+    "passed": 24,
+    "failed": [],
+    "training_failed": [],
+    "heldout_failed": [],
+    "details": {}
+  },
+  "ambiguity": {
+    "suite": "specd.cli@4",
+    "implementations": [
+      "a",
+      "b"
+    ],
+    "cases": 24,
+    "behaviors": 12,
+    "divergent_cases": 0,
+    "divergent_behaviors": [],
+    "ambiguity_rate": 0.0,
+    "divergences": []
+  },
+  "ambiguity_markdown": "# Ambiguity report\n\n- suite: `specd.cli@4`\n- implementations: a, b\n- cases: 24\n- behaviors: 12\n- divergent behaviors: 0\n- ambiguity rate: 0.000\n\n| trace | behavior | diverging pair | detail |\n|---|---|---|---|\n"
+}
