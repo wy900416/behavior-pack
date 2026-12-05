@@ -1,0 +1,12 @@
+---
+updated: 2026-12-05
+---
+# Roadmap
+
+> One row per feature. Phase 1 is the framework itself; later phases apply it to
+> the bundled seam and to regeneration experiments.
+
+| Phase | Feature | Status |
+|---|---|---|
+| 1 | 001-sdd-workflow | accepted |
+| 1 | 002-specd-seam | accepted |

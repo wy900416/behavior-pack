@@ -5,6 +5,10 @@ pack, record traces, compare an implementation, freeze the result, and change it
 safely. The bundled example (`pack/`, `corpus/`, `legacy/specd/`) is used for
 concrete commands; replace its ids with your system's.
 
+> The front half of the workflow — constitution, feature specification, plan,
+> tasks, and the validation record that hands off to this pack — is documented in
+> [`docs/SDD.md`](SDD.md) and driven by `python3 -m sdd`.
+
 ## 0. Install
 
 ```bash

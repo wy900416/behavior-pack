@@ -11,6 +11,18 @@ difference must be classified before it can land.
 It is not a code generator and not a spec language. It is the loop that makes
 regeneration safe and the evidence that "nothing changed" is true.
 
+The repository is two layers that fit together:
+
+- **SDD (front)** — a constitution, a per-feature specification, a plan, tasks,
+  and a validation record that traces every requirement to a behavior and a
+  corpus trace. Author, review, and hand off with `python3 -m sdd`.
+- **behavior pack (back)** — the executable oracle: boundary, pack, corpus,
+  frozen suites, diff classification, and regeneration experiments.
+
+A spec without an oracle drifts; an oracle without a spec cannot say what is out
+of scope. `validation.md` is the hinge between them.
+
+
 ## Why
 
 - Prose specs drift, and an agent can satisfy their letter without preserving the
@@ -41,6 +53,49 @@ boundary + behavior pack + corpus
    classify: clean / declared change / regression / ambiguity / known deviation
 ```
 
+## Spec-driven development (SDD)
+
+Behavior is the asset, but intent comes first. The `sdd` layer gives every
+feature a constitution, a specification, a plan, a task list, and a validation
+record — and a deterministic validator that refuses to let a requirement go
+untraced. It is inspired by [GitHub Spec Kit](https://github.com/github/spec-kit)
+and the [DeepLearning.AI SDD course](https://github.com/https-deeplearning-ai/sc-spec-driven-development-files),
+with one addition: validation rows must resolve to real behavior ids and corpus
+traces in this repository's pack.
+
+```text
+specs/constitution.md             mission, principles, quality gates
+specs/roadmap.md                  phase | feature | status
+specs/001-sdd-workflow/
+  spec.md                         why / users / US / FR / SC / non-goals
+  plan.md                         approach + Constitution check table
+  tasks.md                        T001.. each cites FR + file path
+  validation.md                   FR -> BEH -> TR -> evidence; SC -> evidence
+```
+
+```bash
+# this repository is already initialized; validate it:
+python3 -m sdd check                             # 0 clean, 1 violation, 2 unusable
+python3 -m sdd trace                             # requirement -> behavior matrix
+python3 -m sdd next                              # the next stage for each feature
+
+# in another project (the checkout is the tool):
+python3 -m sdd init --root /path/to/project
+python3 -m sdd new "My feature" --owner me --root /path/to/project
+python3 -m sdd prompt plan <feature-id> --root /path/to/project
+```
+
+Statuses move `draft → specified → planned → tasked → implemented → accepted`
+with `python3 -m sdd status <feature> <stage>`; checks become stricter at each
+stage. `sdd check` verifies cited `BEH-*` ids against `pack/behaviors/*.yaml` and
+`TR-*` ids against `corpus/*.jsonl`, but it does not run the engine — freezing,
+diffing, and change scopes stay with behavior-pack. The full walkthrough is in
+**[docs/SDD.md](docs/SDD.md)**; agent rules live in [`AGENTS.md`](AGENTS.md).
+
+This repository self-hosts the workflow: [`specs/001-sdd-workflow`](specs/001-sdd-workflow/spec.md)
+describes the SDD layer itself, and [`specs/002-specd-seam`](specs/002-specd-seam/spec.md)
+maps the bundled CLI's 12 behaviors to all 24 corpus traces.
+
 ## Core concepts
 
 | Concept | What it is |
@@ -63,6 +118,9 @@ git clone https://github.com/wy900416/behavior-pack.git
 cd behavior-pack
 python3 -m pip install -r requirements.txt
 
+# 0. Check the SDD artifacts and traceability.
+python3 -m sdd check
+
 # 1. Validate the declarations.
 python3 -m engine.validate \
   pack/systems/specd.boundary.yaml \
@@ -76,41 +134,48 @@ python3 -m engine.check \
   --source legacy/specd/specd.py
 
 # 3. Run the frozen suite.
-python3 -m engine.frozen run tests/frozen/specd.cli@1 \
+python3 -m engine.frozen run tests/frozen/specd.cli@4 \
   --source legacy/specd/specd.py
 
 # 4. Run the framework's own tests.
 python3 -m unittest discover -s tests -t .
 ```
 
-Expected: `24 clean`, `24/24 case(s) pass`, and `135 tests ... OK`.
+Expected: `summary: 2 feature(s), 0 error(s), 0 warning(s)`, a report with
+24 clean cases, `24/24 case(s) pass`, and `210 tests ... OK`.
 
 `engine.check` exits `0` when there is no regression, `1` on a regression, and
 `2` when the declarations, corpus, or observations are unusable.
 
 ## Use it on your system
 
-1. **Pick one seam.** Low blast radius, one to three known consumers, no real
+1. **Write the feature record.** `python3 -m sdd new "..."`, fill `spec.md`
+   (stories, requirements, criteria), then `plan.md`, `tasks.md`, and
+   `validation.md`. `sdd check` keeps them honest at every stage.
+2. **Pick one seam.** Low blast radius, one to three known consumers, no real
    PII, and small enough to describe in a day.
-2. **Declare the boundary** in `pack/systems/<system>.boundary.yaml`: upstream
+3. **Declare the boundary** in `pack/systems/<system>.boundary.yaml`: upstream
    operations, user observables, downstream calls, outcome classes, stores,
    environment, comparators, and explicit exclusions.
-3. **Write the behavior pack** in `pack/behaviors/<system>.pack.yaml`: stable
+4. **Write the behavior pack** in `pack/behaviors/<system>.pack.yaml`: stable
    behavior ids, given/when/then, invariants, and examples.
-4. **Record at least 20 traces** in `corpus/<system>.jsonl`, covering every
+5. **Record at least 20 traces** in `corpus/<system>.jsonl`, covering every
    declared outcome class, not just the happy path.
-5. **Declare comparators.** Default to exact. Any normalization needs a rule, a
+6. **Declare comparators.** Default to exact. Any normalization needs a rule, a
    reason, and an owner; any clock-derived value needs an explicit declaration.
-6. **Validate and run** with `engine.validate`, `engine.reconcile`, and
+7. **Validate and run** with `engine.validate`, `engine.reconcile`, and
    `engine.check`.
-7. **Freeze** the accepted behavior as a suite under `tests/frozen/`.
-8. **Change safely.** A suite change needs a `changes/<id>.yaml` scope and passes
+8. **Freeze** the accepted behavior as a suite under `tests/frozen/`.
+9. **Change safely.** A suite change needs a `changes/<id>.yaml` scope and passes
    `engine.frozen audit`. Removing a case or weakening a comparator is blocked.
-9. **Measure ambiguity.** Give a fresh agent/model only the pack, corpus, and
-   regeneration prompt; run `engine.regenerate` over the implementations.
+10. **Measure ambiguity.** Give a fresh agent/model only the pack, corpus, and
+    regeneration prompt; run `engine.regenerate` over the implementations.
+11. **Accept the feature.** Map each `FR-` to a real `BEH-` id and `TR-` trace in
+    `validation.md`, run `sdd check` and the engine gate, then
+    `sdd status <feature> accepted`.
 
-The full walkthrough, file formats, and command reference are in
-**[docs/GUIDE.md](docs/GUIDE.md)**.
+The full walkthroughs are in **[docs/SDD.md](docs/SDD.md)** (front half) and
+**[docs/GUIDE.md](docs/GUIDE.md)** (behavior pack).
 
 ## What is in the box
 
@@ -125,20 +190,26 @@ The full walkthrough, file formats, and command reference are in
 | `engine/regenerate/` | Pairwise ambiguity measurement and a pack-only regeneration prompt. |
 | `engine/known.py` | Known-deviation ledger and expiry review. |
 | `engine/check.py` | One command over boundary + pack + corpus. |
+| `sdd/` | SDD scaffolder, validator, trace matrix, and agent prompt emitter. |
+| `specs/` | Constitution, roadmap, and per-feature specification records. |
 
 ## Repository layout
 
 ```text
+specs/              constitution, roadmap, per-feature SDD records
+sdd/                SDD scaffolder, validator, trace matrix, prompts
 pack/systems/       boundary declarations
 pack/behaviors/     behavior packs
 corpus/             traces + fixtures
 tests/frozen/       frozen suites
 tests/engine/       framework tests
+tests/sdd/          SDD tests
 changes/            change scopes
 ledger/             evidence, known deviations, experiments
 legacy/specd/       vendored implementation used by the bundled example
 engine/             the framework
-docs/               guide + design notes + reports
+docs/               guide + SDD guide + design notes + reports
+AGENTS.md           short operating rules for coding agents
 ```
 
 ## Status
@@ -160,6 +231,9 @@ docs/               guide + design notes + reports
   **24/24**, held-out **3/3 each**, ambiguity **0.000**.
 - **P3 CLI** available: `./cli/bp check|diff|regen|accept|metrics`. Metrics cover
   flaky, ambiguity, diff noise, and human minutes; mutation score is still pending.
+- **SDD front-end** available: `sdd init|new|check|trace|next|prompt|status`,
+  210 tests, self-hosted as [`specs/001-sdd-workflow`](specs/001-sdd-workflow/spec.md)
+  and [`specs/002-specd-seam`](specs/002-specd-seam/spec.md).
 
 The bundled example is a small CLI under [`legacy/specd`](legacy/specd/README.md).
 It is a test seam, not a framework dependency: delete it and the engine still
@@ -168,8 +242,9 @@ works.
 ## Design notes
 
 The long-form rationale and data model live in [`GOAL.md`](GOAL.md) and
-[`MODEL.md`](MODEL.md). [`TODO.md`](TODO.md) tracks the backlog and the
-done-when criteria.
+[`MODEL.md`](MODEL.md). The SDD workflow and its rules live in
+[`docs/SDD.md`](docs/SDD.md); agent rules are in [`AGENTS.md`](AGENTS.md).
+[`TODO.md`](TODO.md) tracks the backlog and the done-when criteria.
 
 ## Limitations
 
@@ -181,3 +256,6 @@ done-when criteria.
   Known deviations are explicit, not fixed.
 - The framework protects declared faces. Undeclared behavior is an accepted risk
   signed by the boundary owner.
+- SDD validation is structural, not semantic: a well-formed specification can
+  still be a bad one. Review and the executable corpus are what catch that.
+  `sdd check` does not run the engine; the freeze and diff gates do.

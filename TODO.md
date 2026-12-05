@@ -18,8 +18,8 @@
   environment, comparators.
   **Done when:** `unknowns: []`, every store classified, every exclusion has a
   reason + risk_owner.
-- [x] **B-003 Record 20 traces** — 23 traces, 12 behaviors, 23/23 replay clean
-  (`ledger/2026-12-04-replay.md`).
+- [x] **B-003 Record 20 traces** — 23 traces at P0, 24 after `TR-0024` (pack v3),
+  12 behaviors, replay clean (`ledger/2026-12-04-replay.md`).
   Covers happy path, 4xx, 5xx/timeout, idempotency, and downstream failure.
   **Done when:** 20 entries in `corpus/*.jsonl`, `sanitized: true`, replayable.
 - [x] **B-004 Hand-write the comparator table** — `docs/B-004-comparators.md`,
@@ -106,6 +106,38 @@ temporary `pack@2`.
 - [ ] **B-031 Metrics** — partial: `bp metrics` has flaky, ambiguity, diff noise,
   and human minutes; mutation score still needs a mutation runner. 7 tests.
 - [ ] **B-032 app** (Copilot SDK or a thin shell): only after the loop is validated
+
+## P4 — SDD front-end
+
+- [x] **B-040 Constitution, roadmap, and status ladder** — `specs/constitution.md`
+  (8 principles, 7 quality gates), `specs/roadmap.md`, and the
+  `draft → specified → planned → tasked → implemented → accepted` ladder.
+  **Done when:** every accepted feature agrees with its roadmap row.
+- [x] **B-041 Scaffolding** — `sdd/scaffold.py`: `init`, `new` (next number,
+  four artifacts, roadmap row), and `status` (spec + roadmap together).
+  **Done when:** a fresh temp project can `init → new → check` cleanly.
+- [x] **B-042 Validator** — `sdd/check.py`: constitution/roadmap/spec/plan/
+  tasks/validation structure, ids, placeholders by stage, traceability, and
+  stage-gated coverage. Exit 0/1/2, `--json`, `--strict`.
+  **Done when:** each broken fixture names its rule and fails.
+- [x] **B-043 Behavior-pack bridge** — validation rows are checked against
+  `pack/behaviors/*.yaml` and `corpus/*.jsonl`; `n/a` needs evidence.
+  **Done when:** an unknown `BEH-`/`TR-` id fails; a known one passes.
+- [x] **B-044 Trace and prompts** — `sdd/trace.py` (requirement matrix, coverage,
+  gaps) and `sdd/prompt.py` (seven stages, self-contained prompts).
+  **Done when:** `002-specd-seam` traces 12/12 requirements to behaviors/traces.
+- [x] **B-045 CLI and launcher** — `sdd/cli.py`, `./cli/sdd`.
+  **Done when:** all commands return documented exit codes.
+- [x] **B-046 Self-host the workflow** — `specs/001-sdd-workflow` (framework) and
+  `specs/002-specd-seam` (worked example) are accepted, and the repository's own
+  `sdd check` is clean.
+  **Done when:** `python3 -m sdd check` reports 0 errors and 60 SDD tests pass.
+
+**Done when:** one seam can demonstrate the front half (specified → planned →
+tasked → implemented → accepted) and the validation record resolves into the
+existing behavior pack, corpus, and frozen suite.
+**Achieved:** `python3 -m sdd check` → 2 accepted features, 0 errors; full suite
+210 tests.
 
 ## Blockers (need a human decision)
 

@@ -1,0 +1,313 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from sdd.check import check_root
+
+from tests.sdd.helpers import (
+    constitution,
+    plan,
+    project,
+    roadmap,
+    spec,
+    tasks,
+    validation,
+    write,
+)
+
+
+def codes(report) -> list[str]:
+    return [
+        issue.code
+        for group in (
+            report.constitution_issues,
+            report.roadmap_issues,
+            report.pack_issues,
+        )
+        for issue in group
+    ] + [issue.code for feature in report.features for issue in feature.issues]
+
+
+class ValidProjectTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_clean_project_has_no_issues(self):
+        project(self.root)
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0)
+        self.assertEqual(report.warnings, 0, report.to_dict())
+
+    def test_draft_placeholders_are_allowed(self):
+        project(self.root, status="draft")
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+
+    def test_summary_counts(self):
+        project(self.root)
+        report = check_root(self.root)
+        self.assertEqual(report.to_dict()["summary"]["features"], 1)
+        self.assertEqual(
+            [feature.feature.feature_id for feature in report.features],
+            ["001-demo"],
+        )
+
+
+class StructureTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.directory = project(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def replace(self, name: str, old: str, new: str):
+        path = self.directory / name
+        path.write_text(path.read_text().replace(old, new), encoding="utf-8")
+
+    def test_missing_constitution(self):
+        (self.root / "specs/constitution.md").unlink()
+        report = check_root(self.root)
+        self.assertIn("sdd.constitution.missing", codes(report))
+
+    def test_missing_section(self):
+        self.replace("spec.md", "## Why", "## Motivation")
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.sections", codes(report))
+
+    def test_duplicate_requirement(self):
+        self.replace(
+            "spec.md",
+            "| FR-001 | the thing works | must | US-001 |",
+            "| FR-001 | the thing works | must | US-001 |\n| FR-001 | again | must | US-001 |",
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.duplicate_requirement", codes(report))
+
+    def test_placeholder_in_specified_spec(self):
+        path = self.root / "specs/001-demo/spec.md"
+        path.write_text(spec(status="specified").replace("Because the test needs a feature.", "TODO"))
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.placeholder", codes(report))
+
+    def test_unknown_status(self):
+        self.replace("spec.md", "status: accepted", "status: shipped")
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.status", codes(report))
+
+    def test_stage_scoping_allows_plan_placeholder_before_planned(self):
+        path = self.root / "specs/001-demo/spec.md"
+        path.write_text(spec(status="specified"))
+        plan_path = self.root / "specs/001-demo/plan.md"
+        plan_path.write_text(plan().replace("Small.", "TODO"))
+        write(self.root / "specs/roadmap.md", roadmap(status="specified"))
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+
+    def test_accepted_rejects_open_question(self):
+        self.replace("spec.md", "None.", "- [ ] still undecided")
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.open_question", codes(report))
+
+    def test_invalid_priority(self):
+        self.replace("spec.md", "| must | US-001 |", "| urgent | US-001 |")
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.priority", codes(report))
+
+
+class TraceabilityTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.directory = project(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_unknown_story(self):
+        path = self.directory / "spec.md"
+        path.write_text(path.read_text().replace("| must | US-001 |", "| must | US-999 |"))
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.story_undefined", codes(report))
+
+    def test_story_without_requirement_warns(self):
+        path = self.directory / "spec.md"
+        path.write_text(
+            path.read_text().replace(
+                "### US-001 — Do the thing",
+                "### US-001 — Do the thing\n\n### US-002 — Unused",
+            )
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.empty_story", codes(report))
+
+    def test_untraced_requirement(self):
+        path = self.directory / "spec.md"
+        path.write_text(
+            path.read_text().replace(
+                "| FR-001 | the thing works | must | US-001 |",
+                "| FR-001 | the thing works | must | US-001 |\n| FR-002 | another thing | must | US-001 |",
+            )
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.tasks.uncovered", codes(report))
+        self.assertIn("sdd.validation.unmapped", codes(report))
+
+    def test_task_cites_unknown_requirement(self):
+        (self.directory / "tasks.md").write_text(tasks(cite="FR-999"))
+        report = check_root(self.root)
+        self.assertIn("sdd.tasks.unknown_requirement", codes(report))
+
+    def test_task_without_requirement(self):
+        (self.directory / "tasks.md").write_text(tasks(cite="the feature"))
+        report = check_root(self.root)
+        self.assertIn("sdd.tasks.requirement", codes(report))
+
+    def test_unfinished_task_blocks_acceptance(self):
+        (self.directory / "tasks.md").write_text(tasks(done=False))
+        report = check_root(self.root)
+        self.assertIn("sdd.tasks.open", codes(report))
+
+
+class ConstitutionCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.directory = project(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_missing_principle_row(self):
+        write(
+            self.root / "specs/constitution.md",
+            constitution(principles=("P1", "P2", "P3")),
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.plan.constitution_missing", codes(report))
+
+    def test_exception_without_evidence(self):
+        (self.directory / "plan.md").write_text(
+            plan().replace("| P1 | PASS | spec.md |", "| P1 | EXCEPTION |  |")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.plan.constitution_evidence", codes(report))
+
+    def test_unknown_principle(self):
+        (self.directory / "plan.md").write_text(
+            plan().replace("| P2 | PASS | tests |", "| P9 | PASS | tests |")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.plan.constitution_unknown", codes(report))
+
+
+class RoadmapTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        project(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_status_mismatch(self):
+        write(self.root / "specs/roadmap.md", roadmap(status="tasked"))
+        report = check_root(self.root)
+        self.assertIn("sdd.roadmap.status", codes(report))
+
+    def test_unlisted_feature(self):
+        write(self.root / "specs/roadmap.md", roadmap(feature="009-other"))
+        report = check_root(self.root)
+        self.assertIn("sdd.roadmap.unlisted", codes(report))
+        self.assertIn("sdd.roadmap.unknown", codes(report))
+
+
+class PackBridgeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make_pack(self, behavior="BEH-DEMO-001", trace="TR-0001"):
+        write(
+            self.root / "pack/behaviors/demo.pack.yaml",
+            f"pack: demo/cli\nversion: 1\nbehaviors:\n  - id: {behavior}\n    examples: [TR-0001]\n",
+        )
+        write(self.root / "corpus/demo.jsonl", f'{{"id": "{trace}"}}\n')
+
+    def test_known_behavior_and_trace(self):
+        self.make_pack()
+        project(self.root)
+        (self.root / "specs/001-demo/validation.md").write_text(
+            validation(behavior="BEH-DEMO-001", trace="TR-0001")
+        )
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertEqual(report.warnings, 0, report.to_dict())
+
+    def test_unknown_behavior(self):
+        self.make_pack()
+        project(self.root)
+        (self.root / "specs/001-demo/validation.md").write_text(
+            validation(behavior="BEH-DEMO-999", trace="TR-0001")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.unknown_behavior", codes(report))
+
+    def test_unknown_trace(self):
+        self.make_pack()
+        project(self.root)
+        (self.root / "specs/001-demo/validation.md").write_text(
+            validation(behavior="BEH-DEMO-001", trace="TR-9999")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.unknown_trace", codes(report))
+
+    def test_referenced_pack_missing(self):
+        project(self.root)
+        (self.root / "specs/001-demo/validation.md").write_text(
+            validation(behavior="BEH-DEMO-001", trace="TR-0001")
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.pack", codes(report))
+
+
+class ValidationTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.directory = project(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_missing_mapping_row(self):
+        text = validation().replace(
+            "| FR-001 | n/a | n/a | unit test |",
+            "| FR-999 | n/a | n/a | unit test |",
+        )
+        (self.directory / "validation.md").write_text(text)
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.unknown_requirement", codes(report))
+        self.assertIn("sdd.validation.unmapped", codes(report))
+
+    def test_missing_criterion_evidence(self):
+        text = validation().replace("| SC-001 | unit test |", "| SC-001 |  |")
+        (self.directory / "validation.md").write_text(text)
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.criterion_evidence", codes(report))
+
+    def test_not_applicable_is_not_a_warning(self):
+        report = check_root(self.root)
+        self.assertEqual(report.warnings, 0, report.to_dict())
+
+
+if __name__ == "__main__":
+    unittest.main()

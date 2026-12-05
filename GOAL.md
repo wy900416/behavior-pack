@@ -9,6 +9,14 @@
 behavior proves the new version did not change what it must not change.**
 Code is a disposable build artifact; behavior is the asset.
 
+The repository has two layers. **SDD** (the front half) records intent: a
+constitution, a per-feature specification, a plan, tasks, and a validation
+record that traces every requirement to a behavior and a corpus trace.
+**behavior-pack** (the back half) makes that record executable: boundary, pack,
+corpus, frozen suites, diff classification, and regeneration experiments. The
+first half is documented in `docs/SDD.md`; the second in `MODEL.md` and
+`docs/GUIDE.md`.
+
 ## Why a spec cannot be the only acceptance criterion
 
 1. **Goodhart**: an agent optimizes for the literal text — "the response contains
