@@ -40,7 +40,8 @@ python3 -m engine.frozen run tests/frozen/specd.cli@1 \
 当前签入的 suite：
 - `tests/frozen/specd.cli@1`：pack@1，23 cases，23/23 pass（保留作审计/历史）。
 - `tests/frozen/specd.cli@2`：pack@2，23 cases，23/23 pass（保留作审计/历史）。
-- `tests/frozen/specd.cli@3`：pack@3，24 cases，24/24 pass（当前）。
+- `tests/frozen/specd.cli@3`：pack@3，24 cases，24/24 pass（保留）。
+- `tests/frozen/specd.cli@4`：pack@4，24 cases，24/24 pass（当前）。
 
 ## 2. 变更审计（B-022）
 
@@ -73,6 +74,14 @@ python3 -m engine.frozen audit tests/frozen/specd.cli@2 tests/frozen/specd.cli@3
   --change changes/CHG-3.yaml
 # warning: case TR-0024 (BEH-SPECD-005) was added
 # audit: 2 changed behavior(s), 0 comparator change(s), 0 error(s)
+```
+
+`changes/CHG-4.yaml` 是 `accepted`，用于 pack@3 → pack@4 的空 `non-goals` 规则：
+
+```bash
+python3 -m engine.frozen audit tests/frozen/specd.cli@3 tests/frozen/specd.cli@4 \
+  --change changes/CHG-4.yaml
+# audit: 1 changed behavior(s), 0 comparator change(s), 0 error(s)
 ```
 
 ## 3. 已知偏差与到期复核（B-024）
@@ -121,7 +130,7 @@ python3 -m engine.regenerate.prompt \
 | 增量 | 临时 `pack@2` 加一条 `TR-0025`（`check` 目录错误） | 旧 suite 全绿；新 suite 24/24；旧语料行零变化；审计无 error |
 | 行为变更 | 实现改成 `risk=high` 标签 | 只有 `TR-0021` / `BEH-SPECD-011` 失败；分类为 declared change |
 
-增量场景的 `pack@2` 只在测试里临时生成，没有签入仓库；真正的 `tests/frozen/specd.cli@3` 来自 pack@3 的格式补齐与多 map 用例。
+增量场景的 `pack@2` 只在测试里临时生成，没有签入仓库；真正的 `tests/frozen/specd.cli@4` 来自 pack@3 的格式补齐、多 map 用例和 pack@4 的空 non-goals 规则。
 
 ## 6. 限制
 

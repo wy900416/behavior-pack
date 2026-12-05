@@ -5,7 +5,7 @@
 # (MODEL.md §2 allows one or more executable examples per behavior).
 
 pack: specd/cli
-version: 3
+version: 4
 boundary: specd@1
 owner: yukun-wang
 updated_at: 2026-12-04
@@ -67,7 +67,7 @@ behaviors:
       G:<g> | W:<w> | T:<th>"; "asm <id> | <risk> | <conf> | <text>"; "dec <id> | q:<q> |
       chose:<chosen> | why:<why> | alt:<a>; <b> | rev:<rev> | revisit:<revisit>"; "conf <id>
       | other:<other> | <conflict> | options:<a>; <b> | resolution:<resolution>"; "link
-      <rel> -> <target>".
+      <rel> -> <target>". Omit the " | non-goals: ..." segment when the list is empty.
     examples: [TR-0009, TR-0010, TR-0011, TR-0024]
     invariants: [provenance-carries-full-sha256, source-is-repo-relative]
     comparators: [exit_code, stdout, stderr]

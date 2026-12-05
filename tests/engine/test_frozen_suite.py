@@ -39,7 +39,7 @@ class FrozenSuiteTest(unittest.TestCase):
         out, manifest = self.make_suite()
         self.assertEqual(set(manifest["files"]), set(FILES))
         suite = load_suite(out)
-        self.assertEqual(suite.suite_id, "specd.cli@3")
+        self.assertEqual(suite.suite_id, "specd.cli@4")
         self.assertEqual(len(suite.cases), 24)
         self.assertEqual(len(suite.traces), 24)
         self.assertEqual(len(suite.behavior_ids), 12)
@@ -116,7 +116,7 @@ class FrozenSuiteTest(unittest.TestCase):
         self.assertEqual(run_main([str(out), "--source", str(self.source), "--root", str(self.repo)]), 0)
 
     def test_checked_in_suites_exist_and_run(self):
-        for version in ("specd.cli@1", "specd.cli@2", "specd.cli@3"):
+        for version in ("specd.cli@1", "specd.cli@2", "specd.cli@3", "specd.cli@4"):
             checked_in = self.repo / "tests/frozen" / version
             if not checked_in.is_dir():
                 self.skipTest(f"{version} not generated yet")

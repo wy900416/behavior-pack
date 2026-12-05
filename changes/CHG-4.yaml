@@ -1,0 +1,8 @@
+change: CHG-4
+pack: specd/cli@4
+boundary: specd@1
+behaviors: [BEH-SPECD-005]
+reason: omit the non-goals segment from the card line when the list is empty
+owner: yukun-wang
+status: accepted
+declared_at: 2026-12-05

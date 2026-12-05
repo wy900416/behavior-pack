@@ -87,6 +87,8 @@ diff report and the exit code distinguishes clean from regression.
 - [x] **B-026 Pin the title label and the multi-map separator** — `pack@3` names
   `title` and adds the multi-map card trace `TR-0024`; suite v3 has 24 cases;
   `CHG-3` audits with 0 errors.
+- [x] **B-027 Omit an empty non-goals segment in the card** — `pack@4` makes the
+  omission explicit; suite v4 has 24 cases; `CHG-4` audits with 0 errors.
 
 **Done when:** one seam can demonstrate three cases: refactor (old tests all
 green), increment (new tests pass, old zero diff), and behavior change (only

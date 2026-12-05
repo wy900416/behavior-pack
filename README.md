@@ -154,6 +154,8 @@ docs/               guide + design notes + reports
   diff); suite v2 is checked in and `CHG-2` audits clean.
 - **Pack v3** pins the `title` label and adds a multi-map card trace (`TR-0024`)
   to pin the maps separator; suite v3 has 24 cases and `CHG-3` audits clean.
+- **Pack v4** omits the `non-goals` segment when the card list is empty; suite v4
+  has 24 cases and `CHG-4` audits clean.
 - **P3 (CLI and metrics)** not started.
 
 The bundled example is a small CLI under [`legacy/specd`](legacy/specd/README.md).
