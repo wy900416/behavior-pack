@@ -46,6 +46,18 @@ class FrozenSuiteTest(unittest.TestCase):
         self.assertEqual(len(suite.behavior_ids), 12)
         self.assertEqual(manifest["generator"], "engine.frozen.generator@1")
 
+    def test_live_contract_reproduces_the_checked_in_suite(self):
+        out = self.root / "live"
+        manifest = generate(
+            self.boundary, self.pack, self.corpus, out,
+            root=self.repo, created_at="2026-12-04T00:00:00+00:00",
+        )
+        checked_in = load_suite(self.repo / "tests/frozen/specd.cli@4")
+        self.assertEqual(manifest["suite_hash"], checked_in.manifest["suite_hash"])
+        pack_doc = json.loads((out / "pack.json").read_text())
+        self.assertFalse(any("requirements" in b for b in pack_doc["behaviors"]))
+
+
     def test_suite_hash_is_deterministic(self):
         _, first = self.make_suite("a", "2026-12-04T00:00:00+00:00")
         _, second = self.make_suite("b", "2026-12-04T00:00:00+00:00")

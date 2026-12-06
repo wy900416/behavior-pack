@@ -44,11 +44,20 @@ def sanitize_boundary(boundary: dict) -> dict:
 
 
 def sanitize_pack(pack: dict) -> dict:
+    """Return a snapshot without runner metadata or FR-link bookkeeping.
+
+    `requirements` is SDD metadata. It changes whenever the spec link changes,
+    but not the behavior the oracle judges; keeping it would make an otherwise
+    identical suite un-reproducible.
+    """
     import copy
 
     doc = copy.deepcopy(pack)
     for key in IMPLEMENTATION_KEYS:
         doc.pop(key, None)
+    for behavior in doc.get("behaviors") or []:
+        if isinstance(behavior, dict):
+            behavior.pop("requirements", None)
     return doc
 
 

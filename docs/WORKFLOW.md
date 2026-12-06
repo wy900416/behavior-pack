@@ -58,9 +58,10 @@ an example, and every example must exist in the feature's `corpus.jsonl`.
 Implementation metadata (`source`, upstream commit, interpreter) belongs in
 `runner.yaml`, not in `behaviors.yaml` or the boundary. `bp check` reads it to
 find the executable; `bp freeze` never copies it into a suite. The generator
-also strips top-level `source`/`implementation`/`runner` and upstream `entry`
-from the frozen snapshots, so an old implementation path cannot leak into the
-oracle.
+strips top-level `source`/`implementation`/`runner`, upstream `entry`, and each
+behavior's `requirements` from the frozen snapshots. None of these are behavior:
+they are runner/SDD metadata. Stripping them keeps the oracle free of
+implementation paths and makes a suite reproducible from the current contract.
 
 ## 2. Verify the checkout
 

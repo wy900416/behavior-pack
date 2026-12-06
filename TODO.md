@@ -157,12 +157,18 @@ temporary `pack@2`.
   `ledger/2026-12-06-suite-sanitization.md`.
   **Done when:** no checked-in frozen snapshot contains the old implementation
   path, and the suites still load/run/audit.
+- [x] **B-051 Keep frozen suites reproducible** — strip behavior `requirements`
+  (SDD metadata) from the frozen pack snapshot, like `source`/`entry`. A fresh
+  freeze of the live contract now reproduces `specd.cli@4`; `build_kit.py`
+  gained `--suite` so rounds 2 and 3 can be rebuilt from their snapshots.
+  **Done when:** a live freeze hash equals @4, and `build_kit.py --suite`
+  rebuilds the round-2 (20 training) and round-3 (21 training) kits.
 
 **Done when:** one feature demonstrates the whole slice (specified → planned →
 tasked → implemented → accepted) and its evidence resolves through the same
 feature's behavior contract, corpus, and frozen suite.
 **Achieved:** `bp spec check` → 1 accepted feature, 0 errors; `bp spec trace` →
-12/12 requirements complete; full suite 221 tests.
+12/12 requirements complete; full suite 222 tests.
 
 ## Blockers (need a human decision)
 

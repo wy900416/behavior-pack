@@ -16,6 +16,9 @@
 | evaluation | full `tests/frozen/specd.cli@2` (23 cases), then pairwise ambiguity |
 
 `build_kit.py` rebuilds the kits (`--out /tmp/bp-regen-v2`, one dir per implementer).
+Use `--suite tests/frozen/specd.cli@2` for this round; omit `--suite` for the live
+contract, or use `--suite tests/frozen/specd.cli@4` for the round-3 kit (21
+training / 3 held-out).
 `evaluate.py` scores whatever `impl-*.py` files sit here against suite v2 and writes `eval.json`.
 
 Two notes on kit fidelity, both learned the hard way:

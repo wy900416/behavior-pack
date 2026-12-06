@@ -24,14 +24,15 @@ import yaml
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 
+from engine.frozen import load_suite  # noqa: E402
 from engine.frozen.generator import generate  # noqa: E402
 from engine.frozen.suite import slug  # noqa: E402
 from engine.regenerate.prompt import build_prompt  # noqa: E402
 
 HELD = ("TR-0011", "TR-0016", "TR-0020")
-CORPUS = REPO / "corpus/specd.cli.jsonl"
-BOUNDARY = REPO / "pack/systems/specd.boundary.yaml"
-PACK = REPO / "pack/behaviors/specd.pack.yaml"
+CORPUS = REPO / "specs/002-specd-seam/corpus.jsonl"
+BOUNDARY = REPO / "specs/systems/specd.boundary.yaml"
+PACK = REPO / "specs/002-specd-seam/behaviors.yaml"
 
 
 SCRUBS = (
@@ -74,6 +75,9 @@ def sanitize_boundary(boundary: dict) -> dict:
 def filter_pack(pack: dict, training: set[str]) -> dict:
     doc = copy.deepcopy(pack)
     for behavior in doc["behaviors"]:
+        # FR links are SDD metadata, not part of the behavior contract the
+        # implementer receives; the frozen snapshot strips them too.
+        behavior.pop("requirements", None)
         kept = [e for e in behavior.get("examples") or [] if e in training]
         if not kept:
             raise SystemExit(f"behavior {behavior['id']} would lose every example")
@@ -81,10 +85,17 @@ def filter_pack(pack: dict, training: set[str]) -> dict:
     return doc
 
 
-def build(target: Path) -> dict:
-    boundary = sanitize_boundary(yaml.safe_load(BOUNDARY.read_text(encoding="utf-8")))
-    pack = yaml.safe_load(PACK.read_text(encoding="utf-8"))
-    rows = [json.loads(line) for line in CORPUS.read_text(encoding="utf-8").splitlines() if line.strip()]
+def build(target: Path, suite_path: Path | None = None) -> dict:
+    if suite_path is not None:
+        suite = load_suite(suite_path)
+        boundary = sanitize_boundary(suite.boundary)
+        pack = suite.pack
+        corpus_path = suite.path / "corpus.jsonl"
+    else:
+        boundary = sanitize_boundary(yaml.safe_load(BOUNDARY.read_text(encoding="utf-8")))
+        pack = yaml.safe_load(PACK.read_text(encoding="utf-8"))
+        corpus_path = CORPUS
+    rows = [json.loads(line) for line in corpus_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     held_rows = [r for r in rows if r["id"] in HELD]
     train_rows = [r for r in rows if r["id"] not in HELD]
     training = {r["id"] for r in train_rows}
@@ -160,10 +171,16 @@ def build(target: Path) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="/tmp/bp-regen-v2")
+    parser.add_argument(
+        "--suite",
+        help="build from a frozen suite snapshot (for example tests/frozen/specd.cli@2); "
+             "default: the live feature contract",
+    )
     args = parser.parse_args(argv)
     out = Path(args.out)
+    suite_path = Path(args.suite) if args.suite else None
     for name in ("a", "b"):
-        info = build(out / name)
+        info = build(out / name, suite_path)
         print(json.dumps({"kit": name, **info}, ensure_ascii=False))
         if info["leaks"]:
             return 3

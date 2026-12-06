@@ -52,6 +52,10 @@ Reproduce:
 ```bash
 cd ledger/2026-12-05-regen3
 python3 evaluate.py
+
+# rebuild the isolated kits from the @4 snapshot
+python3 ../2026-12-04-regen/pack2/build_kit.py --out /tmp/bp-regen3 \
+  --suite tests/frozen/specd.cli@4
 ```
 
 ## Caveats

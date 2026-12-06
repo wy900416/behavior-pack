@@ -153,6 +153,7 @@ class BpMergeTest(unittest.TestCase):
             boundary_doc = json.loads((out / "boundary.json").read_text())
             self.assertNotIn("source", pack_doc)
             self.assertNotIn("source", boundary_doc)
+            self.assertFalse(any("requirements" in b for b in pack_doc["behaviors"]))
             self.assertNotIn("legacy/specd", json.dumps(pack_doc) + json.dumps(boundary_doc))
 
     def test_check_explicit_feature(self):
