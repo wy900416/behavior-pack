@@ -3,6 +3,9 @@
 > 2026-12-04。B-020…B-024 的入口与边界。`engine/regenerate` 现在有再生 prompt 和歧义测量，
 > 但还没有“自动跑一个模型把实现写出来”的流水线。
 
+
+> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
+
 ## 1. 冻结套件
 
 一个 suite 是一组数据，不是测试代码：

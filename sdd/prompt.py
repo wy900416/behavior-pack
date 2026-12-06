@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from sdd.model import ArtifactError, load_feature, read_text
+from sdd.workspace import resolve_feature
 
 STAGES = ["specify", "clarify", "plan", "tasks", "implement", "validate", "accept"]
 
@@ -25,11 +26,11 @@ STAGE_FOR_STATUS = {
 STAGE_INPUTS = {
     "specify": ["spec.md"],
     "clarify": ["spec.md"],
-    "plan": ["spec.md"],
-    "tasks": ["spec.md", "plan.md"],
-    "implement": ["spec.md", "plan.md", "tasks.md"],
-    "validate": ["spec.md", "tasks.md", "validation.md"],
-    "accept": ["spec.md", "plan.md", "tasks.md", "validation.md"],
+    "plan": ["spec.md", "behaviors.yaml"],
+    "tasks": ["spec.md", "plan.md", "behaviors.yaml"],
+    "implement": ["spec.md", "plan.md", "tasks.md", "behaviors.yaml"],
+    "validate": ["spec.md", "tasks.md", "validation.md", "behaviors.yaml"],
+    "accept": ["spec.md", "plan.md", "tasks.md", "validation.md", "behaviors.yaml"],
 }
 
 STAGE_INSTRUCTIONS = {
@@ -51,13 +52,18 @@ the seams touched, and the decisions with rejected alternatives. Fill the
 Constitution check table: every principle from the constitution must appear with
 PASS, EXCEPTION, or N/A. An EXCEPTION needs concrete evidence and a reason.
 
-Do not add requirements here; if the plan exposes a missing requirement, update
-`spec.md` first.""",
+If the feature is executable, also create or update `behaviors.yaml` in this
+feature directory. Each behavior names its `requirements: [FR-...]`, its
+examples, comparators, and invariants; the shared boundary stays in
+`specs/systems/`. Do not add requirements here; if the plan exposes a missing
+requirement, update `spec.md` first.""",
     "tasks": """\
 Write `tasks.md` for this feature. Produce an ordered checklist of small tasks.
 Each task cites the requirements it advances and the exact file path(es) it
 touches. Parallel tasks are marked `[P]`. Cover every requirement, but do not
-invent work outside the spec. The list is the implementation contract.""",
+invent work outside the spec. If the feature is executable, include the
+`behaviors.yaml` and `corpus.jsonl` work here. The list is the implementation
+contract.""",
     "implement": """\
 Implement the tasks in order. Before each task, re-read the cited requirement.
 Mark `[x]` only after the change is verified. Tests are derived from the
@@ -68,10 +74,11 @@ test pass; that requires a declared change scope.
 Run the project checks after each meaningful step, and stop if a requirement is
 ambiguous rather than inventing an interpretation.""",
     "validate": """\
-Write `validation.md`. Map every requirement to its behavior id, corpus trace,
-and the exact evidence (command + result). Map every success criterion to
-evidence. If the feature does not touch an executable behavior (for example a
-documentation-only change), write `n/a` and the evidence that justifies it.
+Write `validation.md`. The `Evidence` table has one row per requirement and the
+exact evidence (command + result); behavior and trace are derived from
+`behaviors.yaml`, so do not repeat them. Map every success criterion to
+evidence. For a feature with no `behaviors.yaml`, evidence can be a test
+reference or a command; for an executable feature, prefer the engine command.
 
 Evidence must be re-runnable: a command, an exit code, and the expected output.
 Do not accept a feature with unresolved questions, unfinished tasks, or failed
@@ -83,26 +90,26 @@ failing stage.
 
 Gate:
 
-1. `python3 -m sdd check <feature>` reports 0 errors.
+1. `bp spec check <feature>` reports 0 errors.
 2. The project test suite passes.
-3. If the feature touches a behavior pack, the frozen suite and `engine.check`
-   are clean (or the diff is inside an accepted change scope).
+3. If the feature has `behaviors.yaml`, `bp check --feature <feature>` is clean
+   and the frozen suite passes (or the diff is inside an accepted change scope).
 
 Only then accept the feature.""",
 }
 
 FINISH = {
-    "specify": ["python3 -m sdd status {id} specified", "python3 -m sdd check {id}"],
-    "clarify": ["python3 -m sdd check {id}"],
-    "plan": ["python3 -m sdd status {id} planned", "python3 -m sdd check {id}"],
-    "tasks": ["python3 -m sdd status {id} tasked", "python3 -m sdd check {id}"],
+    "specify": ["bp spec status {id} specified", "bp spec check {id}"],
+    "clarify": ["bp spec check {id}"],
+    "plan": ["bp spec status {id} planned", "bp spec check {id}"],
+    "tasks": ["bp spec status {id} tasked", "bp spec check {id}"],
     "implement": [
-        "python3 -m sdd status {id} implemented",
-        "python3 -m sdd check {id}",
+        "bp spec status {id} implemented",
+        "bp spec check {id}",
         "python3 -m unittest discover -s tests -t .",
     ],
-    "validate": ["python3 -m sdd check {id}", "python3 -m sdd trace {id}"],
-    "accept": ["python3 -m sdd status {id} accepted", "python3 -m sdd check {id}"],
+    "validate": ["bp spec check {id}", "bp spec trace {id}"],
+    "accept": ["bp spec status {id} accepted", "bp spec check {id}"],
 }
 
 HARD_RULES = """\
@@ -111,27 +118,17 @@ HARD_RULES = """\
 - Stable ids: never renumber FR/SC/US/T ids. Add new ids at the end.
 - Do not weaken a check to pass it. Fix the artifact or record a real exception.
 - Evidence is a command and a result, not an adjective.
-- Do not edit frozen suites, the corpus, or the known-deviation ledger to make a
-  feature pass; behavior changes go through `changes/<id>.yaml`.
+- Do not edit a frozen suite or an accepted contract/corpus to make a feature
+  pass; behavior changes go through `changes/<id>.yaml`.
+- Behaviors link to requirements via `requirements: [FR-...]` in the feature's
+  `behaviors.yaml`. Do not add a separate FR -> BEH mapping table.
 - Keep every artifact in the feature directory; no scratch notes that only the
   agent can interpret.
 """
 
 
 def _find_feature(root: Path, value: str) -> Path:
-    specs = root / "specs"
-    if not specs.is_dir():
-        raise ArtifactError(f"{root}: no specs/ directory (run `python3 -m sdd init`)")
-    value = Path(value.rstrip("/")).name
-    matches = [
-        path for path in specs.iterdir()
-        if path.is_dir() and (path.name == value or path.name.startswith(value + "-"))
-    ]
-    if not matches:
-        raise ArtifactError(f"{value}: no such feature under {specs}")
-    if len(matches) > 1:
-        raise ArtifactError(f"{value}: ambiguous feature under {specs}")
-    return matches[0]
+    return resolve_feature(root, value).directory
 
 
 def _read_if_present(path: Path) -> str | None:

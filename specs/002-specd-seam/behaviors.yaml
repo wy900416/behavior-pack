@@ -1,17 +1,19 @@
 # specd CLI behavior pack (v1)
 #
-# Behavior ids are stable and never reused. Each behavior points at the corpus
-# traces that execute it; the trace ids are the executable examples in P0
-# (MODEL.md §2 allows one or more executable examples per behavior).
+# Behavior ids are stable and never reused. `requirements` is the direct link
+# to the feature spec: no separate FR -> BEH mapping table exists. Each behavior
+# points at the corpus traces that execute it; the trace ids are its examples.
 
 pack: specd/cli
 version: 4
 boundary: specd@1
 owner: yukun-wang
+source: legacy/specd/specd.py
 updated_at: 2026-12-04
 
 behaviors:
   - id: BEH-SPECD-001
+    requirements: [FR-001]
     title: check a clean root reports zero blocks
     given: a root whose specs, plans, and changes pass validation
     when: check DIR or check FILE
@@ -22,6 +24,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-002
+    requirements: [FR-002]
     title: check blocks invalid specs and still summarizes
     given: a root with a broken record, a duplicate spec id, or an orphan spec file
     when: check
@@ -32,6 +35,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-003
+    requirements: [FR-003]
     title: check refuses an empty root unless allowed
     given: a root without specs
     when: check, with and without --allow-empty
@@ -42,6 +46,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-004
+    requirements: [FR-004]
     title: hash returns the canonical record hash
     given: a spec file
     when: hash FILE
@@ -52,6 +57,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-005
+    requirements: [FR-005]
     title: ctx emits provenance and selected records
     given: a spec file, optional --req and --format
     when: ctx
@@ -74,6 +80,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-006
+    requirements: [FR-006]
     title: render emits a Markdown view with provenance
     given: a spec file
     when: render
@@ -84,6 +91,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-007
+    requirements: [FR-007]
     title: render --check validates a saved view
     given: a saved view, its source, or a malformed view
     when: render --check
@@ -101,6 +109,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-008
+    requirements: [FR-008]
     title: index emits one JSON line per spec
     given: a directory with specs
     when: index
@@ -111,6 +120,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-009
+    requirements: [FR-009]
     title: digest emits a canonical digest/2 manifest
     given: a root with specs
     when: digest
@@ -121,6 +131,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-010
+    requirements: [FR-010]
     title: digest compares against a baseline
     given: a root and a digest/2 baseline
     when: digest --baseline
@@ -139,6 +150,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-011
+    requirements: [FR-011]
     title: digest --risks lists risky assumptions
     given: a root with high-risk or agent-confirmed assumptions
     when: digest --risks
@@ -149,6 +161,7 @@ behaviors:
     since: 1
 
   - id: BEH-SPECD-012
+    requirements: [FR-012]
     title: usage and missing-path errors exit 2
     given: an invalid flag combination or a non-existent directory
     when: any command with bad arguments

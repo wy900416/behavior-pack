@@ -13,9 +13,9 @@ from engine.validate import load_yaml
 class CheckCommandTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[2]
-        self.boundary = self.repo / "pack/systems/specd.boundary.yaml"
-        self.pack = self.repo / "pack/behaviors/specd.pack.yaml"
-        self.corpus = self.repo / "corpus/specd.cli.jsonl"
+        self.boundary = self.repo / "specs/systems/specd.boundary.yaml"
+        self.pack = self.repo / "specs/002-specd-seam/behaviors.yaml"
+        self.corpus = self.repo / "specs/002-specd-seam/corpus.jsonl"
         self.source = self.repo / "legacy/specd/specd.py"
         self.traces = load_corpus(
             self.corpus,

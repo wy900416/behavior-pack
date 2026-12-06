@@ -82,7 +82,7 @@ stderr, so that a script can distinguish a usage error from a blocked store.
 | SC-001 | All 24 corpus traces reproduce exactly under the declared comparators. | `python3 -m engine.check` exits 0 with `24 clean` |
 | SC-002 | The frozen suite at `tests/frozen/specd.cli@4` passes 24/24 against the pinned implementation. | `python3 -m engine.frozen run tests/frozen/specd.cli@4 --source legacy/specd/specd.py` |
 | SC-003 | Two independently written implementations agree on all 24 cases (ambiguity 0.000). | `ledger/2026-12-05-regen3/eval.json` and `bp diff` |
-| SC-004 | Every behavior has at least one corpus trace, and every declared outcome class (success, blocked, usage-error) is covered. | `python3 -m engine.reconcile` and `python3 -m sdd trace 002-specd-seam` |
+| SC-004 | Every behavior has at least one corpus trace, and every declared outcome class (success, blocked, usage-error) is covered. | `bp spec trace 002-specd-seam` (12/12 complete) and `python3 -m engine.reconcile ...` |
 
 ## Non-goals
 

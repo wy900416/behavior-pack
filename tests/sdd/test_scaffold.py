@@ -27,6 +27,7 @@ class InitTest(unittest.TestCase):
         quiet(init, self.root)
         self.assertTrue((self.root / "specs/constitution.md").is_file())
         self.assertTrue((self.root / "specs/roadmap.md").is_file())
+        self.assertTrue((self.root / "specs/systems").is_dir())
         self.assertIn("version: 1.0.0", (self.root / "specs/constitution.md").read_text())
         self.assertIn("| Phase | Feature | Status |", (self.root / "specs/roadmap.md").read_text())
 

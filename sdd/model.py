@@ -9,11 +9,15 @@ Artifact layout:
     specs/
       constitution.md
       roadmap.md
+      systems/
+        <system>.boundary.yaml      # shared boundary
       001-feature-slug/
-        spec.md
+        spec.md                     # FR/SC
         plan.md
         tasks.md
-        validation.md
+        validation.md               # evidence only; FR -> BEH is via behaviors
+        behaviors.yaml              # optional executable contract
+        corpus.jsonl                # optional traces
 """
 
 from __future__ import annotations
@@ -47,8 +51,6 @@ SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 FR_ID_RE = re.compile(r"\bFR-(\d{3,})\b")
 SC_ID_RE = re.compile(r"\bSC-(\d{3,})\b")
 US_ID_RE = re.compile(r"\bUS-(\d{3,})\b")
-BEH_ID_RE = re.compile(r"\bBEH-[A-Z0-9]+-\d{3,}\b")
-TRACE_ID_RE = re.compile(r"\bTR-\d{3,}\b")
 PRINCIPLE_RE = re.compile(r"^###\s+(P\d{1,2})\b[^\n]*$", re.M)
 QUALITY_GATE_RE = re.compile(r"^\s*[-*]\s+(QG-\d{1,3})\s*[:—-]\s*(.+?)\s*$", re.M)
 STORY_RE = re.compile(r"^###\s+(US-\d{3,})\b[^\n]*$", re.M)
@@ -65,7 +67,7 @@ SPEC_SECTIONS = [
 ]
 PLAN_SECTIONS = ["Summary", "Technical context", "Constitution check"]
 TASKS_SECTIONS = ["Tasks"]
-VALIDATION_SECTIONS = ["Strategy", "Behavior mapping", "Success criteria evidence", "Commands"]
+VALIDATION_SECTIONS = ["Strategy", "Evidence", "Success criteria evidence", "Commands"]
 CONSTITUTION_SECTIONS = ["Mission", "Principles", "Quality gates", "Non-goals"]
 
 
@@ -286,16 +288,18 @@ def parse_constitution_check(plan_body: str) -> list[dict]:
     ]
 
 
-def parse_validation_mapping(validation_body: str) -> list[dict]:
-    section = find_section(validation_body, "Behavior mapping") or ""
-    table = find_table(section, "requirement", "behavior", "trace", "evidence")
+def parse_requirement_evidence(validation_body: str) -> list[dict]:
+    """Rows of the Evidence table.
+
+    Behavior and trace are derived from `behaviors.yaml`, not repeated here.
+    """
+    section = find_section(validation_body, "Evidence") or ""
+    table = find_table(section, "requirement", "evidence")
     if not table:
         return []
     return [
         {
             "requirement": _stringify(row.get("requirement")).strip("`* "),
-            "behavior": _stringify(row.get("behavior")),
-            "trace": _stringify(row.get("trace")),
             "evidence": _stringify(row.get("evidence")),
         }
         for row in table["rows"]

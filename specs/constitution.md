@@ -71,7 +71,7 @@ convenience.
 
 ## Quality gates
 
-- QG-01: `python3 -m sdd check` reports 0 errors for every accepted feature.
+- QG-01: `bp spec check` reports 0 errors for every accepted feature.
 - QG-02: every requirement maps to at least one task and one validation row.
 - QG-03: every success criterion has recorded, re-runnable evidence.
 - QG-04: no accepted feature contains an open question or an unfinished task.

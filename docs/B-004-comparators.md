@@ -4,6 +4,9 @@
 > 规则：默认 exact；每条归一化必须有 rule + reason + owner（`GOAL.md` 不变量 5）。
 > 2026-12-04 修订：v1 把“stdout 里一个字段”写成 `mask-json-field`，不再用路径指向字符串内部。
 
+
+> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
+
 ## 1. 观察量
 
 一次 trace 的观察量就是 CLI 的三个出口：

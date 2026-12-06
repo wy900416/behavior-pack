@@ -3,6 +3,9 @@
 > 2026-12-04。对象：specd CLI @ `e90eb13`；语料 `corpus/specd.cli.jsonl`（23 条，`specd/cli@1`）。
 > 这一步是手工的：没有 engine，没有 classify 代码；diff 来自逐条重跑后人工看。
 
+
+> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
+
 ## 1. 场景
 
 | 版本 | 内容 |

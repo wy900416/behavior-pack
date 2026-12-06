@@ -18,9 +18,9 @@ class P2ScenarioTest(unittest.TestCase):
 
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[2]
-        self.boundary = load_yaml(self.repo / "pack/systems/specd.boundary.yaml")
-        self.pack = load_yaml(self.repo / "pack/behaviors/specd.pack.yaml")
-        self.corpus = self.repo / "corpus/specd.cli.jsonl"
+        self.boundary = load_yaml(self.repo / "specs/systems/specd.boundary.yaml")
+        self.pack = load_yaml(self.repo / "specs/002-specd-seam/behaviors.yaml")
+        self.corpus = self.repo / "specs/002-specd-seam/corpus.jsonl"
         self.source = self.repo / "legacy/specd/specd.py"
         self.suite_v1 = load_suite(self.repo / "tests/frozen/specd.cli@1")
         self.tmp = tempfile.TemporaryDirectory()

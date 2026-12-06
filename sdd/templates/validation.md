@@ -2,18 +2,20 @@
 feature: {{FEATURE_ID}}
 updated: {{DATE}}
 ---
-# Validation: {{TITLE}}
+# Validation: {{FEATURE_ID}}
 
 ## Strategy
 
 TODO: how each requirement will be demonstrated, and which layers are covered
-(unit, contract, frozen behavior suite, manual review).
+(unit, contract, frozen behavior suite, manual review). If the feature has a
+`behaviors.yaml`, the behavior and trace for each requirement are derived from
+its `requirements: [FR-...]` links; do not repeat them here.
 
-## Behavior mapping
+## Evidence
 
-| Requirement | Behavior | Trace | Evidence |
-|---|---|---|---|
-| FR-001 | TODO | TODO | TODO |
+| Requirement | Evidence |
+|---|---|
+| FR-001 | TODO |
 
 ## Success criteria evidence
 

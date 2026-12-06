@@ -11,9 +11,9 @@ from engine.validate import load_yaml
 class RegenerationPromptTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[2]
-        self.boundary = load_yaml(self.repo / "pack/systems/specd.boundary.yaml")
-        self.pack = load_yaml(self.repo / "pack/behaviors/specd.pack.yaml")
-        self.corpus = "corpus/specd.cli.jsonl"
+        self.boundary = load_yaml(self.repo / "specs/systems/specd.boundary.yaml")
+        self.pack = load_yaml(self.repo / "specs/002-specd-seam/behaviors.yaml")
+        self.corpus = "specs/002-specd-seam/corpus.jsonl"
 
     def test_prompt_covers_the_pack_and_hides_the_implementation(self):
         prompt = build_prompt(self.boundary, self.pack, self.corpus)
@@ -30,8 +30,8 @@ class RegenerationPromptTest(unittest.TestCase):
             out = Path(tmp) / "prompt.md"
             with redirect_stdout(io.StringIO()):
                 code = main([
-                    "--boundary", str(self.repo / "pack/systems/specd.boundary.yaml"),
-                    "--pack", str(self.repo / "pack/behaviors/specd.pack.yaml"),
+                    "--boundary", str(self.repo / "specs/systems/specd.boundary.yaml"),
+                    "--pack", str(self.repo / "specs/002-specd-seam/behaviors.yaml"),
                     "--corpus", self.corpus,
                     "--out", str(out),
                 ])

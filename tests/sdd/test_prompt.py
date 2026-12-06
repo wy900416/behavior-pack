@@ -24,7 +24,7 @@ class PromptTest(unittest.TestCase):
         self.assertIn("## Hard rules", prompt)
         self.assertIn("## Constitution", prompt)
         self.assertIn("Demo feature", prompt)
-        self.assertIn("python3 -m sdd status 001-demo planned", prompt)
+        self.assertIn("bp spec status 001-demo planned", prompt)
         self.assertIn("P1 — Spec first", prompt)
 
     def test_implement_prompt_includes_tasks(self):

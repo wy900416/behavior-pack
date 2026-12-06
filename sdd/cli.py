@@ -1,4 +1,4 @@
-"""`sdd` CLI: spec-driven development front-end for behavior-pack.
+"""SDD command implementation used by `bp spec`.
 
 Commands:
     init      create specs/constitution.md and specs/roadmap.md
@@ -48,7 +48,7 @@ def cmd_new(args) -> int:
 
 
 def cmd_check(args) -> int:
-    report = check_root(_root(args.root), args.features, args.pack)
+    report = check_root(_root(args.root), args.features)
     if args.json:
         sys.stdout.write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n")
     else:
@@ -61,7 +61,7 @@ def cmd_check(args) -> int:
 
 
 def cmd_trace(args) -> int:
-    report = trace_root(_root(args.root), args.features, args.pack)
+    report = trace_root(_root(args.root), args.features)
     if args.json:
         sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     else:
@@ -73,7 +73,7 @@ def cmd_next(args) -> int:
     root = _root(args.root)
     directories = discover_features(root)
     if not directories:
-        print("no features yet: python3 -m sdd new \"Your first feature\"")
+        print("no features yet: bp spec new \"Your first feature\"")
         return 0
     actionable = 0
     for directory in directories:
@@ -86,11 +86,11 @@ def cmd_next(args) -> int:
             print(f"{directory.name}: {status} — review the spec front matter")
             actionable += 1
             continue
-        command = f"python3 -m sdd prompt {stage} {directory.name}"
+        command = f"bp spec prompt {stage} {directory.name}"
         print(f"{directory.name}: {status} — {command}")
         actionable += 1
     if not actionable:
-        print("all features are accepted; start a new one with `python3 -m sdd new`")
+        print("all features are accepted; start a new one with `bp spec new`")
     return 0
 
 
@@ -106,10 +106,10 @@ def cmd_status(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="sdd",
-        description="spec-driven development: constitution -> spec -> plan -> tasks -> validation",
+        prog="bp spec",
+        description="spec-driven development (use `bp spec <command>`)",
     )
-    parser.add_argument("--version", action="version", version="sdd 0.1.0")
+    parser.add_argument("--version", action="version", version="bp spec 0.1.0")
     sub = parser.add_subparsers(dest="command", required=True)
 
     init = sub.add_parser("init", help="create specs/constitution.md and specs/roadmap.md")
@@ -129,7 +129,6 @@ def build_parser() -> argparse.ArgumentParser:
     check = sub.add_parser("check", help="validate artifacts and traceability")
     check.add_argument("features", nargs="*", metavar="FEATURE")
     check.add_argument("--root", default=DEFAULT_ROOT)
-    check.add_argument("--pack", help="behavior pack directory (default: <root>/pack if present)")
     check.add_argument("--json", action="store_true")
     check.add_argument("--strict", action="store_true", help="fail on warnings too")
     check.set_defaults(func=cmd_check)
@@ -137,7 +136,6 @@ def build_parser() -> argparse.ArgumentParser:
     trace = sub.add_parser("trace", help="requirement -> task -> behavior -> trace matrix")
     trace.add_argument("features", nargs="*", metavar="FEATURE")
     trace.add_argument("--root", default=DEFAULT_ROOT)
-    trace.add_argument("--pack", help="behavior pack directory (default: <root>/pack if present)")
     trace.add_argument("--json", action="store_true")
     trace.set_defaults(func=cmd_trace)
 
@@ -166,12 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args)
     except (ArtifactError, ScaffoldError, CheckError, ValueError) as exc:
-        print(f"sdd: error: {exc}", file=sys.stderr)
+        print(f"bp spec: error: {exc}", file=sys.stderr)
         return 2
     except OSError as exc:
-        print(f"sdd: error: {exc}", file=sys.stderr)
+        print(f"bp spec: error: {exc}", file=sys.stderr)
         return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main())

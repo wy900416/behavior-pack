@@ -5,6 +5,9 @@
 > 判据来源：`TODO.md` B-001；补充条件来自 `GOAL.md` 不变量 1–2 与 `MODEL.md` §1 硬规则。
 > 本文件只记录选择依据，不是 boundary 声明；boundary 由 owner 签字后才生效。
 
+
+> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
+
 ## 0. 为什么需要这一步
 
 `GOAL.md` 要求先证明“边界 → 语料 → 比较器 → diff”能手工跑通（`MODEL.md` §8），

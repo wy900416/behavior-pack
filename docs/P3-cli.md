@@ -68,10 +68,10 @@ records that the change was accepted after a clean audit. A `proposed` change is
 
 ## 6. Tests
 
-- `tests/cli/test_bp.py`: 8 tests (check, diff, regen, accept).
+- `tests/cli/test_bp.py`: 11 tests (check, diff, regen, accept, freeze, spec passthrough).
 - `tests/cli/test_metrics.py`: 7 tests (flaky, diff noise, human minutes, CLI wiring).
 - Full suite: `python3 -m unittest discover -s tests -t .` (150 tests at P3;
-  210 with the later SDD suite).
+  218 with the merged SDD suite).
 
 ## 7. Limits
 

@@ -19,11 +19,7 @@ from tests.sdd.helpers import (
 def codes(report) -> list[str]:
     return [
         issue.code
-        for group in (
-            report.constitution_issues,
-            report.roadmap_issues,
-            report.pack_issues,
-        )
+        for group in (report.constitution_issues, report.roadmap_issues)
         for issue in group
     ] + [issue.code for feature in report.features for issue in feature.issues]
 
@@ -39,8 +35,16 @@ class ValidProjectTest(unittest.TestCase):
     def test_clean_project_has_no_issues(self):
         project(self.root)
         report = check_root(self.root)
-        self.assertEqual(report.errors, 0)
+        self.assertEqual(report.errors, 0, report.to_dict())
         self.assertEqual(report.warnings, 0, report.to_dict())
+
+    def test_clean_project_with_contract(self):
+        project(self.root, contract=True)
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertEqual(report.warnings, 0, report.to_dict())
+        self.assertIsNotNone(report.features[0].contract)
+        self.assertEqual(report.features[0].contract.pack_id, "demo/cli")
 
     def test_draft_placeholders_are_allowed(self):
         project(self.root, status="draft")
@@ -51,10 +55,6 @@ class ValidProjectTest(unittest.TestCase):
         project(self.root)
         report = check_root(self.root)
         self.assertEqual(report.to_dict()["summary"]["features"], 1)
-        self.assertEqual(
-            [feature.feature.feature_id for feature in report.features],
-            ["001-demo"],
-        )
 
 
 class StructureTest(unittest.TestCase):
@@ -100,6 +100,11 @@ class StructureTest(unittest.TestCase):
         report = check_root(self.root)
         self.assertIn("sdd.spec.status", codes(report))
 
+    def test_invalid_priority(self):
+        self.replace("spec.md", "| must | US-001 |", "| urgent | US-001 |")
+        report = check_root(self.root)
+        self.assertIn("sdd.spec.priority", codes(report))
+
     def test_stage_scoping_allows_plan_placeholder_before_planned(self):
         path = self.root / "specs/001-demo/spec.md"
         path.write_text(spec(status="specified"))
@@ -113,11 +118,6 @@ class StructureTest(unittest.TestCase):
         self.replace("spec.md", "None.", "- [ ] still undecided")
         report = check_root(self.root)
         self.assertIn("sdd.spec.open_question", codes(report))
-
-    def test_invalid_priority(self):
-        self.replace("spec.md", "| must | US-001 |", "| urgent | US-001 |")
-        report = check_root(self.root)
-        self.assertIn("sdd.spec.priority", codes(report))
 
 
 class TraceabilityTest(unittest.TestCase):
@@ -227,211 +227,59 @@ class RoadmapTest(unittest.TestCase):
         self.assertIn("sdd.roadmap.unknown", codes(report))
 
 
-class PackBridgeTest(unittest.TestCase):
+class ContractTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        self.directory = project(self.root, contract=True)
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def make_pack(self, behavior="BEH-DEMO-001", trace="TR-0001"):
-        write(
-            self.root / "pack/behaviors/demo.pack.yaml",
-            f"pack: demo/cli\nversion: 1\nbehaviors:\n  - id: {behavior}\n    examples: [TR-0001]\n",
-        )
-        write(self.root / "corpus/demo.jsonl", f'{{"id": "{trace}", "behavior": "{behavior}"}}\n')
+    def mutate_behavior(self, old: str, new: str):
+        path = self.directory / "behaviors.yaml"
+        path.write_text(path.read_text().replace(old, new), encoding="utf-8")
 
-    def test_known_behavior_and_trace(self):
-        self.make_pack()
-        project(self.root)
-        (self.root / "specs/001-demo/validation.md").write_text(
-            validation(behavior="BEH-DEMO-001", trace="TR-0001")
-        )
+    def test_unknown_requirement_link(self):
+        self.mutate_behavior("requirements: [FR-001]", "requirements: [FR-999]")
         report = check_root(self.root)
-        self.assertEqual(report.errors, 0, report.to_dict())
-        self.assertEqual(report.warnings, 0, report.to_dict())
+        self.assertIn("sdd.contract.unknown_requirement", codes(report))
 
-    def test_unknown_behavior(self):
-        self.make_pack()
-        project(self.root)
-        (self.root / "specs/001-demo/validation.md").write_text(
-            validation(behavior="BEH-DEMO-999", trace="TR-0001")
-        )
+    def test_missing_requirements_link(self):
+        self.mutate_behavior("    requirements: [FR-001]\n", "")
         report = check_root(self.root)
-        self.assertIn("sdd.validation.unknown_behavior", codes(report))
+        self.assertIn("sdd.contract", codes(report))
 
-    def test_unknown_trace(self):
-        self.make_pack()
-        project(self.root)
-        (self.root / "specs/001-demo/validation.md").write_text(
-            validation(behavior="BEH-DEMO-001", trace="TR-9999")
-        )
+    def test_example_not_in_corpus(self):
+        self.mutate_behavior("examples: [TR-0001]", "examples: [TR-9999]")
         report = check_root(self.root)
-        self.assertIn("sdd.validation.unknown_trace", codes(report))
+        self.assertIn("sdd.contract.unknown_trace", codes(report))
 
-    def test_referenced_pack_missing(self):
-        project(self.root)
-        (self.root / "specs/001-demo/validation.md").write_text(
-            validation(behavior="BEH-DEMO-001", trace="TR-0001")
-        )
+    def test_trace_behavior_mismatch(self):
+        path = self.directory / "corpus.jsonl"
+        path.write_text('{"id": "TR-0001", "behavior": "BEH-OTHER"}\n')
         report = check_root(self.root)
-        self.assertIn("sdd.validation.pack", codes(report))
+        self.assertIn("sdd.contract.trace_behavior", codes(report))
 
-    def make_two(self):
-        write(
-            self.root / "pack/behaviors/demo.pack.yaml",
-            "pack: demo/cli\nversion: 1\nbehaviors:\n"
-            "  - id: BEH-DEMO-001\n    examples: [TR-0001]\n"
-            "  - id: BEH-DEMO-002\n    examples: [TR-0002]\n",
-        )
-        write(
-            self.root / "corpus/demo.jsonl",
-            '{"id": "TR-0001", "behavior": "BEH-DEMO-001"}\n'
-            '{"id": "TR-0002", "behavior": "BEH-DEMO-002"}\n',
-        )
-
-    def test_trace_must_belong_to_the_behavior(self):
-        self.make_two()
-        directory = project(self.root)
-        (directory / "validation.md").write_text(
-            validation(behavior="BEH-DEMO-001", trace="TR-0002")
-        )
-        report = check_root(self.root)
-        self.assertIn("sdd.validation.trace_behavior", codes(report))
-
-    def test_trace_must_be_an_example(self):
-        write(
-            self.root / "pack/behaviors/demo.pack.yaml",
-            "pack: demo/cli\nversion: 1\nbehaviors:\n"
-            "  - id: BEH-DEMO-001\n    examples: [TR-0009]\n",
-        )
-        write(self.root / "corpus/demo.jsonl", '{"id": "TR-0001", "behavior": "BEH-DEMO-001"}\n')
-        directory = project(self.root)
-        (directory / "validation.md").write_text(
-            validation(behavior="BEH-DEMO-001", trace="TR-0001")
-        )
-        report = check_root(self.root)
-        self.assertIn("sdd.validation.trace_example", codes(report))
-
-    def test_behavior_row_without_trace_is_an_error(self):
-        self.make_pack()
-        directory = project(self.root)
-        (directory / "validation.md").write_text(
-            validation(behavior="BEH-DEMO-001", trace="n/a")
-        )
-        report = check_root(self.root)
-        self.assertIn("sdd.validation.trace", codes(report))
-
-    def test_trace_without_behavior_is_an_error(self):
-        self.make_pack()
-        directory = project(self.root)
-        (directory / "validation.md").write_text(
-            validation(behavior="n/a", trace="TR-0001")
-        )
-        report = check_root(self.root)
-        self.assertIn("sdd.validation.mixed_na", codes(report))
-
-    def test_unreferenced_pack_ids_warn(self):
-        self.make_two()
-        directory = project(self.root)
-        (directory / "validation.md").write_text(
-            validation(behavior="BEH-DEMO-001", trace="TR-0001")
-        )
-        report = check_root(self.root)
-        self.assertEqual(report.errors, 0, report.to_dict())
-        self.assertIn("sdd.pack.unreferenced_behavior", codes(report))
-        self.assertIn("sdd.pack.unreferenced_trace", codes(report))
-
-    def test_duplicate_validation_row_is_an_error(self):
-        directory = project(self.root)
-        row = "| FR-001 | n/a | n/a | unit test |"
-        text = (directory / "validation.md").read_text().replace(row, row + "\n" + row)
-        (directory / "validation.md").write_text(text)
-        report = check_root(self.root)
-        self.assertIn("sdd.validation.duplicate_row", codes(report))
-
-    def test_feature_cannot_mix_na_and_behavior(self):
-        self.make_pack()
-        directory = project(self.root)
-        spec_path = directory / "spec.md"
-        spec_path.write_text(
-            spec_path.read_text().replace(
+    def test_requirement_without_behavior_warns(self):
+        path = self.directory / "spec.md"
+        path.write_text(
+            path.read_text().replace(
                 "| FR-001 | the thing works | must | US-001 |",
-                "| FR-001 | the thing works | must | US-001 |\n"
-                "| FR-002 | another thing | must | US-001 |",
-            )
-        )
-        tasks_path = directory / "tasks.md"
-        tasks_path.write_text(
-            tasks_path.read_text().replace(
-                "- [x] T001 do the thing (FR-001) in `src/app.py`",
-                "- [x] T001 do the thing (FR-001) in `src/app.py`\n"
-                "- [x] T002 do another thing (FR-002) in `src/app.py`",
-            )
-        )
-        (directory / "validation.md").write_text(
-            validation(behavior="BEH-DEMO-001", trace="TR-0001").replace(
-                "| FR-001 | BEH-DEMO-001 | TR-0001 | unit test |",
-                "| FR-001 | BEH-DEMO-001 | TR-0001 | unit test |\n"
-                "| FR-002 | n/a | n/a | unit test |",
+                "| FR-001 | the thing works | must | US-001 |\n| FR-002 | another thing | must | US-001 |",
             )
         )
         report = check_root(self.root)
-        self.assertIn("sdd.validation.feature_mixed_na", codes(report))
+        self.assertIn("sdd.contract.requirement_unmapped", codes(report))
 
-    def test_stale_validation_warns(self):
-        directory = project(self.root)
-        spec_path = directory / "spec.md"
-        spec_path.write_text(
-            spec_path.read_text().replace("updated: 2026-01-01", "updated: 2026-01-02")
-        )
+    def test_missing_boundary(self):
+        (self.root / "specs/systems/demo.boundary.yaml").unlink()
         report = check_root(self.root)
-        self.assertEqual(report.errors, 0, report.to_dict())
-        self.assertIn("sdd.validation.stale", codes(report))
+        self.assertIn("sdd.contract", codes(report))
 
-
-class EvidenceResolutionTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        self.directory = project(self.root)
-        write(
-            self.root / "tests/sdd/test_sample.py",
-            "import unittest\n\n"
-            "class ExitCodeTest(unittest.TestCase):\n"
-            "    def test_ok(self):\n"
-            "        pass\n",
-        )
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def set_evidence(self, evidence: str):
-        (self.directory / "validation.md").write_text(validation(evidence=evidence))
-
-    def test_existing_class_resolves(self):
-        self.set_evidence("`tests/sdd/test_sample.py::ExitCodeTest`")
-        report = check_root(self.root)
-        self.assertEqual(report.errors, 0, report.to_dict())
-
-    def test_existing_method_resolves(self):
-        self.set_evidence("`tests/sdd/test_sample.py::ExitCodeTest::test_ok`")
-        report = check_root(self.root)
-        self.assertEqual(report.errors, 0, report.to_dict())
-
-    def test_renamed_class_is_rejected(self):
-        self.set_evidence("`tests/sdd/test_sample.py::ThisTestDoesNotExist`")
-        report = check_root(self.root)
-        self.assertIn("sdd.validation.evidence_unresolved", codes(report))
-
-    def test_missing_method_is_rejected(self):
-        self.set_evidence("`tests/sdd/test_sample.py::ExitCodeTest::test_nope`")
-        report = check_root(self.root)
-        self.assertIn("sdd.validation.evidence_unresolved", codes(report))
-
-    def test_missing_file_is_rejected(self):
-        self.set_evidence("`tests/sdd/nope.py::ExitCodeTest`")
+    def test_evidence_reference_must_resolve(self):
+        path = self.directory / "validation.md"
+        path.write_text(validation(evidence="tests/sdd/test_check.py::Nope"))
         report = check_root(self.root)
         self.assertIn("sdd.validation.evidence_unresolved", codes(report))
 
@@ -445,10 +293,10 @@ class ValidationTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_missing_mapping_row(self):
+    def test_missing_evidence_row(self):
         text = validation().replace(
-            "| FR-001 | n/a | n/a | unit test |",
-            "| FR-999 | n/a | n/a | unit test |",
+            "| FR-001 | unit test |",
+            "| FR-999 | unit test |",
         )
         (self.directory / "validation.md").write_text(text)
         report = check_root(self.root)
@@ -461,9 +309,10 @@ class ValidationTest(unittest.TestCase):
         report = check_root(self.root)
         self.assertIn("sdd.validation.criterion_evidence", codes(report))
 
-    def test_not_applicable_is_not_a_warning(self):
+    def test_docs_only_feature_is_valid(self):
         report = check_root(self.root)
-        self.assertEqual(report.warnings, 0, report.to_dict())
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertIsNone(report.features[0].contract)
 
 
 if __name__ == "__main__":

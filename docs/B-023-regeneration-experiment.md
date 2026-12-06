@@ -12,6 +12,9 @@
 > label 表，并加了一条多 map 的 card 用例（`TR-0024`）钉死 maps 分隔符；`CHG-3` 审计通过。
 > 本报告仍保留 pack@1 的原始实验。
 
+
+> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
+
 ## 1. 协议
 
 | 项 | 内容 |

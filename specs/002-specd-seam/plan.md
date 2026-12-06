@@ -21,21 +21,26 @@ confined to one normalized field with a reason and an owner.
 
 - Implementation: `legacy/specd/specd.py` (stdlib only, pinned upstream commit
   `e90eb13c3b805d94813d390aa2e46aa432de2242`).
-- Contract: `pack/systems/specd.boundary.yaml` (`specd@1`) and
-  `pack/behaviors/specd.pack.yaml` (`specd/cli@4`).
-- Corpus: `corpus/specd.cli.jsonl` — 24 traces across 12 behaviors.
+- Shared boundary: `specs/systems/specd.boundary.yaml` (`specd@1`).
+- Feature behavior contract: `specs/002-specd-seam/behaviors.yaml`
+  (`specd/cli@4`), with `requirements: [FR-...]` linking each behavior to the
+  spec. There is no separate FR → BEH mapping table.
+- Corpus: `specs/002-specd-seam/corpus.jsonl` — 24 traces across 12 behaviors.
+  Shared fixture inputs remain under `corpus/fixtures/` so the trace argv and
+  expected outputs stay stable.
 - State: `read-only` fixture trees under `corpus/fixtures/`; the tool writes
-  nothing.
+  nothing. The feature owns the traces; the fixture tree is shared state.
 - Comparators: `exit_code` exact, `stdout` normalized for one JSON field
   (`generated_at`), `stderr` exact.
-- Frozen suites: `tests/frozen/specd.cli@1` … `@4`, each 24 cases.
+- Frozen suites: `tests/frozen/specd.cli@1` … `@4`; the current suite is
+  `@4` (24 cases). Suites are immutable snapshots and stay in `tests/frozen/`.
 - Runner: `python3 <source> <argv>` with the repository root as cwd.
 
 ## Constitution check
 
 | Principle | Status | Evidence |
 |---|---|---|
-| P1 | PASS | Behavior is in `pack/behaviors/specd.pack.yaml`; the CLI is replaceable and regenerated. |
+| P1 | PASS | Behavior is in `specs/002-specd-seam/behaviors.yaml`; the CLI is replaceable and regenerated. |
 | P2 | PASS | Boundary declares faces, outcomes, read-only state, environment, comparators, and six signed exclusions. |
 | P3 | PASS | One normalization (`generated_at`) with rule, reason, owner, and a declared debt; everything else exact. |
 | P4 | PASS | Tests are generated from the pack into `tests/frozen/specd.cli@4`; the generator does not read the implementation. |
@@ -60,3 +65,7 @@ confined to one normalized field with a reason and an owner.
    suite; old suites stay for audit.
 5. **Keep the traceback exclusion narrow.** Only the traceback shape is excluded;
    exit code 2 for a missing path stays covered by FR-012.
+6. **Merge the contract into the feature.** Behaviors, corpus, and evidence live
+   in `specs/002-specd-seam/`. The boundary is shared under `specs/systems/`.
+   `validation.md` carries evidence only; the FR → BEH → TR link is derived from
+   `requirements` and `examples`, so there is one source of truth.

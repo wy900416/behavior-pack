@@ -13,11 +13,20 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 
-DEFAULT_BOUNDARY = "pack/systems/specd.boundary.yaml"
-DEFAULT_PACK = "pack/behaviors/specd.pack.yaml"
-DEFAULT_CORPUS = "corpus/specd.cli.jsonl"
 DEFAULT_SOURCE = "legacy/specd/specd.py"
-DEFAULT_SUITE = "tests/frozen/specd.cli@4"
+
+
+def _feature_contract(value: str | None):
+    """Resolve a feature and its executable contract from the merged layout."""
+    from sdd.workspace import default_feature, load_contract, resolve_feature
+
+    feature = default_feature(REPO) if value is None else resolve_feature(REPO, value)
+    contract = load_contract(REPO, feature)
+    if contract is None:
+        raise ValueError(f"{feature.feature_id}: no behaviors.yaml/corpus.jsonl")
+    if contract.errors:
+        raise ValueError("; ".join(contract.errors))
+    return feature, contract
 
 
 def _resolve(value: str | Path) -> Path:
@@ -48,17 +57,22 @@ def _write(text: str, out: str | None) -> None:
 def cmd_check(args) -> int:
     from engine.check import main as check_main
 
-    argv = [
-        str(_resolve(args.boundary)),
-        str(_resolve(args.pack)),
-        str(_resolve(args.corpus)),
-        "--root", str(REPO),
-        "--format", args.format,
-    ]
-    if args.source:
-        argv += ["--source", str(_resolve(args.source))]
+    contract = None
+    if not (args.boundary and args.pack and args.corpus):
+        _, contract = _feature_contract(args.feature)
+    boundary = _resolve(args.boundary) if args.boundary else contract.boundary_path
+    pack = _resolve(args.pack) if args.pack else contract.path / "behaviors.yaml"
+    corpus = _resolve(args.corpus) if args.corpus else contract.corpus_path
+    source = args.source or (contract.source if contract else DEFAULT_SOURCE)
+    if not boundary or not pack or not corpus:
+        raise ValueError("pass --feature or all of --boundary/--pack/--corpus")
+    argv = [str(boundary), str(pack), str(corpus), "--root", str(REPO), "--format", args.format]
     if args.actuals:
         argv += ["--actuals", str(_resolve(args.actuals))]
+    elif source:
+        argv += ["--source", str(_resolve(source))]
+    else:
+        raise ValueError("pass --source or --actuals")
     if args.change:
         argv += ["--change", str(_resolve(args.change))]
     if args.out:
@@ -70,7 +84,14 @@ def cmd_diff(args) -> int:
     from engine.frozen import load_suite
     from engine.regenerate import compare_implementations
 
-    suite = load_suite(_resolve(args.suite))
+    if args.suite:
+        suite_path = _resolve(args.suite)
+    else:
+        _, contract = _feature_contract(args.feature)
+        suite_path = contract.suite_path(REPO)
+        if not suite_path or not suite_path.is_dir():
+            raise ValueError(f"no frozen suite at {suite_path}; run `bp freeze --feature {contract.feature_id}`")
+    suite = load_suite(suite_path)
     report = compare_implementations(suite, _impl_map(args.impl), root=REPO)
     if args.format == "json":
         _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out)
@@ -83,11 +104,13 @@ def cmd_regen(args) -> int:
     from engine.regenerate.prompt import build_prompt
     from engine.validate import load_yaml
 
-    prompt = build_prompt(
-        load_yaml(_resolve(args.boundary)),
-        load_yaml(_resolve(args.pack)),
-        args.corpus,
-    )
+    contract = None
+    if not (args.boundary and args.pack and args.corpus):
+        _, contract = _feature_contract(args.feature)
+    boundary = _resolve(args.boundary) if args.boundary else contract.boundary_path
+    pack = _resolve(args.pack) if args.pack else contract.path / "behaviors.yaml"
+    corpus = _resolve(args.corpus) if args.corpus else contract.corpus_path
+    prompt = build_prompt(load_yaml(boundary), load_yaml(pack), str(corpus))
     if args.out:
         Path(args.out).write_text(prompt, encoding="utf-8")
         print(f"wrote {args.out}")
@@ -198,14 +221,22 @@ def cmd_metrics(args) -> int:
     from engine.metrics import diff_noise, flaky_rate, human_minutes, load_human_minutes
     from engine.regenerate import compare_implementations
 
-    suite = load_suite(_resolve(args.suite))
+    if args.suite:
+        suite_path = _resolve(args.suite)
+    else:
+        _, contract = _feature_contract(args.feature)
+        suite_path = contract.suite_path(REPO)
+        if not suite_path or not suite_path.is_dir():
+            raise ValueError(f"no frozen suite at {suite_path}; run `bp freeze --feature {contract.feature_id}`")
+    suite = load_suite(suite_path)
     data: dict = {
         "suite": suite.suite_id,
         "cases": len(suite.cases),
         "mutation_score": None,
     }
     if args.runs:
-        data["flaky"] = flaky_rate(suite, _resolve(args.source), runs=args.runs, root=REPO)
+        source = args.source or DEFAULT_SOURCE
+        data["flaky"] = flaky_rate(suite, _resolve(source), runs=args.runs, root=REPO)
     if args.impl:
         data["ambiguity"] = compare_implementations(suite, _impl_map(args.impl), root=REPO).to_dict()
     if args.report:
@@ -221,16 +252,48 @@ def cmd_metrics(args) -> int:
     return 0
 
 
+def cmd_freeze(args) -> int:
+    from engine.frozen import generate
+    from engine.validate import load_yaml
+
+    feature, contract = _feature_contract(args.feature)
+    out = _resolve(args.out) if args.out else contract.suite_path(REPO)
+    if out is None:
+        raise ValueError(f"{feature.feature_id}: cannot derive a suite path")
+    generate(
+        load_yaml(contract.boundary_path),
+        load_yaml(contract.path / "behaviors.yaml"),
+        contract.corpus_path,
+        out,
+        root=REPO,
+    )
+    print(f"froze {contract.suite_name} at {out}")
+    return 0
+
+
+def cmd_spec(args) -> int:
+    """Delegate `bp spec ...` to the SDD CLI without duplicating its logic."""
+    from sdd.cli import main as sdd_main
+
+    argv = list(args.spec_args)
+    return sdd_main(argv or ["--help"])
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="bp", description="behavior-pack CLI")
+    parser = argparse.ArgumentParser(prog="bp", description="behavior-pack + SDD CLI")
     parser.add_argument("--version", action="version", version="bp 0.1.0")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    check = sub.add_parser("check", help="run boundary+pack+corpus and print a diff report")
-    check.add_argument("--boundary", default=DEFAULT_BOUNDARY)
-    check.add_argument("--pack", default=DEFAULT_PACK)
-    check.add_argument("--corpus", default=DEFAULT_CORPUS)
-    check.add_argument("--source", default=DEFAULT_SOURCE)
+    spec = sub.add_parser("spec", help="SDD: init/new/check/trace/next/prompt/status", add_help=False)
+    spec.add_argument("spec_args", nargs=argparse.REMAINDER, metavar="COMMAND")
+    spec.set_defaults(func=cmd_spec)
+
+    check = sub.add_parser("check", help="run boundary+behavior contract+corpus")
+    check.add_argument("--feature")
+    check.add_argument("--boundary")
+    check.add_argument("--pack")
+    check.add_argument("--corpus")
+    check.add_argument("--source")
     check.add_argument("--actuals")
     check.add_argument("--change")
     check.add_argument("--format", choices=["json", "markdown"], default="json")
@@ -238,16 +301,18 @@ def build_parser() -> argparse.ArgumentParser:
     check.set_defaults(func=cmd_check)
 
     diff = sub.add_parser("diff", help="compare N implementations pairwise on a frozen suite")
-    diff.add_argument("--suite", default=DEFAULT_SUITE)
+    diff.add_argument("--feature")
+    diff.add_argument("--suite")
     diff.add_argument("--impl", action="append", required=True, metavar="NAME=PATH")
     diff.add_argument("--format", choices=["json", "markdown"], default="json")
     diff.add_argument("--out")
     diff.set_defaults(func=cmd_diff)
 
     regen = sub.add_parser("regen", help="emit the pack-only regeneration prompt")
-    regen.add_argument("--boundary", default=DEFAULT_BOUNDARY)
-    regen.add_argument("--pack", default=DEFAULT_PACK)
-    regen.add_argument("--corpus", default=DEFAULT_CORPUS)
+    regen.add_argument("--feature")
+    regen.add_argument("--boundary")
+    regen.add_argument("--pack")
+    regen.add_argument("--corpus")
     regen.add_argument("--out")
     regen.set_defaults(func=cmd_regen)
 
@@ -259,9 +324,15 @@ def build_parser() -> argparse.ArgumentParser:
     accept.add_argument("--dry-run", action="store_true")
     accept.set_defaults(func=cmd_accept)
 
+    freeze = sub.add_parser("freeze", help="freeze a feature's current behavior contract")
+    freeze.add_argument("--feature")
+    freeze.add_argument("--out")
+    freeze.set_defaults(func=cmd_freeze)
+
     metrics = sub.add_parser("metrics", help="flaky / ambiguity / diff-noise / human-minutes")
-    metrics.add_argument("--suite", default=DEFAULT_SUITE)
-    metrics.add_argument("--source", default=DEFAULT_SOURCE)
+    metrics.add_argument("--feature")
+    metrics.add_argument("--suite")
+    metrics.add_argument("--source")
     metrics.add_argument("--runs", type=int, default=0)
     metrics.add_argument("--impl", action="append", default=[], metavar="NAME=PATH")
     metrics.add_argument("--report")
@@ -273,6 +344,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "spec" and (len(argv) == 1 or argv[1] in ("-h", "--help")):
+        from sdd.cli import main as sdd_main
+        return sdd_main(["--help"])
     parser = build_parser()
     args = parser.parse_args(argv)
     try:

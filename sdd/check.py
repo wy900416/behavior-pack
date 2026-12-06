@@ -4,27 +4,24 @@
 artifacts are structurally complete, internally consistent, and traceable to the
 behavior pack.  Design judgement is a review, not a validator.
 
-Exit semantics live in `sdd.cli`: 0 clean, 1 violations, 2 unusable root.
+Exit semantics live in the `bp spec` command: 0 clean, 1 violations, 2 unusable root.
 """
 
 from __future__ import annotations
 
 import ast
-import json
 import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
 from sdd.model import (
-    BEH_ID_RE,
     CONSTITUTION_SECTIONS,
     LADDER,
     PLAN_SECTIONS,
     SPEC_SECTIONS,
     STATUSES,
     TASKS_SECTIONS,
-    TRACE_ID_RE,
     VALIDATION_SECTIONS,
     ArtifactError,
     Feature,
@@ -41,13 +38,14 @@ from sdd.model import (
     mentions_placeholder,
     parse_constitution_check,
     parse_criteria_evidence,
+    parse_requirement_evidence,
     parse_tasks,
-    parse_validation_mapping,
     read_text,
     split_front_matter,
     split_sections,
     parse_tables,
 )
+from sdd.workspace import Contract, load_contract, requirements as behavior_requirements
 
 PRIORITIES = {"must", "should", "could", "wont", "won't"}
 CHECK_STATUSES = {"PASS", "EXCEPTION", "N/A", "NA", "WAIVED"}
@@ -68,31 +66,11 @@ class Issue:
 
 
 @dataclass
-class PackIndex:
-    path: Path | None = None
-    behaviors: dict[str, dict] = field(default_factory=dict)
-    traces: set[str] = field(default_factory=set)
-    trace_behaviors: dict[str, str] = field(default_factory=dict)
-    error: str | None = None
-
-    @property
-    def loaded(self) -> bool:
-        return self.error is None and (self.path is not None)
-
-    def to_dict(self) -> dict:
-        return {
-            "path": str(self.path) if self.path else None,
-            "behaviors": sorted(self.behaviors),
-            "traces": len(self.traces),
-            "error": self.error,
-        }
-
-
-@dataclass
 class FeatureCheck:
     feature: Feature
     issues: list[Issue] = field(default_factory=list)
     coverage: dict = field(default_factory=dict)
+    contract: Contract | None = None
 
     def add(self, level: str, code: str, message: str) -> None:
         self.issues.append(Issue(level, code, message))
@@ -112,6 +90,7 @@ class FeatureCheck:
             "status": self.feature.status or None,
             "phase": self.feature.phase,
             "coverage": self.coverage,
+            "contract": self.contract.to_dict() if self.contract else None,
             "issues": [issue.to_dict() for issue in self.issues],
             "errors": self.errors,
             "warnings": self.warnings,
@@ -121,10 +100,8 @@ class FeatureCheck:
 @dataclass
 class CheckReport:
     root: Path
-    pack: PackIndex
     constitution_issues: list[Issue] = field(default_factory=list)
     roadmap_issues: list[Issue] = field(default_factory=list)
-    pack_issues: list[Issue] = field(default_factory=list)
     features: list[FeatureCheck] = field(default_factory=list)
 
     @property
@@ -132,7 +109,6 @@ class CheckReport:
         return (
             sum(1 for issue in self.constitution_issues if issue.level == "error")
             + sum(1 for issue in self.roadmap_issues if issue.level == "error")
-            + sum(1 for issue in self.pack_issues if issue.level == "error")
             + sum(feature.errors for feature in self.features)
         )
 
@@ -141,7 +117,6 @@ class CheckReport:
         return (
             sum(1 for issue in self.constitution_issues if issue.level == "warning")
             + sum(1 for issue in self.roadmap_issues if issue.level == "warning")
-            + sum(1 for issue in self.pack_issues if issue.level == "warning")
             + sum(feature.warnings for feature in self.features)
         )
 
@@ -154,15 +129,11 @@ class CheckReport:
     def to_dict(self) -> dict:
         return {
             "root": str(self.root),
-            "pack": self.pack.to_dict(),
             "constitution": {
                 "issues": [issue.to_dict() for issue in self.constitution_issues],
             },
             "roadmap": {
                 "issues": [issue.to_dict() for issue in self.roadmap_issues],
-            },
-            "pack_issues": {
-                "issues": [issue.to_dict() for issue in self.pack_issues],
             },
             "features": [feature.to_dict() for feature in self.features],
             "summary": {
@@ -179,59 +150,6 @@ def _issues_from_exceptions(level: str, code: str, exc: ArtifactError) -> list[I
 
 def _issue(issues: list[Issue], level: str, code: str, message: str) -> None:
     issues.append(Issue(level, code, message))
-
-
-def load_pack_index(root: Path, pack_root: Path | None) -> PackIndex:
-    """Load behavior ids and corpus trace ids for cross-artifact checks."""
-    index = PackIndex()
-    if pack_root is None:
-        default = root / "pack"
-        if not default.is_dir():
-            return index
-        pack_root = default
-    pack_root = pack_root if pack_root.is_absolute() else root / pack_root
-    if not pack_root.is_dir():
-        index.error = f"behavior pack not found: {pack_root}"
-        return index
-    index.path = pack_root
-    try:
-        import yaml
-    except ImportError as exc:  # pragma: no cover - PyYAML is a project dependency
-        index.error = f"PyYAML is required to check the behavior pack ({exc})"
-        return index
-
-    behaviors_dir = pack_root / "behaviors"
-    if behaviors_dir.is_dir():
-        for path in sorted(behaviors_dir.glob("*.yaml")):
-            try:
-                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            except (OSError, yaml.YAMLError) as exc:
-                index.error = f"{path}: {exc}"
-                return index
-            for behavior in data.get("behaviors", []) or []:
-                if isinstance(behavior, dict) and behavior.get("id"):
-                    index.behaviors[str(behavior["id"])] = behavior
-
-    corpus_dir = root / "corpus"
-    if corpus_dir.is_dir():
-        for path in sorted(corpus_dir.glob("*.jsonl")):
-            try:
-                lines = path.read_text(encoding="utf-8").splitlines()
-            except OSError as exc:
-                index.error = f"{path}: {exc}"
-                return index
-            for line in lines:
-                if not line.strip():
-                    continue
-                try:
-                    row = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(row, dict) and row.get("id"):
-                    index.traces.add(str(row["id"]))
-                    if row.get("behavior"):
-                        index.trace_behaviors[str(row["id"])] = str(row["behavior"])
-    return index
 
 
 def _check_sections(
@@ -608,7 +526,61 @@ def _as_date(value):
         return None
 
 
-def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex, root: Path) -> None:
+def _check_contract(feature: Feature, check: FeatureCheck, contract: Contract | None) -> None:
+    """Validate the feature's behavior contract and its FR links."""
+    if contract is None:
+        return
+    for error in contract.errors:
+        check.add("error", "sdd.contract", error)
+    for warning in contract.warnings:
+        check.add("warning", "sdd.contract", warning)
+    requirements = {row["id"] for row in declared_requirements(feature.spec_body)}
+    linked: set[str] = set()
+    for behavior_id, behavior in contract.behaviors.items():
+        for requirement in behavior_requirements(behavior):
+            if requirement not in requirements:
+                check.add(
+                    "error",
+                    "sdd.contract.unknown_requirement",
+                    f"{contract.path}: {behavior_id} links unknown requirement {requirement!r}",
+                )
+            else:
+                linked.add(requirement)
+        for trace in behavior.get("examples") or []:
+            trace = str(trace)
+            if trace not in contract.corpus:
+                check.add(
+                    "error",
+                    "sdd.contract.unknown_trace",
+                    f"{contract.path}: {behavior_id} example {trace} is not in {contract.corpus_path}",
+                )
+                continue
+            corpus_behavior = contract.corpus[trace].get("behavior")
+            if corpus_behavior and str(corpus_behavior) != behavior_id:
+                check.add(
+                    "error",
+                    "sdd.contract.trace_behavior",
+                    f"{contract.path}: {trace} belongs to {corpus_behavior}, not {behavior_id}",
+                )
+    if contract.behaviors:
+        for requirement in sorted(requirements - linked):
+            check.add(
+                "warning",
+                "sdd.contract.requirement_unmapped",
+                f"{contract.path}: {requirement} has no behavior; add it to a behavior's requirements",
+            )
+    check.coverage.update({
+        "behaviors": len(contract.behaviors),
+        "traces": len(contract.corpus),
+    })
+
+
+def _check_validation(
+    feature: Feature,
+    check: FeatureCheck,
+    contract: Contract | None,
+    root: Path,
+) -> None:
     path = feature.directory / "validation.md"
     where = str(path)
     body = feature.validation_body
@@ -620,14 +592,12 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex, ro
     _check_placeholders(where, body, check.issues, "sdd.validation.placeholder")
     requirements = {row["id"] for row in declared_requirements(feature.spec_body)}
     criteria = {row["id"] for row in declared_criteria(feature.spec_body)}
-    mapping = parse_validation_mapping(body)
-    mapped: set[str] = set()
+    rows = parse_requirement_evidence(body)
     seen_rows: set[str] = set()
+    mapped: set[str] = set()
     behaviors: set[str] = set()
     traces: set[str] = set()
-    real_rows: set[str] = set()
-    na_rows: set[str] = set()
-    for row in mapping:
+    for row in rows:
         rid = row["requirement"]
         if rid not in requirements:
             check.add("error", "sdd.validation.unknown_requirement", f"{where}: unknown requirement {rid!r}")
@@ -641,91 +611,14 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex, ro
             check.add("error", "sdd.validation.evidence", f"{where}: {rid} has no evidence")
         else:
             _check_evidence(root, where, row["evidence"], check)
-        found_behaviors = BEH_ID_RE.findall(row["behavior"])
-        found_traces = TRACE_ID_RE.findall(row["trace"])
-        behaviors |= set(found_behaviors)
-        traces |= set(found_traces)
-        behavior_na = _is_na(row["behavior"])
-        trace_na = _is_na(row["trace"])
-        if behavior_na and trace_na:
-            na_rows.add(rid)
-            continue
-        if behavior_na and not trace_na:
-            check.add(
-                "error", "sdd.validation.mixed_na",
-                f"{where}: {rid} has a trace but n/a behavior; use a BEH id or n/a both",
-            )
-            continue
-        if trace_na and not behavior_na:
-            check.add(
-                "error", "sdd.validation.trace",
-                f"{where}: {rid} has behavior {found_behaviors or '?'} but no corpus trace",
-            )
-            continue
-        real_rows.add(rid)
-        if not found_behaviors:
-            check.add(
-                "error", "sdd.validation.behavior",
-                f"{where}: {rid} maps to no BEH id",
-            )
-        if not found_traces:
-            check.add(
-                "error", "sdd.validation.trace",
-                f"{where}: {rid} maps to no corpus trace",
-            )
-        known_behaviors = [b for b in found_behaviors if pack.loaded and b in pack.behaviors]
-        for behavior in found_behaviors:
-            if not pack.loaded:
-                check.add(
-                    "error",
-                    "sdd.validation.pack",
-                    f"{where}: {behavior} cannot be verified (behavior pack unavailable)",
-                )
-            elif behavior not in pack.behaviors:
-                check.add(
-                    "error",
-                    "sdd.validation.unknown_behavior",
-                    f"{where}: {behavior} is not in {pack.path}/behaviors",
-                )
-        for trace in found_traces:
-            if not pack.loaded:
-                break
-            if trace not in pack.traces:
-                check.add(
-                    "error",
-                    "sdd.validation.unknown_trace",
-                    f"{where}: trace {trace} is not in corpus/",
-                )
-                continue
-            actual_behavior = pack.trace_behaviors.get(trace)
-            if not known_behaviors:
-                continue
-            if actual_behavior is None:
-                check.add(
-                    "error", "sdd.validation.trace_behavior",
-                    f"{where}: trace {trace} has no behavior in corpus/",
-                )
-            elif actual_behavior not in known_behaviors:
-                check.add(
-                    "error", "sdd.validation.trace_behavior",
-                    f"{where}: trace {trace} belongs to {actual_behavior}, not "
-                    f"{', '.join(known_behaviors)}",
-                )
-            elif trace not in (pack.behaviors[actual_behavior].get("examples") or []):
-                check.add(
-                    "error", "sdd.validation.trace_example",
-                    f"{where}: trace {trace} is not an example of {actual_behavior}",
-                )
+        if contract:
+            for behavior_id in contract.behaviors_for_requirement(rid):
+                behaviors.add(behavior_id)
+                for trace in contract.behaviors[behavior_id].get("examples") or []:
+                    traces.add(str(trace))
 
     for rid in sorted(requirements - mapped):
-        check.add("error", "sdd.validation.unmapped", f"{where}: {rid} has no validation row")
-
-    if real_rows and na_rows:
-        for rid in sorted(na_rows):
-            check.add(
-                "error", "sdd.validation.feature_mixed_na",
-                f"{where}: {rid} is n/a but the feature also has executable behavior rows",
-            )
+        check.add("error", "sdd.validation.unmapped", f"{where}: {rid} has no evidence row")
 
     validation_date = _as_date(feature.validation_meta.get("updated"))
     spec_date = _as_date(feature.spec_meta.get("updated"))
@@ -758,44 +651,19 @@ def _check_validation(feature: Feature, check: FeatureCheck, pack: PackIndex, ro
     })
 
 
-def _check_pack_coverage(features: list[Feature], pack: PackIndex) -> list[Issue]:
-    """Warn about pack behaviors and corpus traces no feature references."""
-    if not pack.loaded:
-        return []
-    referenced_behaviors: set[str] = set()
-    referenced_traces: set[str] = set()
-    for feature in features:
-        if not feature.validation_body:
-            continue
-        for row in parse_validation_mapping(feature.validation_body):
-            referenced_behaviors |= set(BEH_ID_RE.findall(row["behavior"]))
-            referenced_traces |= set(TRACE_ID_RE.findall(row["trace"]))
-    issues: list[Issue] = []
-    for behavior in sorted(set(pack.behaviors) - referenced_behaviors):
-        issues.append(Issue(
-            "warning", "sdd.pack.unreferenced_behavior",
-            f"{behavior} is in the pack but no validation row references it",
-        ))
-    for trace in sorted(pack.traces - referenced_traces):
-        issues.append(Issue(
-            "warning", "sdd.pack.unreferenced_trace",
-            f"{trace} is in the corpus but no validation row references it",
-        ))
-    return issues
-
-
 def _at_least(feature: Feature, stage: str) -> bool:
     if feature.status in ("draft", "rejected"):
         return feature.status == stage == "draft"
     return LADDER.get(feature.status, -1) >= LADDER[stage]
 
 
-def _is_na(value: str) -> bool:
-    return value.strip().strip("`* ").casefold() in {"", "n/a", "na", "none", "-"}
-
-
-def _check_feature(feature: Feature, principles: list[dict], pack: PackIndex, root: Path) -> FeatureCheck:
-    check = FeatureCheck(feature=feature)
+def _check_feature(
+    feature: Feature,
+    principles: list[dict],
+    contract: Contract | None,
+    root: Path,
+) -> FeatureCheck:
+    check = FeatureCheck(feature=feature, contract=contract)
     for error in feature.errors:
         check.add("error", "sdd.artifact", error)
     for name, meta in (
@@ -807,19 +675,16 @@ def _check_feature(feature: Feature, principles: list[dict], pack: PackIndex, ro
     _check_spec(feature, check)
     _check_plan(feature, check, principles)
     _check_tasks(feature, check)
-    _check_validation(feature, check, pack, root)
+    _check_contract(feature, check, contract)
+    _check_validation(feature, check, contract, root)
     return check
 
 
-def check_root(
-    root: Path,
-    selected: list[str] | None = None,
-    pack_root: Path | None = None,
-) -> CheckReport:
+def check_root(root: Path, selected: list[str] | None = None) -> CheckReport:
     root = root.resolve()
     specs = root / "specs"
     if not specs.is_dir():
-        raise CheckError(f"{root}: no specs/ directory (run `python3 -m sdd init`)")
+        raise CheckError(f"{root}: no specs/ directory (run `bp spec init`)")
     directories = discover_features(root)
     if selected:
         wanted = set()
@@ -838,16 +703,12 @@ def check_root(
     features = [load_feature(path) for path in directories]
 
     constitution_issues, principles, _gates, _meta = check_constitution(root)
-    pack = load_pack_index(root, pack_root)
-    report = CheckReport(root=root, pack=pack)
+    report = CheckReport(root=root)
     report.constitution_issues = constitution_issues
     report.roadmap_issues = check_roadmap(root, features)
-    if pack.error:
-        report.pack_issues.append(Issue("error", "sdd.pack", pack.error))
     for feature in features:
-        report.features.append(_check_feature(feature, principles, pack, root))
-    if not selected:
-        report.pack_issues.extend(_check_pack_coverage(features, pack))
+        contract = load_contract(root, feature)
+        report.features.append(_check_feature(feature, principles, contract, root))
     return report
 
 
@@ -865,18 +726,20 @@ def format_text(report: CheckReport) -> str:
             lines.append(f"  {issue.level}: {issue.message}")
     else:
         lines.append("roadmap: ok")
-    if report.pack_issues:
-        lines.append("behavior pack:")
-        for issue in report.pack_issues:
-            lines.append(f"  {issue.level}: {issue.message}")
     for feature in report.features:
         status = feature.feature.status or "?"
         coverage = feature.coverage
+        contract = feature.contract
+        contract_text = ""
+        if contract and contract.pack_id:
+            contract_text = (
+                f", {len(contract.behaviors)} BEH / {len(contract.corpus)} TR"
+            )
         lines.append(
             f"{feature.feature.feature_id}: {status} "
             f"[{coverage.get('requirements', 0)} FR, "
             f"{coverage.get('mapped_requirements', 0)} validated, "
-            f"{coverage.get('tasks', 0)} tasks]"
+            f"{coverage.get('tasks', 0)} tasks{contract_text}]"
         )
         for issue in feature.issues:
             lines.append(f"  {issue.level}: {issue.message}")

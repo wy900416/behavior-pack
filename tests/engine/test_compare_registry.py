@@ -168,10 +168,10 @@ class LiveSpecdBoundaryTest(unittest.TestCase):
         from engine.corpus import load_corpus
 
         self.repo = Path(__file__).resolve().parents[2]
-        self.boundary = yaml.safe_load((self.repo / "pack/systems/specd.boundary.yaml").read_text())
-        pack = yaml.safe_load((self.repo / "pack/behaviors/specd.pack.yaml").read_text())
+        self.boundary = yaml.safe_load((self.repo / "specs/systems/specd.boundary.yaml").read_text())
+        pack = yaml.safe_load((self.repo / "specs/002-specd-seam/behaviors.yaml").read_text())
         self.traces = load_corpus(
-            self.repo / "corpus/specd.cli.jsonl", boundary=self.boundary, pack=pack,
+            self.repo / "specs/002-specd-seam/corpus.jsonl", boundary=self.boundary, pack=pack,
             check_paths=True, root=self.repo,
         )
 

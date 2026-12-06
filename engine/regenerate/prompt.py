@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Emit a regeneration prompt from boundary + pack.")
     parser.add_argument("--boundary", required=True)
     parser.add_argument("--pack", required=True)
-    parser.add_argument("--corpus", default="corpus/specd.cli.jsonl")
+    parser.add_argument("--corpus", default="specs/002-specd-seam/corpus.jsonl")
     parser.add_argument("--out")
     args = parser.parse_args(argv)
     try:

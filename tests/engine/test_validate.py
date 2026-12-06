@@ -11,8 +11,8 @@ from engine.validate import load_yaml, main, validate, validate_boundary, valida
 class ValidateBoundaryTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[2]
-        self.boundary = copy.deepcopy(load_yaml(self.repo / "pack/systems/specd.boundary.yaml"))
-        self.pack = copy.deepcopy(load_yaml(self.repo / "pack/behaviors/specd.pack.yaml"))
+        self.boundary = copy.deepcopy(load_yaml(self.repo / "specs/systems/specd.boundary.yaml"))
+        self.pack = copy.deepcopy(load_yaml(self.repo / "specs/002-specd-seam/behaviors.yaml"))
 
     def errors(self):
         return validate(self.boundary, self.pack)
@@ -25,8 +25,8 @@ class ValidateBoundaryTest(unittest.TestCase):
         self.assertEqual(self.errors(), [])
         self.assertEqual(
             validate_files(
-                self.repo / "pack/systems/specd.boundary.yaml",
-                self.repo / "pack/behaviors/specd.pack.yaml",
+                self.repo / "specs/systems/specd.boundary.yaml",
+                self.repo / "specs/002-specd-seam/behaviors.yaml",
             ),
             [],
         )
@@ -71,8 +71,8 @@ class ValidateBoundaryTest(unittest.TestCase):
 class ValidatePackTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[2]
-        self.boundary = copy.deepcopy(load_yaml(self.repo / "pack/systems/specd.boundary.yaml"))
-        self.pack = copy.deepcopy(load_yaml(self.repo / "pack/behaviors/specd.pack.yaml"))
+        self.boundary = copy.deepcopy(load_yaml(self.repo / "specs/systems/specd.boundary.yaml"))
+        self.pack = copy.deepcopy(load_yaml(self.repo / "specs/002-specd-seam/behaviors.yaml"))
 
     def assert_error(self, fragment):
         errors = validate_pack(self.pack, self.boundary)
@@ -104,15 +104,15 @@ class ValidateCliTest(unittest.TestCase):
         repo = Path(__file__).resolve().parents[2]
         with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
             code = main([
-                str(repo / "pack/systems/specd.boundary.yaml"),
-                str(repo / "pack/behaviors/specd.pack.yaml"),
+                str(repo / "specs/systems/specd.boundary.yaml"),
+                str(repo / "specs/002-specd-seam/behaviors.yaml"),
             ])
         self.assertEqual(code, 0)
         self.assertIn("0 error(s)", out.getvalue())
 
     def test_main_rejects_an_invalid_boundary(self):
         repo = Path(__file__).resolve().parents[2]
-        boundary = copy.deepcopy(load_yaml(repo / "pack/systems/specd.boundary.yaml"))
+        boundary = copy.deepcopy(load_yaml(repo / "specs/systems/specd.boundary.yaml"))
         boundary["unknowns"] = ["x"]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "boundary.yaml"

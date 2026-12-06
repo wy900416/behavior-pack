@@ -26,7 +26,7 @@ class BpCheckTest(unittest.TestCase):
         self.assertEqual(report["pack"], "specd/cli@4")
 
     def test_check_regression_via_actuals(self):
-        rows = [json.loads(line) for line in (REPO / "corpus/specd.cli.jsonl").read_text().splitlines()]
+        rows = [json.loads(line) for line in (REPO / "specs/002-specd-seam/corpus.jsonl").read_text().splitlines()]
         for row in rows:
             if row["id"] == "TR-0021":
                 row["outbound"]["stdout"] = row["outbound"]["stdout"].replace("high  asm", "risk=high asm")
@@ -116,6 +116,26 @@ class BpAcceptTest(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertFalse(ledger.exists())
             self.assertIn("not accepted", err)
+
+
+class BpMergeTest(unittest.TestCase):
+    def test_spec_passthrough(self):
+        code, out, err = run("spec", "check")
+        self.assertEqual(code, 0, err)
+        self.assertIn("002-specd-seam: accepted", out)
+
+    def test_freeze_feature_contract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo-suite"
+            code, stdout, err = run("freeze", "--feature", "002-specd-seam", "--out", str(out))
+            self.assertEqual(code, 0, err)
+            self.assertTrue((out / "manifest.json").is_file())
+            self.assertIn("specd.cli@4", stdout)
+
+    def test_check_explicit_feature(self):
+        code, out, err = run("check", "--feature", "002-specd-seam")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["summary"]["clean"], 24)
 
 
 if __name__ == "__main__":

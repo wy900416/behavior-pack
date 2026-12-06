@@ -52,6 +52,7 @@ def init(root: Path, force: bool = False) -> list[Path]:
     specs = root / "specs"
     if specs.exists() and not force:
         raise ScaffoldError(f"{specs} already exists (use --force to overwrite its templates)")
+    (specs / "systems").mkdir(parents=True, exist_ok=True)
     values = {"DATE": date.today().isoformat()}
     created = []
     for name, target in (
@@ -62,7 +63,7 @@ def init(root: Path, force: bool = False) -> list[Path]:
         _write(path, _render(name, values), force=force)
         created.append(path)
     print(f"initialized {specs}")
-    print("next: python3 -m sdd new \"Your first feature\"")
+    print("next: bp spec new \"Your first feature\"")
     return created
 
 
@@ -113,7 +114,7 @@ def new(
 ) -> Path:
     root = root.resolve()
     if not (root / "specs" / "constitution.md").is_file():
-        raise ScaffoldError(f"{root}/specs/constitution.md is missing (run `python3 -m sdd init`)")
+        raise ScaffoldError(f"{root}/specs/constitution.md is missing (run `bp spec init`)")
     number = _next_number(root)
     if number > 999:
         raise ScaffoldError("feature numbers are limited to three digits (999)")
@@ -134,7 +135,7 @@ def new(
         _write(directory / name, _render(name, values), force=force)
     _roadmap_append(root, feature_id, phase)
     print(f"created {directory}")
-    print(f"next: python3 -m sdd prompt specify {feature_id}")
+    print(f"next: bp spec prompt specify {feature_id}")
     return directory
 
 

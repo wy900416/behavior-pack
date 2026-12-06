@@ -1,5 +1,11 @@
 # Data Model (v1)
 
+> **Merged layout (2026-12-06).** The data model below is unchanged, but the
+> files moved into the feature directory: the boundary is shared at
+> `specs/systems/<system>.boundary.yaml`; a feature's behaviors and corpus live
+> at `specs/<feature>/behaviors.yaml` and `specs/<feature>/corpus.jsonl`. The
+> behavior pack is still the logical unit; there is no top-level `pack/` tree.
+>
 > v1 revises v0 (2026-12-04) and closes the seven gaps in
 > `docs/B-006-conclusion.md` §3. The core is unchanged: **behavior is the asset,
 > code is a build artifact; "same input → same output" must be decidable.**
@@ -25,7 +31,7 @@
 The boundary is **data**, not prose. It answers four questions: who enters, what
 consumers see, which state is touched, and what differences are allowed.
 
-`pack/systems/orders.boundary.yaml`:
+`specs/systems/orders.boundary.yaml`:
 
 ```yaml
 system: orders
@@ -112,7 +118,7 @@ unknowns: []                              # non-empty means no equivalence claim
 ```
 
 The same structure describes a CLI (an excerpt from
-`pack/systems/specd.boundary.yaml`):
+`specs/systems/specd.boundary.yaml`):
 
 ```yaml
 faces:
@@ -162,7 +168,7 @@ env:
 
 ## 2. Behavior pack
 
-`pack/behaviors/orders.create.pack.yaml`:
+`specs/orders/behaviors.yaml`:
 
 ```yaml
 pack: orders/create

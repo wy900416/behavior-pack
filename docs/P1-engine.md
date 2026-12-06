@@ -3,6 +3,9 @@
 > 2026-12-04。P1（B-010…B-014）的入口。`engine/regenerate` 仍然没有代码。
 > 全部测试：`python3 -m unittest discover -s tests -t .`（98 tests）。
 
+
+> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
+
 ## 1. 三个命令
 
 ```bash

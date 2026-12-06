@@ -3,6 +3,9 @@
 > 2026-12-04。结论先行：**P0 通过，可以进入 P1；但 MODEL v0 是 HTTP 形状的，CLI seam 暴露了五处需要改。**
 > 通过前没有写 `engine/` 一行代码（`engine/*` 仍然只有 `.gitkeep`）。
 
+
+> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
+
 ## 1. 通过信号（`MODEL.md` §8 的 1–6 步）
 
 | 步骤 | 结果 | 证据 |

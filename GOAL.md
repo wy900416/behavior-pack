@@ -1,7 +1,7 @@
 # behavior-pack — Goal
 
 > The goal and constraints of behavior-pack.
-> Companion documents: `MODEL.md` (data model), `docs/GUIDE.md` (usage).
+> Companion documents: `MODEL.md` (data model), `docs/WORKFLOW.md` (usage).
 
 ## In one sentence
 
@@ -9,13 +9,11 @@
 behavior proves the new version did not change what it must not change.**
 Code is a disposable build artifact; behavior is the asset.
 
-The repository has two layers. **SDD** (the front half) records intent: a
-constitution, a per-feature specification, a plan, tasks, and a validation
-record that traces every requirement to a behavior and a corpus trace.
-**behavior-pack** (the back half) makes that record executable: boundary, pack,
-corpus, frozen suites, diff classification, and regeneration experiments. The
-first half is documented in `docs/SDD.md`; the second in `MODEL.md` and
-`docs/GUIDE.md`.
+A feature is one vertical slice. Its **SDD** artifacts (specification, plan,
+tasks, validation) and its **behavior contract** (`behaviors.yaml`, corpus,
+shared boundary) live in the same `specs/<feature>/` directory. Behaviors name
+their requirements directly; validation carries evidence only. The workflow is
+documented in `docs/WORKFLOW.md`; the data model in `MODEL.md`.
 
 ## Why a spec cannot be the only acceptance criterion
 

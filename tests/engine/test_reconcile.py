@@ -24,7 +24,7 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(scan_cli_commands("print('hello')\n"), set())
 
     def test_declared_commands(self):
-        boundary = load_yaml("pack/systems/specd.boundary.yaml")
+        boundary = load_yaml("specs/systems/specd.boundary.yaml")
         self.assertEqual(
             declared_commands(boundary),
             {"check", "hash", "ctx", "render", "index", "digest"},
@@ -34,10 +34,10 @@ class ScanTest(unittest.TestCase):
 class ReconcileTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[2]
-        self.boundary = copy.deepcopy(load_yaml(self.repo / "pack/systems/specd.boundary.yaml"))
-        self.pack = copy.deepcopy(load_yaml(self.repo / "pack/behaviors/specd.pack.yaml"))
+        self.boundary = copy.deepcopy(load_yaml(self.repo / "specs/systems/specd.boundary.yaml"))
+        self.pack = copy.deepcopy(load_yaml(self.repo / "specs/002-specd-seam/behaviors.yaml"))
         self.traces = load_corpus(
-            self.repo / "corpus/specd.cli.jsonl",
+            self.repo / "specs/002-specd-seam/corpus.jsonl",
             boundary=self.boundary, pack=self.pack, check_paths=True, root=self.repo,
         )
         self.actual = scan_cli_commands_file(self.repo / "legacy/specd/specd.py")
@@ -98,9 +98,9 @@ class ReconcileTest(unittest.TestCase):
         repo = self.repo
         with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
             code = main([
-                str(repo / "pack/systems/specd.boundary.yaml"),
-                str(repo / "pack/behaviors/specd.pack.yaml"),
-                str(repo / "corpus/specd.cli.jsonl"),
+                str(repo / "specs/systems/specd.boundary.yaml"),
+                str(repo / "specs/002-specd-seam/behaviors.yaml"),
+                str(repo / "specs/002-specd-seam/corpus.jsonl"),
                 "--source", str(repo / "legacy/specd/specd.py"),
             ])
         self.assertEqual(code, 0)

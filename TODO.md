@@ -12,9 +12,9 @@
   a few days.
   **Done when:** a one-page score of eight conditions picks one and explains why
   not the other two.
-- [x] **B-002 Fill the boundary declaration** — `pack/systems/specd.boundary.yaml`,
+- [x] **B-002 Fill the boundary declaration** — `specs/systems/specd.boundary.yaml`,
   `unknowns: []`, all six exclusions classified with reasons.
-  `pack/systems/<id>.boundary.yaml`: three faces, exclusions, state map,
+  `specs/systems/<id>.boundary.yaml`: three faces, exclusions, state map,
   environment, comparators.
   **Done when:** `unknowns: []`, every store classified, every exclusion has a
   reason + risk_owner.
@@ -120,24 +120,31 @@ temporary `pack@2`.
   tasks/validation structure, ids, placeholders by stage, traceability, and
   stage-gated coverage. Exit 0/1/2, `--json`, `--strict`.
   **Done when:** each broken fixture names its rule and fails.
-- [x] **B-043 Behavior-pack bridge** — validation rows are checked against
-  `pack/behaviors/*.yaml` and `corpus/*.jsonl`; `n/a` needs evidence.
-  **Done when:** an unknown `BEH-`/`TR-` id fails; a known one passes.
+- [x] **B-043 Behavior-pack bridge** — the feature's `behaviors.yaml` links each
+  behavior to `requirements: [FR-...]`; examples must exist in the feature's
+  `corpus.jsonl` and belong to the behavior. Validation carries evidence only.
+  **Done when:** an unknown FR/BEH/TR link fails; a valid one passes.
 - [x] **B-044 Trace and prompts** — `sdd/trace.py` (requirement matrix, coverage,
   gaps) and `sdd/prompt.py` (seven stages, self-contained prompts).
   **Done when:** `002-specd-seam` traces 12/12 requirements to behaviors/traces.
-- [x] **B-045 CLI and launcher** — `sdd/cli.py`, `./cli/sdd`.
+- [x] **B-045 CLI** — one `bp` entry point: `bp spec ...` for SDD,
+  `bp check|diff|regen|freeze|accept|metrics` for behavior.
   **Done when:** all commands return documented exit codes.
-- [x] **B-046 Self-host the workflow** — `specs/001-sdd-workflow` (framework) and
-  `specs/002-specd-seam` (worked example) are accepted, and the repository's own
-  `sdd check` is clean.
-  **Done when:** `python3 -m sdd check` reports 0 errors and 60 SDD tests pass.
+- [x] **B-046 Self-host the workflow** — `specs/002-specd-seam` is accepted and
+  the repository's own `bp spec check` is clean.
+  **Done when:** `bp spec check` reports 0 errors.
+- [x] **B-047 Merge the front and back** — boundary is shared at
+  `specs/systems/`; behaviors, corpus, spec, plan, tasks, and validation live in
+  `specs/<feature>/`; FR ↔ BEH is direct; validation is evidence only; the
+  duplicate self-spec `001-sdd-workflow` and the second CLI were removed.
+  **Done when:** `bp spec check` is clean, `bp check --feature 002-specd-seam` is
+  24 clean, and the full suite passes.
 
-**Done when:** one seam can demonstrate the front half (specified → planned →
-tasked → implemented → accepted) and the validation record resolves into the
-existing behavior pack, corpus, and frozen suite.
-**Achieved:** `python3 -m sdd check` → 2 accepted features, 0 errors; full suite
-210 tests.
+**Done when:** one feature demonstrates the whole slice (specified → planned →
+tasked → implemented → accepted) and its evidence resolves through the same
+feature's behavior contract, corpus, and frozen suite.
+**Achieved:** `bp spec check` → 1 accepted feature, 0 errors; `bp spec trace` →
+12/12 requirements complete; full suite 218 tests.
 
 ## Blockers (need a human decision)
 

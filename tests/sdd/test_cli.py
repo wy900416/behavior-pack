@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from sdd.cli import main
+from cli.bp import main
 
 from tests.sdd.helpers import plan, project, tasks
 
@@ -13,7 +13,7 @@ from tests.sdd.helpers import plan, project, tasks
 def run(*argv):
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
-        code = main(list(argv))
+        code = main(["spec", *argv])
     return code, out.getvalue(), err.getvalue()
 
 
@@ -94,7 +94,7 @@ class NextCliTest(unittest.TestCase):
         project(self.root, status="draft")
         code, out, _ = run("next", "--root", str(self.root))
         self.assertEqual(code, 0)
-        self.assertIn("001-demo: draft — python3 -m sdd prompt specify 001-demo", out)
+        self.assertIn("001-demo: draft — bp spec prompt specify 001-demo", out)
 
     def test_accepted_is_done(self):
         project(self.root)

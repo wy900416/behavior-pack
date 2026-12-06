@@ -11,7 +11,8 @@ TODO: the technical approach in a few sentences.
 
 ## Technical context
 
-TODO: language, runtime, dependencies, data, interfaces, and the seams touched.
+TODO: language, runtime, dependencies, data, interfaces, the shared boundary in
+`specs/systems/`, and the feature's `behaviors.yaml` if it is executable.
 
 ## Constitution check
 

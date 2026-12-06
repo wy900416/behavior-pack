@@ -1,0 +1,295 @@
+# Workflow — one feature, one vertical slice
+
+> The front half (specification) and the back half (executable behavior) live in
+> the same feature directory. There is no separate `pack/` tree and no FR → BEH
+> mapping table: a behavior names its requirements, and the trace matrix derives
+> the rest.
+
+## 1. The shape of a feature
+
+```text
+specs/
+  constitution.md                 # mission, principles, quality gates
+  roadmap.md                      # phase | feature | status
+  systems/
+    specd.boundary.yaml           # shared boundary for a system
+  002-specd-seam/
+    spec.md                       # why, users, US, FR, SC, non-goals
+    plan.md                       # approach + Constitution check
+    tasks.md                      # T001.. cites FR + file path
+    behaviors.yaml                # optional executable contract
+    corpus.jsonl                  # optional traces
+    validation.md                 # evidence rows only
+corpus/
+  fixtures/ views/ baselines/     # shared fixture inputs (paths stable)
+tests/frozen/specd.cli@4/         # immutable frozen suite
+changes/CHG-*.yaml                # declared change scopes
+```
+
+A docs-only feature has no `behaviors.yaml`/`corpus.jsonl`; its validation
+evidence is a test reference or a command. An executable feature has both, and
+its `behaviors.yaml` links each behavior to the requirements it advances:
+
+```yaml
+pack: specd/cli
+version: 4
+boundary: specd@1
+owner: yukun-wang
+source: legacy/specd/specd.py
+updated_at: 2026-12-05
+
+behaviors:
+  - id: BEH-SPECD-001
+    requirements: [FR-001]
+    title: check a clean root reports zero blocks
+    given: a root whose specs, plans, and changes pass validation
+    when: check DIR or check FILE
+    then: exit 0, a summary on stdout with 0 block(s), nothing on stderr
+    examples: [TR-0001, TR-0002]
+    invariants: [summary-counts-match-records]
+    comparators: [exit_code, stdout, stderr]
+    since: 1
+```
+
+`requirements: [FR-...]` is the only link between the spec and the behavior. The
+corpus trace's own `behavior` field must agree with the behavior that lists it as
+an example, and every example must exist in the feature's `corpus.jsonl`.
+
+## 2. Verify the checkout
+
+```bash
+git clone https://github.com/wy900416/behavior-pack.git
+cd behavior-pack
+python3 -m pip install -r requirements.txt
+
+bp spec check                  # SDD: 0 errors
+bp spec trace 002-specd-seam   # 12/12 requirements complete
+bp check --feature 002-specd-seam
+bp freeze --feature 002-specd-seam --out /tmp/specd.cli@4-copy   # optional
+python3 -m engine.frozen run tests/frozen/specd.cli@4 \
+  --source legacy/specd/specd.py
+python3 -m unittest discover -s tests -t .
+```
+
+`bp` is the only user entry point. `python3 -m sdd` and `./cli/sdd` no longer
+exist; SDD commands are `bp spec ...`.
+
+## 3. Start a project
+
+```bash
+bp spec init --root /path/to/project
+bp spec new "Add CSV export" --owner me --root /path/to/project
+bp spec next --root /path/to/project
+```
+
+`init` creates `specs/constitution.md`, `specs/roadmap.md`, and an empty
+`specs/systems/`. `new` allocates the next three-digit feature, scaffolds the
+four Markdown artifacts, and appends the roadmap row.
+
+For a feature that touches a system, write or reuse
+`specs/systems/<system>.boundary.yaml` and add a `behaviors.yaml` next to
+`spec.md`. The boundary is shared across features; behaviors and traces belong
+to the feature.
+
+## 4. Move a feature through the stages
+
+Status lives in `spec.md`; the roadmap row must agree. Move it with
+`bp spec status <feature> <status>`. Checks get stricter at each stage.
+
+| Status | Complete artifact | What becomes blocking |
+|---|---|---|
+| `draft` | templates | structure only |
+| `specified` | `spec.md` | requirements/stories/criteria, no placeholders |
+| `planned` | `plan.md` | every principle checked; exceptions need evidence |
+| `tasked` | `tasks.md` | every FR covered by a task; tasks cite FRs |
+| `implemented` | `validation.md` | every FR has evidence; executable features also need behavior + trace |
+| `accepted` | all four | no open questions, no unfinished tasks, zero errors |
+| `rejected` | any | terminal |
+
+Per stage, use a self-contained prompt with any coding agent:
+
+```bash
+bp spec prompt specify 002-specd-seam > /tmp/prompt.md
+bp spec prompt plan 002-specd-seam
+bp spec prompt tasks 002-specd-seam
+bp spec prompt implement 002-specd-seam
+bp spec prompt validate 002-specd-seam
+bp spec prompt accept 002-specd-seam
+```
+
+## 5. Write the artifacts
+
+### `spec.md`
+
+```markdown
+## User stories
+### US-001 — Validate a spec store
+
+## Requirements
+| ID | Requirement | Priority | Story |
+|---|---|---|---|
+| FR-001 | check a clean root exits 0 | must | US-001 |
+
+## Success criteria
+| ID | Criterion | How verified |
+|---|---|---|
+| SC-001 | all 24 traces replay | bp check --feature ... |
+```
+
+Every FR names a defined story; every story has at least one FR. Ids are stable
+and never renumbered.
+
+### `plan.md`
+
+```markdown
+## Constitution check
+| Principle | Status | Evidence |
+|---|---|---|
+| P1 | PASS | spec.md |
+```
+
+Every principle from `specs/constitution.md` appears exactly once with `PASS`,
+`EXCEPTION` (evidence required), or `N/A`.
+
+### `tasks.md`
+
+```markdown
+- [ ] T001 Add the check trace (`specs/002-specd-seam/corpus.jsonl`) (FR-001)
+```
+
+Each task cites its FR ids and the file path it touches. Every FR must be
+covered by at least one task once the feature is `tasked`.
+
+### `behaviors.yaml` + `corpus.jsonl`
+
+Each behavior has a stable `BEH-*` id, `requirements: [FR-*]`, a non-empty
+`examples` list of trace ids, comparators, invariants, and `since`. Each corpus
+line is one complete input tuple with `id`, `behavior`, `outcome`, `inbound`,
+`state`, `env`, `outbound`, and `effects`; see
+[`specs/002-specd-seam/corpus.jsonl`](../specs/002-specd-seam/corpus.jsonl) and
+the boundary for the specd seam.
+
+The boundary declares faces, outcomes, stores, environment, comparators, and
+explicit exclusions. State modes: `inside` (snapshot+reset), `outside`
+(replay+contract), `shared` (cross-system contract), `read-only` (paths per
+trace). Default to exact comparison; any normalization needs `rule`, `reason`,
+and `owner`; clock-derived observables need `clock: true`.
+
+### `validation.md`
+
+Evidence only — behavior and trace are derived from the contract:
+
+```markdown
+## Evidence
+| Requirement | Evidence |
+|---|---|
+| FR-001 | bp check --feature 002-specd-seam → 24 clean |
+
+## Success criteria evidence
+| Criterion | Evidence |
+|---|---|
+| SC-001 | bp check --feature 002-specd-seam → 24 clean, exit 0 |
+```
+
+Evidence should be re-runnable. A test reference (`path.py::Class::method`) is
+resolved with AST; a renamed class is a broken evidence row, not a silent pass.
+A feature with no `behaviors.yaml` may use a test reference or command as
+evidence; an executable feature should prefer the engine command.
+
+## 6. Behavior commands
+
+```bash
+bp check [--feature 002-specd-seam]        # run the corpus against the implementation
+bp check --actuals actuals.jsonl           # recorded observations instead of --source
+bp diff --impl a=... --impl b=...           # pairwise regeneration divergence
+bp regen                                    # emit the pack-only regeneration prompt
+bp freeze --feature 002-specd-seam          # write tests/frozen/specd.cli@4
+bp accept --old ... --new ... --change changes/CHG-4.yaml
+bp metrics --runs 3 --impl a=... --impl b=...
+```
+
+- `bp check` resolves the boundary, `behaviors.yaml`, corpus, and source from the
+  feature contract. Explicit `--boundary/--pack/--corpus/--source` override it.
+- Exit codes: `0` no regression, `1` regression, `2` unusable input.
+- `bp freeze` writes a content-addressed suite; the generator never reads the
+  implementation.
+- `bp diff` compares implementations on a frozen suite; `bp regen` emits the
+  pack-only prompt for an isolated implementer.
+- `bp accept` audits an old → new suite against an accepted change scope and
+  writes an evidence record under `ledger/`.
+
+## 7. Change protocol
+
+A behavior change is not a test edit. Create `changes/CHG-<n>.yaml`:
+
+```yaml
+change: CHG-4
+pack: specd/cli@4
+boundary: specd@1
+behaviors: [BEH-SPECD-005]
+reason: omit the non-goals segment from the card line when the list is empty
+owner: yukun-wang
+status: accepted
+declared_at: 2026-12-05
+```
+
+Then:
+
+```bash
+bp freeze --feature 002-specd-seam --out tests/frozen/specd.cli@5
+bp accept --old tests/frozen/specd.cli@4 --new tests/frozen/specd.cli@5 \
+  --change changes/CHG-5.yaml --dry-run
+```
+
+The audit blocks removed cases, removed/changed comparators, unauthorized
+behavior changes, and `proposed` changes used as authorization. Old suites stay
+in `tests/frozen/` for audit. Known deviations live in
+`ledger/known-deviations.yaml` with an owner and a review date.
+
+## 8. Regeneration
+
+```bash
+bp regen > /tmp/regen-prompt.md
+# give that prompt to an isolated agent/model
+bp diff --feature 002-specd-seam --impl a=... --impl b=...
+```
+
+A fork is a pack ambiguity, not a verdict about which implementation is right.
+The ambiguity rate is divergent behaviors / declared behaviors. A high rate is a
+missing or ambiguous line in `behaviors.yaml`, not a reason to accept the nicer
+implementation.
+
+## 9. Agent use
+
+The repository root [`AGENTS.md`](../AGENTS.md) is the short operating contract.
+For a specific stage, prefer:
+
+```bash
+bp spec prompt <stage> <feature> > /tmp/prompt.md
+```
+
+The prompt embeds the constitution, the current artifacts, the stage rules, and
+the finish commands. The agent edits the repository; `bp spec check` is the
+mechanical verdict.
+
+## 10. CI
+
+```yaml
+- run: python3 -m pip install -r requirements.txt
+- run: bp spec check
+- run: python3 -m unittest discover -s tests -t .
+- run: bp check --feature 002-specd-seam
+```
+
+`--strict` promotes warnings (for example a task without a file path) to a
+failure. The default keeps authoring usable while a feature is still `draft`.
+
+## 11. Limits
+
+- `bp spec check` is structural; it cannot judge whether a requirement is useful.
+- The built-in runner executes Python CLIs. For another protocol, run your own
+  harness and pass `--actuals` (one `{"id": ..., "actual": ...}` per line).
+- Equivalence is under the declared comparators, not byte identity.
+- Known deviations are explicit, not fixed.
+- The example seam (`legacy/specd/`) is vendored test data; its upstream license
+  is unresolved. Do not redistribute that copy separately.

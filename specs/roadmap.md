@@ -8,5 +8,4 @@ updated: 2026-12-05
 
 | Phase | Feature | Status |
 |---|---|---|
-| 1 | 001-sdd-workflow | accepted |
 | 1 | 002-specd-seam | accepted |

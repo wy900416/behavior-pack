@@ -1,10 +1,60 @@
-"""Temporary-project fixtures for the SDD tests."""
+"""Temporary-project fixtures for the SDD tests (merged feature layout)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 DATE = "2026-01-01"
+
+BEHAVIORS = """\
+pack: demo/cli
+version: 1
+boundary: demo@1
+owner: tester
+source: legacy/demo.py
+updated_at: 2026-01-01
+
+behaviors:
+  - id: BEH-DEMO-001
+    requirements: [FR-001]
+    title: do the thing
+    given: a request
+    when: it is made
+    then: it succeeds
+    examples: [TR-0001]
+    invariants: [one-thing]
+    comparators: [exit_code]
+    since: 1
+"""
+
+BOUNDARY = """\
+system: demo
+owner: tester
+version: 1
+declared_at: 2026-01-01
+faces:
+  upstream:
+    - protocol: cli
+      operations: ["run"]
+      auth: none
+  user:
+    - surface: terminal
+      observables: [stdout]
+  downstream: []
+outcomes:
+  success: "exit 0"
+exclude: []
+state:
+  repo-tree:
+    mode: read-only
+    paths: "per trace"
+env:
+  clock: real
+comparators:
+  - path: exit_code
+    mode: exact
+unknowns: []
+"""
 
 
 def write(path: Path, text: str) -> Path:
@@ -14,6 +64,7 @@ def write(path: Path, text: str) -> Path:
 
 
 def constitution(principles: tuple[str, ...] = ("P1", "P2")) -> str:
+    titles = {"P1": "Spec first", "P2": "Evidence"}
     lines = [
         "---",
         "version: 1.0.0",
@@ -29,7 +80,6 @@ def constitution(principles: tuple[str, ...] = ("P1", "P2")) -> str:
         "## Principles",
         "",
     ]
-    titles = {"P1": "Spec first", "P2": "Evidence"}
     for principle in principles:
         lines += [f"### {principle} — {titles.get(principle, 'Test')}", "", f"{principle} body.", ""]
     lines += [
@@ -110,7 +160,7 @@ Small.
 
 ## Technical context
 
-Python.
+Python; shared boundary at `specs/systems/demo.boundary.yaml`.
 
 ## Constitution check
 
@@ -136,7 +186,7 @@ updated: {DATE}
 """
 
 
-def validation(behavior: str = "n/a", trace: str = "n/a", evidence: str = "unit test") -> str:
+def validation(evidence: str = "unit test") -> str:
     return f"""\
 ---
 feature: 001-demo
@@ -148,11 +198,11 @@ updated: {DATE}
 
 Unit tests.
 
-## Behavior mapping
+## Evidence
 
-| Requirement | Behavior | Trace | Evidence |
-|---|---|---|---|
-| FR-001 | {behavior} | {trace} | {evidence} |
+| Requirement | Evidence |
+|---|---|
+| FR-001 | {evidence} |
 
 ## Success criteria evidence
 
@@ -188,6 +238,7 @@ def project(
     feature: str = "001-demo",
     with_feature: bool = True,
     principles: tuple[str, ...] = ("P1", "P2"),
+    contract: bool = False,
 ) -> Path:
     """Create a valid project.  Mutate returned files to break one rule at a time."""
     specs = root / "specs"
@@ -200,4 +251,11 @@ def project(
     write(directory / "plan.md", plan())
     write(directory / "tasks.md", tasks())
     write(directory / "validation.md", validation())
+    if contract:
+        write(root / "specs/systems/demo.boundary.yaml", BOUNDARY)
+        write(directory / "behaviors.yaml", BEHAVIORS)
+        write(
+            directory / "corpus.jsonl",
+            '{"id": "TR-0001", "behavior": "BEH-DEMO-001", "outcome": "success"}\n',
+        )
     return directory

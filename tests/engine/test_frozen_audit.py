@@ -14,9 +14,9 @@ from engine.validate import load_yaml
 class FrozenAuditTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[2]
-        self.boundary = copy.deepcopy(load_yaml(self.repo / "pack/systems/specd.boundary.yaml"))
-        self.pack = copy.deepcopy(load_yaml(self.repo / "pack/behaviors/specd.pack.yaml"))
-        self.corpus = self.repo / "corpus/specd.cli.jsonl"
+        self.boundary = copy.deepcopy(load_yaml(self.repo / "specs/systems/specd.boundary.yaml"))
+        self.pack = copy.deepcopy(load_yaml(self.repo / "specs/002-specd-seam/behaviors.yaml"))
+        self.corpus = self.repo / "specs/002-specd-seam/corpus.jsonl"
         self.rows = [json.loads(line) for line in self.corpus.read_text(encoding="utf-8").splitlines() if line.strip()]
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

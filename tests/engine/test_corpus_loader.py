@@ -188,10 +188,10 @@ class CorpusLoaderTest(unittest.TestCase):
         import yaml
 
         repo = Path(__file__).resolve().parents[2]
-        boundary = yaml.safe_load((repo / "pack/systems/specd.boundary.yaml").read_text())
-        pack = yaml.safe_load((repo / "pack/behaviors/specd.pack.yaml").read_text())
+        boundary = yaml.safe_load((repo / "specs/systems/specd.boundary.yaml").read_text())
+        pack = yaml.safe_load((repo / "specs/002-specd-seam/behaviors.yaml").read_text())
         traces = load_corpus(
-            repo / "corpus/specd.cli.jsonl",
+            repo / "specs/002-specd-seam/corpus.jsonl",
             boundary=boundary,
             pack=pack,
             check_paths=True,

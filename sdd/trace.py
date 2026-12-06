@@ -1,38 +1,52 @@
-"""Traceability matrix: requirement -> story / tasks / validation / behavior."""
+"""Traceability matrix: requirement -> story / tasks / behavior / trace.
+
+Behavior and trace links are derived from `specs/<feature>/behaviors.yaml`; the
+validation record only carries evidence rows. There is no separate FR -> BEH
+mapping table to maintain.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from sdd.check import PackIndex, load_pack_index
 from sdd.model import (
-    BEH_ID_RE,
     FEATURE_DIR_RE,
-    TRACE_ID_RE,
+    ArtifactError,
     Feature,
     declared_criteria,
     declared_requirements,
     load_feature,
     parse_criteria_evidence,
+    parse_requirement_evidence,
     parse_tasks,
-    parse_validation_mapping,
 )
+from sdd.workspace import Contract, load_contract, resolve_feature
 
 
-def trace_feature(feature: Feature) -> dict:
+def trace_feature(feature: Feature, contract: Contract | None = None) -> dict:
     requirements = declared_requirements(feature.spec_body)
     criteria = declared_criteria(feature.spec_body)
     tasks = parse_tasks(feature.tasks_body)
-    mapping = parse_validation_mapping(feature.validation_body)
-    evidence = {row["criterion"]: row["evidence"] for row in parse_criteria_evidence(feature.validation_body)}
+    evidence = {
+        row["requirement"]: row["evidence"]
+        for row in parse_requirement_evidence(feature.validation_body)
+    }
+    criteria_evidence = {
+        row["criterion"]: row["evidence"]
+        for row in parse_criteria_evidence(feature.validation_body)
+    }
 
     rows = []
     for requirement in requirements:
         rid = requirement["id"]
         task_ids = [task["id"] for task in tasks if rid in task["requirements"]]
-        validation = [row for row in mapping if row["requirement"] == rid]
-        behaviors = sorted({b for row in validation for b in BEH_ID_RE.findall(row["behavior"])})
-        traces = sorted({t for row in validation for t in TRACE_ID_RE.findall(row["trace"])})
+        behaviors = contract.behaviors_for_requirement(rid) if contract else []
+        traces = sorted({
+            str(trace)
+            for behavior_id in behaviors
+            for trace in (contract.behaviors[behavior_id].get("examples") or [])
+        })
+        row_evidence = evidence.get(rid, "")
         rows.append({
             "requirement": rid,
             "text": requirement["requirement"],
@@ -41,10 +55,11 @@ def trace_feature(feature: Feature) -> dict:
             "tasks": task_ids,
             "behaviors": behaviors,
             "traces": traces,
-            "validated": bool(validation),
+            "evidence": row_evidence,
+            "validated": bool(row_evidence.strip()),
         })
 
-    executable = any(row["behaviors"] for row in rows)
+    executable = bool(contract and contract.behaviors)
     for row in rows:
         row["complete"] = bool(row["tasks"]) and row["validated"] and (
             (bool(row["behaviors"]) and bool(row["traces"])) if executable else True
@@ -54,29 +69,26 @@ def trace_feature(feature: Feature) -> dict:
         {
             "criterion": criterion["id"],
             "text": criterion["criterion"],
-            "evidence": evidence.get(criterion["id"], ""),
-            "covered": bool(evidence.get(criterion["id"], "").strip()),
+            "evidence": criteria_evidence.get(criterion["id"], ""),
+            "covered": bool(criteria_evidence.get(criterion["id"], "").strip()),
         }
         for criterion in criteria
     ]
 
     total = len(rows)
-    with_tasks = sum(1 for row in rows if row["tasks"])
-    with_validation = sum(1 for row in rows if row["validated"])
-    with_behavior = sum(1 for row in rows if row["behaviors"])
-    with_trace = sum(1 for row in rows if row["traces"])
     return {
         "feature": feature.feature_id,
         "title": feature.title,
         "status": feature.status or None,
+        "contract": contract.to_dict() if contract else None,
         "requirements": rows,
         "criteria": criterion_rows,
         "coverage": {
             "requirements": total,
-            "with_tasks": with_tasks,
-            "with_validation": with_validation,
-            "with_behavior": with_behavior,
-            "with_trace": with_trace,
+            "with_tasks": sum(1 for row in rows if row["tasks"]),
+            "with_evidence": sum(1 for row in rows if row["validated"]),
+            "with_behavior": sum(1 for row in rows if row["behaviors"]),
+            "with_trace": sum(1 for row in rows if row["traces"]),
             "criteria": len(criterion_rows),
             "criteria_with_evidence": sum(1 for row in criterion_rows if row["covered"]),
             "complete": sum(1 for row in rows if row["complete"]),
@@ -86,22 +98,18 @@ def trace_feature(feature: Feature) -> dict:
             for row in rows
             if (missing := [name for name, ok in (
                 ("task", bool(row["tasks"])),
-                ("validation", row["validated"]),
+                ("evidence", row["validated"]),
                 *([("behavior", bool(row["behaviors"])), ("trace", bool(row["traces"]))] if executable else []),
             ) if not ok])
         ],
     }
 
 
-def trace_root(
-    root: Path,
-    selected: list[str] | None = None,
-    pack_root: Path | None = None,
-) -> dict:
+def trace_root(root: Path, selected: list[str] | None = None) -> dict:
     root = root.resolve()
     specs = root / "specs"
     if not specs.is_dir():
-        raise ValueError(f"{root}: no specs/ directory (run `python3 -m sdd init`)")
+        raise ArtifactError(f"{root}: no specs/ directory (run `bp spec init`)")
     directories = sorted(
         (
             path for path in specs.iterdir()
@@ -112,27 +120,24 @@ def trace_root(
     if selected:
         wanted = set()
         for value in selected:
-            value = Path(value.rstrip("/")).name
-            matches = [path for path in directories if path.name == value or path.name.startswith(value + "-")]
-            if len(matches) != 1:
-                raise ValueError(f"{value}: no unique feature under {root / 'specs'}")
-            wanted.add(matches[0].name)
+            wanted.add(resolve_feature(root, value).feature_id)
         directories = [path for path in directories if path.name in wanted]
     features = []
     for directory in directories:
         feature = load_feature(directory)
-        if feature.spec_body:
-            features.append(trace_feature(feature))
-    pack: PackIndex = load_pack_index(root, pack_root)
+        if not feature.spec_body:
+            continue
+        contract = load_contract(root, feature)
+        features.append(trace_feature(feature, contract))
     summary = {
         "features": len(features),
+        "executable_features": sum(1 for item in features if item["contract"] and item["contract"]["behaviors"]),
         "requirements": sum(item["coverage"]["requirements"] for item in features),
         "complete": sum(item["coverage"]["complete"] for item in features),
         "criteria": sum(item["coverage"]["criteria"] for item in features),
         "criteria_with_evidence": sum(
             item["coverage"]["criteria_with_evidence"] for item in features
         ),
-        "pack": pack.to_dict(),
     }
     return {"root": str(root), "features": features, "summary": summary}
 
@@ -166,7 +171,7 @@ def format_text(report: dict) -> str:
     summary = report["summary"]
     lines.append(
         f"summary: {summary['complete']}/{summary['requirements']} requirements complete "
-        f"(task + validation; executable features also need behavior + trace); "
+        f"(task + evidence; executable features also need behavior + trace); "
         f"{summary['criteria_with_evidence']}/{summary['criteria']} criteria have evidence"
     )
     return "\n".join(lines)
