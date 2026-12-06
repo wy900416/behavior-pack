@@ -14,7 +14,10 @@ from pathlib import Path
 
 import yaml
 
-REQUIRED = ("id", "system", "symptom", "repro", "why_excluded", "risk", "owner", "review_by")
+REQUIRED = (
+    "id", "system", "behaviors", "symptom", "repro", "why_excluded", "risk",
+    "owner", "review_by",
+)
 STATUSES = {"open", "closed"}
 
 
@@ -35,6 +38,7 @@ class Deviation:
     owner: str
     review_by: date
     status: str = "open"
+    behaviors: tuple[str, ...] = ()
 
     def due(self, today: date) -> bool:
         return self.status == "open" and self.review_by <= today
@@ -77,6 +81,12 @@ def load_deviations(path: str | Path) -> list[Deviation]:
         status = entry.get("status", "open")
         if status not in STATUSES:
             errors.append(f"{where}: status must be one of {sorted(STATUSES)}, got {status!r}")
+        behaviors_raw = entry.get("behaviors")
+        if not isinstance(behaviors_raw, list) or not behaviors_raw or not all(
+            isinstance(item, str) and item for item in behaviors_raw
+        ):
+            errors.append(f"{where}: behaviors must be a non-empty list of behavior ids")
+            continue
         try:
             review_by = _as_date(entry["review_by"])
         except (ValueError, TypeError) as exc:
@@ -92,6 +102,7 @@ def load_deviations(path: str | Path) -> list[Deviation]:
             owner=str(entry["owner"]),
             review_by=review_by,
             status=status,
+            behaviors=tuple(behaviors_raw),
         ))
     if errors:
         raise DeviationError(errors)

@@ -34,6 +34,8 @@ confined to one normalized field with a reason and an owner.
   (`generated_at`), `stderr` exact.
 - Frozen suites: `tests/frozen/specd.cli@1` … `@4`; the current suite is
   `@4` (24 cases). Suites are immutable snapshots and stay in `tests/frozen/`.
+- Runner metadata: `runner.yaml` holds the source path and upstream commit. It is
+  not part of the behavior contract and is stripped from frozen snapshots.
 - Runner: `python3 <source> <argv>` with the repository root as cwd.
 
 ## Constitution check

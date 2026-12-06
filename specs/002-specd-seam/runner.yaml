@@ -1,0 +1,12 @@
+# Implementation runner metadata. This file is NOT part of the behavior contract
+# and is never frozen: it tells `bp check` what to execute. Keeping it separate
+# prevents an old implementation path from leaking into a frozen oracle.
+source: legacy/specd/specd.py
+root: .
+python: "3.13.5"
+upstream:
+  repo: legacy/specd
+  commit: e90eb13c3b805d94813d390aa2e46aa432de2242
+  entry: specd.py
+  language: python
+  deps: stdlib-only

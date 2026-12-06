@@ -25,6 +25,24 @@ class BpCheckTest(unittest.TestCase):
         self.assertEqual(report["summary"]["clean"], 24)
         self.assertEqual(report["pack"], "specd/cli@4")
 
+    def test_known_deviation_uses_default_ledger(self):
+        rows = [json.loads(line) for line in (REPO / "specs/002-specd-seam/corpus.jsonl").read_text().splitlines()]
+        for row in rows:
+            if row["id"] == "TR-0008":
+                row["outbound"]["stdout"] = "bogus\n"
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as fh:
+            for row in rows:
+                fh.write(json.dumps({"id": row["id"], "actual": row["outbound"]}) + "\n")
+            path = fh.name
+        try:
+            code, out, _ = run("check", "--actuals", path)
+        finally:
+            Path(path).unlink()
+        self.assertEqual(code, 0)
+        report = json.loads(out)
+        self.assertEqual(report["summary"]["known deviation"], 1)
+        self.assertEqual(report["summary"]["regression"], 0)
+
     def test_check_regression_via_actuals(self):
         rows = [json.loads(line) for line in (REPO / "specs/002-specd-seam/corpus.jsonl").read_text().splitlines()]
         for row in rows:
@@ -131,6 +149,11 @@ class BpMergeTest(unittest.TestCase):
             self.assertEqual(code, 0, err)
             self.assertTrue((out / "manifest.json").is_file())
             self.assertIn("specd.cli@4", stdout)
+            pack_doc = json.loads((out / "pack.json").read_text())
+            boundary_doc = json.loads((out / "boundary.json").read_text())
+            self.assertNotIn("source", pack_doc)
+            self.assertNotIn("source", boundary_doc)
+            self.assertNotIn("legacy/specd", json.dumps(pack_doc) + json.dumps(boundary_doc))
 
     def test_check_explicit_feature(self):
         code, out, err = run("check", "--feature", "002-specd-seam")

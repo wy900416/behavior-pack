@@ -314,9 +314,10 @@ declared_at: 2026-12-04
   each class) under `ledger/`.
 
 **Fixed fields of a known deviation** (`ledger/known-deviations.yaml`, per entry):
-`id`, `system`, `symptom`, `repro`, `why_excluded`, `risk`, `owner`, `review_by`,
-plus the lifecycle field `status` (open/closed). A missing field means the entry
-is not recorded and must not be cited.
+`id`, `system`, `behaviors`, `symptom`, `repro`, `why_excluded`, `risk`, `owner`,
+`review_by`, plus the lifecycle field `status` (open/closed). `behaviors` is a
+non-empty list of `BEH-*` ids: a deviation without a behavior cannot classify a
+diff. A missing field means the entry is not recorded and must not be cited.
 
 ## 5. Frozen tests and the change protocol
 
@@ -391,7 +392,7 @@ A test record:
 | 4 | error classes were hard-coded as 4xx/5xx/timeout | each boundary declares its own `outcomes`; the corpus must cover every class | landed (success / blocked / usage-error) |
 | 5 | examples pointed at separate YAML files and drifted from the corpus | `examples` are corpus trace ids; both directions are validated | landed |
 | 6 | the four classes had no scope data structure | the `behaviors` list in `changes/<id>.yaml` is the classification input; an unaccepted change cannot update the corpus | landed (`engine/classify/`) |
-| 7 | known deviations had no fixed location or fields | `ledger/known-deviations.yaml` + 8 required fields | landed (KD-001, B-024) |
+| 7 | known deviations had no fixed location or fields | `ledger/known-deviations.yaml` + 9 required fields (including `behaviors`) | landed (KD-001, B-024) |
 
 **Breaking changes**: the corpus now requires `outcome`; `state` may use the
 `{"paths": [...]}` shape; `outbound.exit` is standardized as

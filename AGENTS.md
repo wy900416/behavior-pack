@@ -31,6 +31,8 @@ Stages: `specify` → `clarify` → `plan` → `tasks` → `implement` → `vali
   invariants, and `since`. There is no separate FR → BEH mapping table.
 - `corpus.jsonl` — one complete input tuple per trace, including `state`, `env`,
   and `behavior`; every trace must be an example of its behavior.
+- `runner.yaml` — optional implementation metadata (`source`, commit, root).
+  Never part of the contract; `bp check` reads it, `bp freeze` must not copy it.
 - `validation.md` — one `Evidence` row per `FR-` and per `SC-`. Behavior and trace
   are derived from `behaviors.yaml`; do not repeat them. Evidence that names a
   test (`path.py::Class[::method]`) must resolve to a real test in the checkout;

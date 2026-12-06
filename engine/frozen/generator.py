@@ -25,6 +25,32 @@ from engine.frozen.suite import (
 )
 from engine.validate import boundary_id, load_yaml, validate
 
+# A frozen suite is an oracle, not an implementation record. These top-level
+# fields are runner/provenance metadata and must never enter the snapshot.
+IMPLEMENTATION_KEYS = ("source", "implementation", "runner")
+
+
+def sanitize_boundary(boundary: dict) -> dict:
+    """Return a copy without implementation paths or runner metadata."""
+    import copy
+
+    doc = copy.deepcopy(boundary)
+    for key in IMPLEMENTATION_KEYS:
+        doc.pop(key, None)
+    for face in (doc.get("faces") or {}).get("upstream") or []:
+        if isinstance(face, dict):
+            face.pop("entry", None)
+    return doc
+
+
+def sanitize_pack(pack: dict) -> dict:
+    import copy
+
+    doc = copy.deepcopy(pack)
+    for key in IMPLEMENTATION_KEYS:
+        doc.pop(key, None)
+    return doc
+
 
 def generate(
     boundary: dict,
@@ -76,8 +102,8 @@ def generate(
     if out_dir.exists() and any(out_dir.iterdir()):
         raise SuiteError([f"{out_dir}: suite already exists; refusing to overwrite"])
 
-    boundary_doc = json.loads(canonical_json(boundary))
-    pack_doc = json.loads(canonical_json(pack))
+    boundary_doc = json.loads(canonical_json(sanitize_boundary(boundary)))
+    pack_doc = json.loads(canonical_json(sanitize_pack(pack)))
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "boundary.json").write_text(canonical_json(boundary_doc), encoding="utf-8")
     (out_dir / "pack.json").write_text(canonical_json(pack_doc), encoding="utf-8")

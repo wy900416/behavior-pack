@@ -17,7 +17,8 @@ python3 legacy/specd/specd.py check corpus/fixtures/url-shortener
 ```
 
 The boundary declaration that applies to this copy is
-`specs/systems/specd.boundary.yaml`. Its `source` block pins the same commit.
+`specs/systems/specd.boundary.yaml`. Implementation provenance (the same commit)
+lives in `specs/002-specd-seam/runner.yaml`, which is not frozen.
 
 **License note:** the upstream repository has no `LICENSE` file at the time of
 vendoring. Treat this copy as internal-only until the license is clarified

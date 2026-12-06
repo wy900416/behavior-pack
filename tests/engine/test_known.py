@@ -18,6 +18,10 @@ class KnownDeviationsTest(unittest.TestCase):
         self.assertEqual([d.id for d in deviations], ["KD-001"])
         self.assertEqual(deviations[0].owner, "yukun-wang")
         self.assertEqual(deviations[0].status, "open")
+        self.assertEqual(
+            deviations[0].behaviors,
+            ("BEH-SPECD-004", "BEH-SPECD-005", "BEH-SPECD-006"),
+        )
 
     def test_due_window(self):
         deviations = load_deviations(self.ledger)
@@ -30,6 +34,7 @@ class KnownDeviationsTest(unittest.TestCase):
             path.write_text(
                 "- id: KD-9\n"
                 "  system: s@1\n"
+                "  behaviors: [BEH-1]\n"
                 "  symptom: s\n"
                 "  repro: r\n"
                 "  why_excluded: w\n"
@@ -53,7 +58,8 @@ class KnownDeviationsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "ledger.yaml"
             path.write_text(
-                "- id: KD-9\n  system: s@1\n  symptom: s\n  repro: r\n"
+                "- id: KD-9\n  system: s@1\n  behaviors: [BEH-1]\n"
+                "  symptom: s\n  repro: r\n"
                 "  why_excluded: w\n  risk: r\n  owner: o\n  review_by: soon\n",
                 encoding="utf-8",
             )

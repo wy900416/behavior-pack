@@ -23,4 +23,4 @@ updated: 2026-12-04
 - [x] T012 Freeze the accepted suites v1–v4 (`tests/frozen/specd.cli@4/`) (FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, FR-012)
 - [x] T013 Measure two independent regenerations and record ambiguity 0.000 (`ledger/2026-12-05-regen3/`) (FR-005, FR-010)
 - [x] T014 Record this feature's evidence rows (behavior/trace are derived from `behaviors.yaml`) (`specs/002-specd-seam/validation.md`) (FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, FR-012)
-- [x] T015 Merge the contract into this feature: boundary under `specs/systems/`, behaviors and corpus in `specs/002-specd-seam/`, requirements linked directly (FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, FR-012)
+- [x] T015 Merge the contract into this feature: boundary under `specs/systems/`, behaviors/corpus/runner in `specs/002-specd-seam/`, requirements linked directly (FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, FR-012)

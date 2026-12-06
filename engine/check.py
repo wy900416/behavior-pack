@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 from engine.classify import ClassificationError, ChangeError, classify, load_change
+from engine.known import DeviationError, load_deviations
 from engine.compare import ComparatorError
 from engine.corpus import CorpusError, load_corpus
 from engine.runner import run_cli
@@ -45,6 +46,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", help="CLI implementation to run (python3 <source> <argv...>)")
     parser.add_argument("--actuals", help="recorded actuals JSONL instead of running --source")
     parser.add_argument("--change", help="change scope YAML (changes/<id>.yaml)")
+    parser.add_argument(
+        "--known-deviations",
+        help="known-deviations ledger YAML; open entries classify matching diffs",
+    )
     parser.add_argument("--root", default=".", help="repository root for relative paths (default: .)")
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     parser.add_argument("--out", help="write the report to a file instead of stdout")
@@ -71,11 +76,25 @@ def main(argv: list[str] | None = None) -> int:
             print("error: one of --source or --actuals is required", file=sys.stderr)
             return 2
         change = load_change(args.change) if args.change else None
+        known = []
+        if args.known_deviations:
+            for deviation in load_deviations(args.known_deviations):
+                if deviation.status != "open":
+                    continue
+                if not deviation.behaviors:
+                    raise ClassificationError(
+                        f"known deviation {deviation.id} has no `behaviors`; it cannot classify a diff"
+                    )
+                known.append({
+                    "id": deviation.id,
+                    "behaviors": list(deviation.behaviors),
+                })
         report = classify(
             traces, actuals, boundary["comparators"], change=change,
+            known_deviations=known,
             pack=f"{pack['pack']}@{pack['version']}",
         )
-    except (ValidationError, CorpusError, ChangeError, ClassificationError, ComparatorError, ValueError) as exc:
+    except (ValidationError, CorpusError, ChangeError, ClassificationError, ComparatorError, DeviationError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

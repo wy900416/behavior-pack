@@ -91,6 +91,7 @@ specs/
     tasks.md                      T001.. each cites FR + file path
     behaviors.yaml                executable contract; requirements: [FR-...]
     corpus.jsonl                  one complete input tuple per trace
+    runner.yaml                   implementation metadata (never frozen)
     validation.md                 evidence rows only
 corpus/
   fixtures/ views/ baselines/     shared fixture inputs (stable paths)
@@ -102,7 +103,9 @@ legacy/specd/                     vendored implementation for the example
 
 A docs-only feature has no `behaviors.yaml`/`corpus.jsonl`; its validation
 evidence is a test reference or a command. An executable feature owns both and
-links them into the spec:
+links them into the spec. Its `runner.yaml` (source, commit, interpreter) is
+runner metadata: `bp check` uses it, but `bp freeze` never copies it into a
+suite. The behavior links itself to the spec:
 
 ```yaml
 behaviors:
@@ -150,7 +153,7 @@ The full walkthrough, formats, and command reference are in
 | `bp spec trace [feature]` | FR → story/task/BEH/TR matrix and gaps |
 | `bp spec next` | Next stage for each unfinished feature |
 | `bp spec prompt <stage> <feature>` | Self-contained agent prompt |
-| `bp check [--feature]` | Run boundary + behaviors + corpus against the source |
+| `bp check [--feature]` | Run boundary + behaviors + corpus against the source; loads the KD ledger |
 | `bp freeze [--feature]` | Freeze the current contract into `tests/frozen/` |
 | `bp diff --impl a=... --impl b=...` | Pairwise divergence / ambiguity |
 | `bp regen` | Pack-only regeneration prompt |

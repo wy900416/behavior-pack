@@ -1,3 +1,4 @@
+import copy
 import json
 import tempfile
 import unittest
@@ -123,6 +124,23 @@ class FrozenSuiteTest(unittest.TestCase):
             suite = load_suite(checked_in)
             result = run_suite(suite, self.source, root=self.repo)
             self.assertEqual(result.failures, (), version)
+
+
+    def test_snapshot_omits_implementation_metadata(self):
+        boundary = copy.deepcopy(self.boundary)
+        boundary["source"] = {"repo": "legacy/specd", "entry": "specd.py"}
+        boundary["faces"]["upstream"][0]["entry"] = "python3 legacy/specd/specd.py"
+        pack = copy.deepcopy(self.pack)
+        pack["source"] = "legacy/specd/specd.py"
+        out = self.root / "privacy"
+        generate(boundary, pack, self.corpus, out, root=self.repo,
+                 created_at="2026-12-04T00:00:00+00:00")
+        boundary_doc = json.loads((out / "boundary.json").read_text())
+        pack_doc = json.loads((out / "pack.json").read_text())
+        self.assertNotIn("source", boundary_doc)
+        self.assertNotIn("source", pack_doc)
+        self.assertNotIn("entry", boundary_doc["faces"]["upstream"][0])
+        self.assertNotIn("legacy/specd", json.dumps(boundary_doc) + json.dumps(pack_doc))
 
 
 if __name__ == "__main__":

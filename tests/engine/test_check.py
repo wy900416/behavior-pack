@@ -65,6 +65,25 @@ class CheckCommandTest(unittest.TestCase):
         report = json.loads(out)
         self.assertEqual(report["summary"]["regression"], 1)
 
+    def test_known_deviation_from_ledger(self):
+        def mutate(trace_id, actual):
+            if trace_id == "TR-0008":
+                actual["stdout"] = "bogus\n"
+
+        path = self.write_actuals(mutate)
+        try:
+            code, out, _ = self.run_main(
+                "--actuals", path,
+                "--known-deviations", str(self.repo / "ledger/known-deviations.yaml"),
+            )
+        finally:
+            Path(path).unlink()
+        self.assertEqual(code, 0)
+        report = json.loads(out)
+        self.assertEqual(report["summary"]["known deviation"], 1)
+        result = next(r for r in report["results"] if r["trace"] == "TR-0008")
+        self.assertEqual(result["known_deviation"], "KD-001")
+
     def test_declared_change_holds_for_proposed_scope(self):
         def mutate(trace_id, actual):
             if trace_id == "TR-0021":

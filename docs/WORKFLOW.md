@@ -19,6 +19,7 @@ specs/
     tasks.md                      # T001.. cites FR + file path
     behaviors.yaml                # optional executable contract
     corpus.jsonl                  # optional traces
+    runner.yaml                   # optional implementation metadata (never frozen)
     validation.md                 # evidence rows only
 corpus/
   fixtures/ views/ baselines/     # shared fixture inputs (paths stable)
@@ -35,7 +36,6 @@ pack: specd/cli
 version: 4
 boundary: specd@1
 owner: yukun-wang
-source: legacy/specd/specd.py
 updated_at: 2026-12-05
 
 behaviors:
@@ -54,6 +54,13 @@ behaviors:
 `requirements: [FR-...]` is the only link between the spec and the behavior. The
 corpus trace's own `behavior` field must agree with the behavior that lists it as
 an example, and every example must exist in the feature's `corpus.jsonl`.
+
+Implementation metadata (`source`, upstream commit, interpreter) belongs in
+`runner.yaml`, not in `behaviors.yaml` or the boundary. `bp check` reads it to
+find the executable; `bp freeze` never copies it into a suite. The generator
+also strips top-level `source`/`implementation`/`runner` and upstream `entry`
+from the frozen snapshots, so an old implementation path cannot leak into the
+oracle.
 
 ## 2. Verify the checkout
 
@@ -209,7 +216,8 @@ bp metrics --runs 3 --impl a=... --impl b=...
 ```
 
 - `bp check` resolves the boundary, `behaviors.yaml`, corpus, and source from the
-  feature contract. Explicit `--boundary/--pack/--corpus/--source` override it.
+  feature directory (`runner.yaml` holds the source). Explicit
+  `--boundary/--pack/--corpus/--source` override it.
 - Exit codes: `0` no regression, `1` regression, `2` unusable input.
 - `bp freeze` writes a content-addressed suite; the generator never reads the
   implementation.
@@ -243,8 +251,12 @@ bp accept --old tests/frozen/specd.cli@4 --new tests/frozen/specd.cli@5 \
 
 The audit blocks removed cases, removed/changed comparators, unauthorized
 behavior changes, and `proposed` changes used as authorization. Old suites stay
-in `tests/frozen/` for audit. Known deviations live in
-`ledger/known-deviations.yaml` with an owner and a review date.
+in `tests/frozen/` for audit.
+
+Known deviations live in `ledger/known-deviations.yaml`. Each open entry names
+the `behaviors` it excuses, plus an owner and a review date. `bp check` loads
+that ledger by default (override with `--known-deviations PATH`), so a matching
+diff is classified `known deviation` instead of `regression`.
 
 ## 8. Regeneration
 

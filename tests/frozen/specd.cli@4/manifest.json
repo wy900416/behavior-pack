@@ -2,7 +2,7 @@
   "boundary": "specd@1",
   "created_at": "2026-12-05T01:10:00+00:00",
   "files": {
-    "boundary.json": "49f48891f6214822c0907281a1d7c55ae3309507cc05873e6dd574c94798aa14",
+    "boundary.json": "2744b26cd41189b1582311e30b81ceb24faf21892df0b0db9d8ac90e2b37b897",
     "cases.json": "35dcf06e4f80362c95464ab99ef4424ec64eab836e2db9ade1ea009c36677fec",
     "corpus.jsonl": "e4e2620dd80833cab067eb46e5a315ce8cc0ca7004ef6caa70989c730eb7c909",
     "pack.json": "630d4ee7857b408b570be1f48dcd06bfa8e9dcc28865242667655627f18bcc33"
@@ -10,5 +10,5 @@
   "generator": "engine.frozen.generator@1",
   "pack": "specd/cli@4",
   "suite": "specd.cli@4",
-  "suite_hash": "ba5ae4c760156b2104dab179ce01abbffb1cd16dfd8fc8ef3e165383cffd5589"
+  "suite_hash": "1de979e346ef2c2439a5bc9e8473d4061a8e8ca1da794ac9af1b74f017be083a"
 }

@@ -2,6 +2,7 @@
 
 - system: specd CLI, boundary `specd@1`, pack `specd/cli@1`
 - full suite: `tests/frozen/specd.cli@1`, 23 cases, suite_hash `be122394…`
+  (2026-12-06 sanitization: current hash is in `ledger/2026-12-06-suite-sanitization.md`; the recorded hash is the pre-sanitization snapshot.)
 - training suite: 20 cases, suite_hash `2c49a2b4…`
 - held out: `TR-0011` (ctx --format card), `TR-0016` (render --check bad marker), `TR-0020` (digest changed baseline)
 - agents: two isolated subagents, same provider/model (only one is configured), each in its own directory

@@ -31,6 +31,7 @@ from sdd.model import (
 SYSTEMS_DIR = "systems"
 BEHAVIORS_FILE = "behaviors.yaml"
 CORPUS_FILE = "corpus.jsonl"
+RUNNER_FILE = "runner.yaml"
 VALIDATION_FILE = "validation.md"
 
 
@@ -45,6 +46,8 @@ class Contract:
     boundary: dict | None = None
     corpus_path: Path | None = None
     corpus: dict[str, dict] = field(default_factory=dict)
+    runner_path: Path | None = None
+    runner: dict = field(default_factory=dict)
     behaviors: dict[str, dict] = field(default_factory=dict)
     trace_behaviors: dict[str, str] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
@@ -60,7 +63,11 @@ class Contract:
 
     @property
     def source(self) -> str:
-        return str(self.pack.get("source") or "")
+        return str(self.runner.get("source") or "")
+
+    @property
+    def run_root(self) -> str:
+        return str(self.runner.get("root") or ".")
 
     @property
     def suite_name(self) -> str:
@@ -89,6 +96,8 @@ class Contract:
             "behaviors": sorted(self.behaviors),
             "traces": len(self.corpus),
             "source": self.source or None,
+            "run_root": self.run_root,
+            "runner": str(self.runner_path) if self.runner_path else None,
             "suite": self.suite_name or None,
             "errors": list(self.errors),
             "warnings": list(self.warnings),
@@ -265,6 +274,19 @@ def load_contract(root: Path, feature: Feature) -> Contract | None:
         contract.warnings.append(
             f"{corpus_path}: trace {trace} is not an example of any behavior"
         )
+
+    runner_path = feature.directory / RUNNER_FILE
+    if runner_path.is_file():
+        try:
+            runner = yaml.safe_load(read_text(runner_path)) or {}
+        except (OSError, ArtifactError, yaml.YAMLError) as exc:
+            contract.errors.append(f"{runner_path}: {exc}")
+        else:
+            if not isinstance(runner, dict):
+                contract.errors.append(f"{runner_path}: document must be a mapping")
+            else:
+                contract.runner_path = runner_path
+                contract.runner = runner
     return contract
 
 

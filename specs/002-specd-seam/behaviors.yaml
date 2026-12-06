@@ -8,7 +8,6 @@ pack: specd/cli
 version: 4
 boundary: specd@1
 owner: yukun-wang
-source: legacy/specd/specd.py
 updated_at: 2026-12-04
 
 behaviors:

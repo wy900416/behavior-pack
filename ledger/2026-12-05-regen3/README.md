@@ -2,6 +2,7 @@
 
 - system: specd CLI, boundary `specd@1`, pack `specd/cli@4`
 - full suite: `tests/frozen/specd.cli@4`, 24 cases, suite_hash `ba5ae4c7…`
+  (2026-12-06 sanitization: current hash is in `ledger/2026-12-06-suite-sanitization.md`; the recorded hash is the pre-sanitization snapshot.)
 - training: 21 of 24 — all except `TR-0011` (ctx card), `TR-0016` (bad marker), `TR-0020` (digest diff)
 - held out: those three
 - training suite: 21 cases, suite_hash `99ddcd2c…`

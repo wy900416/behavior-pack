@@ -139,12 +139,30 @@ temporary `pack@2`.
   duplicate self-spec `001-sdd-workflow` and the second CLI were removed.
   **Done when:** `bp spec check` is clean, `bp check --feature 002-specd-seam` is
   24 clean, and the full suite passes.
+- [x] **B-048 Keep implementation metadata out of frozen suites** — move the
+  implementation source/commit to `runner.yaml` (never frozen); the generator
+  strips top-level `source`/`implementation`/`runner` and upstream `entry` from
+  the boundary/pack snapshots. A frozen suite is an oracle, not an implementation
+  record.
+  **Done when:** a freshly frozen `pack.json`/`boundary.json` contains no
+  implementation path; regression test in `tests/engine/test_frozen_suite.py`.
+- [x] **B-049 Wire the known-deviation ledger into `bp check`** — `engine.check`
+  accepts `--known-deviations`; `bp check` loads
+  `ledger/known-deviations.yaml` by default. Open entries name `behaviors`, so a
+  matching diff classifies as `known deviation`, not `regression`.
+  **Done when:** a mutated TR-0008 is recorded as KD-001 and exits 0.
+- [x] **B-050 Sanitize historical frozen suites** — remove the implementation
+  `source`/upstream `entry` from `specd.cli@1..4` boundary snapshots, update
+  manifest/suite hashes, and record the old → new hashes in
+  `ledger/2026-12-06-suite-sanitization.md`.
+  **Done when:** no checked-in frozen snapshot contains the old implementation
+  path, and the suites still load/run/audit.
 
 **Done when:** one feature demonstrates the whole slice (specified → planned →
 tasked → implemented → accepted) and its evidence resolves through the same
 feature's behavior contract, corpus, and frozen suite.
 **Achieved:** `bp spec check` → 1 accepted feature, 0 errors; `bp spec trace` →
-12/12 requirements complete; full suite 218 tests.
+12/12 requirements complete; full suite 221 tests.
 
 ## Blockers (need a human decision)
 

@@ -66,15 +66,23 @@ def cmd_check(args) -> int:
     source = args.source or (contract.source if contract else DEFAULT_SOURCE)
     if not boundary or not pack or not corpus:
         raise ValueError("pass --feature or all of --boundary/--pack/--corpus")
-    argv = [str(boundary), str(pack), str(corpus), "--root", str(REPO), "--format", args.format]
+    root = _resolve(contract.run_root) if contract else REPO
+    argv = [str(boundary), str(pack), str(corpus), "--root", str(root), "--format", args.format]
     if args.actuals:
         argv += ["--actuals", str(_resolve(args.actuals))]
     elif source:
         argv += ["--source", str(_resolve(source))]
     else:
-        raise ValueError("pass --source or --actuals")
+        raise ValueError("pass --source or add `source:` to runner.yaml")
     if args.change:
         argv += ["--change", str(_resolve(args.change))]
+    known = args.known_deviations
+    if known is None:
+        default_ledger = REPO / "ledger/known-deviations.yaml"
+        if default_ledger.is_file():
+            known = str(default_ledger)
+    if known:
+        argv += ["--known-deviations", str(_resolve(known))]
     if args.out:
         argv += ["--out", str(_resolve(args.out))]
     return check_main(argv)
@@ -84,6 +92,7 @@ def cmd_diff(args) -> int:
     from engine.frozen import load_suite
     from engine.regenerate import compare_implementations
 
+    contract = None
     if args.suite:
         suite_path = _resolve(args.suite)
     else:
@@ -221,6 +230,7 @@ def cmd_metrics(args) -> int:
     from engine.metrics import diff_noise, flaky_rate, human_minutes, load_human_minutes
     from engine.regenerate import compare_implementations
 
+    contract = None
     if args.suite:
         suite_path = _resolve(args.suite)
     else:
@@ -235,7 +245,9 @@ def cmd_metrics(args) -> int:
         "mutation_score": None,
     }
     if args.runs:
-        source = args.source or DEFAULT_SOURCE
+        source = args.source or (contract.source if contract else DEFAULT_SOURCE)
+        if not source:
+            raise ValueError("pass --source or add `source:` to runner.yaml")
         data["flaky"] = flaky_rate(suite, _resolve(source), runs=args.runs, root=REPO)
     if args.impl:
         data["ambiguity"] = compare_implementations(suite, _impl_map(args.impl), root=REPO).to_dict()
@@ -296,6 +308,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--source")
     check.add_argument("--actuals")
     check.add_argument("--change")
+    check.add_argument("--known-deviations")
     check.add_argument("--format", choices=["json", "markdown"], default="json")
     check.add_argument("--out")
     check.set_defaults(func=cmd_check)
