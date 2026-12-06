@@ -23,7 +23,7 @@ specs/
     validation.md                 # evidence rows only
 corpus/
   fixtures/ views/ baselines/     # shared fixture inputs (paths stable)
-tests/frozen/specd.cli@4/         # immutable frozen suite
+tests/frozen/specd.cli@5/         # immutable frozen suite
 changes/CHG-*.yaml                # declared change scopes
 ```
 
@@ -33,7 +33,7 @@ its `behaviors.yaml` links each behavior to the requirements it advances:
 
 ```yaml
 pack: specd/cli
-version: 4
+version: 5
 boundary: specd@1
 owner: yukun-wang
 updated_at: 2026-12-05
@@ -69,12 +69,13 @@ implementation paths and makes a suite reproducible from the current contract.
 git clone https://github.com/wy900416/behavior-pack.git
 cd behavior-pack
 python3 -m pip install -r requirements.txt
+export PATH="$PWD/cli:$PATH"   # or run ./cli/bp explicitly
 
 bp spec check                  # SDD: 0 errors
 bp spec trace 002-specd-seam   # 12/12 requirements complete
 bp check --feature 002-specd-seam
-bp freeze --feature 002-specd-seam --out /tmp/specd.cli@4-copy   # optional
-python3 -m engine.frozen run tests/frozen/specd.cli@4 \
+bp freeze --feature 002-specd-seam --out /tmp/specd.cli@5-copy   # optional
+python3 -m engine.frozen run tests/frozen/specd.cli@5 \
   --source legacy/specd/specd.py
 python3 -m unittest discover -s tests -t .
 ```
@@ -141,7 +142,7 @@ bp spec prompt accept 002-specd-seam
 ## Success criteria
 | ID | Criterion | How verified |
 |---|---|---|
-| SC-001 | all 24 traces replay | bp check --feature ... |
+| SC-001 | all 25 traces replay | bp check --feature ... |
 ```
 
 Every FR names a defined story; every story has at least one FR. Ids are stable
@@ -191,12 +192,12 @@ Evidence only — behavior and trace are derived from the contract:
 ## Evidence
 | Requirement | Evidence |
 |---|---|
-| FR-001 | bp check --feature 002-specd-seam → 24 clean |
+| FR-001 | bp check --feature 002-specd-seam → 25 clean |
 
 ## Success criteria evidence
 | Criterion | Evidence |
 |---|---|
-| SC-001 | bp check --feature 002-specd-seam → 24 clean, exit 0 |
+| SC-001 | bp check --feature 002-specd-seam → 25 clean, exit 0 |
 ```
 
 Evidence should be re-runnable. A test reference (`path.py::Class::method`) is
@@ -211,19 +212,27 @@ bp check [--feature 002-specd-seam]        # run the corpus against the implemen
 bp check --actuals actuals.jsonl           # recorded observations instead of --source
 bp diff --impl a=... --impl b=...           # pairwise regeneration divergence
 bp regen                                    # emit the pack-only regeneration prompt
-bp freeze --feature 002-specd-seam          # write tests/frozen/specd.cli@4
-bp accept --old ... --new ... --change changes/CHG-4.yaml
+bp freeze --feature 002-specd-seam          # write tests/frozen/specd.cli@5
+bp accept --old ... --new ... --change changes/CHG-5.yaml
 bp metrics --runs 3 --impl a=... --impl b=...
+bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
 ```
 
 - `bp check` resolves the boundary, `behaviors.yaml`, corpus, and source from the
   feature directory (`runner.yaml` holds the source). Explicit
-  `--boundary/--pack/--corpus/--source` override it.
-- Exit codes: `0` no regression, `1` regression, `2` unusable input.
+  `--boundary/--pack/--corpus/--source` override it. Every behavior command
+  takes `--root`, so the same checkout can verify another project:
+  `bp check --root /path/to/project --feature 001-add-csv-export`.
+- Exit codes: `0` clean or accepted-scope diffs only, `1` regression or an
+  unaccepted `declared change` (`--allow-proposed` relaxes the latter for a
+  preview), `2` unusable input.
 - `bp freeze` writes a content-addressed suite; the generator never reads the
   implementation.
 - `bp diff` compares implementations on a frozen suite; `bp regen` emits the
   pack-only prompt for an isolated implementer.
+- `bp metrics --mutants` applies the declarative mutants in `mutations/<seam>.yaml`
+  and reports killed/total; a survivor is an oracle gap (or a documented
+  equivalent).
 - `bp accept` audits an old → new suite against an accepted change scope and
   writes an evidence record under `ledger/`.
 
@@ -232,14 +241,14 @@ bp metrics --runs 3 --impl a=... --impl b=...
 A behavior change is not a test edit. Create `changes/CHG-<n>.yaml`:
 
 ```yaml
-change: CHG-4
-pack: specd/cli@4
+change: CHG-5
+pack: specd/cli@5
 boundary: specd@1
-behaviors: [BEH-SPECD-005]
-reason: omit the non-goals segment from the card line when the list is empty
+behaviors: [BEH-SPECD-004]
+reason: add a reordered-record hash trace so hash-order-independence is exercised
 owner: yukun-wang
 status: accepted
-declared_at: 2026-12-05
+declared_at: 2026-12-07
 ```
 
 Then:
@@ -258,6 +267,13 @@ Known deviations live in `ledger/known-deviations.yaml`. Each open entry names
 the `behaviors` it excuses, plus an owner and a review date. `bp check` loads
 that ledger by default (override with `--known-deviations PATH`), so a matching
 diff is classified `known deviation` instead of `regression`.
+
+An entry may narrow the excuse with `traces: [TR-...]` and/or
+`match: {path, contains|regex|equals}`. Without one of them the whole behavior is
+excused; with `match`, only a difference that looks like the recorded symptom is
+excused. `bp check` also rejects an entry whose `review_by` has passed, and an
+entry that names a behavior, trace, or comparator that is not in the pack,
+corpus, or boundary.
 
 ## 8. Regeneration
 

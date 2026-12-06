@@ -4,6 +4,9 @@
 > 但还没有“自动跑一个模型把实现写出来”的流水线。
 
 
+> (2026-12-07) Current suite is `specd.cli@5` (25 cases, pack@5); @1–@4 remain for audit.
+> The temporary increment example below now uses `TR-0026`, because the real `TR-0025` is the reordered hash trace.
+
 > (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
 
 ## 1. 冻结套件
@@ -44,7 +47,8 @@ python3 -m engine.frozen run tests/frozen/specd.cli@1 \
 - `tests/frozen/specd.cli@1`：pack@1，23 cases，23/23 pass（保留作审计/历史）。
 - `tests/frozen/specd.cli@2`：pack@2，23 cases，23/23 pass（保留作审计/历史）。
 - `tests/frozen/specd.cli@3`：pack@3，24 cases，24/24 pass（保留）。
-- `tests/frozen/specd.cli@4`：pack@4，24 cases，24/24 pass（当前）。
+- `tests/frozen/specd.cli@4`：pack@4，24 cases，24/24 pass（保留）。
+- `tests/frozen/specd.cli@5`：pack@5，25 cases，25/25 pass（当前）。
 
 ## 2. 变更审计（B-022）
 

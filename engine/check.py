@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 from engine.classify import ClassificationError, ChangeError, classify, load_change
@@ -51,6 +52,13 @@ def main(argv: list[str] | None = None) -> int:
         help="known-deviations ledger YAML; open entries classify matching diffs",
     )
     parser.add_argument("--root", default=".", help="repository root for relative paths (default: .)")
+    parser.add_argument(
+        "--allow-proposed", action="store_true",
+        help="exit 0 for declared changes whose change scope is still proposed",
+    )
+    parser.add_argument(
+        "--today", help="ISO date for known-deviation expiry review (default: today)",
+    )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     parser.add_argument("--out", help="write the report to a file instead of stdout")
     args = parser.parse_args(argv)
@@ -76,8 +84,20 @@ def main(argv: list[str] | None = None) -> int:
             print("error: one of --source or --actuals is required", file=sys.stderr)
             return 2
         change = load_change(args.change) if args.change else None
+        today = date.fromisoformat(args.today) if args.today else date.today()
         known = []
         if args.known_deviations:
+            behavior_ids = {
+                str(behavior.get("id"))
+                for behavior in pack.get("behaviors") or []
+                if isinstance(behavior, dict) and behavior.get("id")
+            }
+            trace_ids = {trace.id for trace in traces}
+            comparator_paths = {
+                str(spec.get("path"))
+                for spec in boundary.get("comparators") or []
+                if isinstance(spec, dict) and spec.get("path")
+            }
             for deviation in load_deviations(args.known_deviations):
                 if deviation.status != "open":
                     continue
@@ -85,16 +105,44 @@ def main(argv: list[str] | None = None) -> int:
                     raise ClassificationError(
                         f"known deviation {deviation.id} has no `behaviors`; it cannot classify a diff"
                     )
+                unknown_behaviors = sorted(set(deviation.behaviors) - behavior_ids)
+                if unknown_behaviors:
+                    raise ClassificationError(
+                        f"known deviation {deviation.id}: behavior(s) not in the pack: "
+                        f"{unknown_behaviors}"
+                    )
+                if deviation.traces:
+                    unknown_traces = sorted(set(deviation.traces) - trace_ids)
+                    if unknown_traces:
+                        raise ClassificationError(
+                            f"known deviation {deviation.id}: trace(s) not in the corpus: "
+                            f"{unknown_traces}"
+                        )
+                if deviation.match is not None:
+                    match_path = deviation.match.get("path")
+                    if match_path not in comparator_paths:
+                        raise ClassificationError(
+                            f"known deviation {deviation.id}: match.path {match_path!r} "
+                            "is not a declared comparator"
+                        )
+                if deviation.due(today):
+                    raise DeviationError(
+                        f"known deviation {deviation.id} is due for review "
+                        f"(review_by {deviation.review_by})"
+                    )
                 known.append({
                     "id": deviation.id,
                     "behaviors": list(deviation.behaviors),
+                    "traces": list(deviation.traces),
+                    "match": deviation.match,
                 })
         report = classify(
             traces, actuals, boundary["comparators"], change=change,
             known_deviations=known,
             pack=f"{pack['pack']}@{pack['version']}",
+            require_accepted=not args.allow_proposed,
         )
-    except (ValidationError, CorpusError, ChangeError, ClassificationError, ComparatorError, DeviationError, ValueError) as exc:
+    except (ValidationError, CorpusError, ChangeError, ClassificationError, ComparatorError, DeviationError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

@@ -1,0 +1,67 @@
+# Declarative mutations for the specd seam.
+#
+# Each entry is a textual change to the canonical implementation. The frozen
+# suite must kill every behavior-changing mutant; a survivor is an oracle gap.
+# `count` is the exact number of occurrences the runner must find.
+- id: block-prefix
+  file: legacy/specd/specd.py
+  description: change the `block:` prefix on stderr
+  find: 'print(f"block: {e}", file=sys.stderr)'
+  replace: 'print(f"BLOC: {e}", file=sys.stderr)'
+  count: 2
+
+- id: check-exit-code
+  file: legacy/specd/specd.py
+  description: report errors but exit 0
+  find: 'return 1 if errors else 0'
+  replace: 'return 0'
+  count: 2
+
+- id: allow-empty-flip
+  file: legacy/specd/specd.py
+  description: invert the empty-root default
+  find: 'if allow_empty:'
+  replace: 'if not allow_empty:'
+  count: 1
+
+- id: provenance-prefix
+  file: legacy/specd/specd.py
+  description: drop the sha256 marker from the slf provenance line
+  find: 'return (f"{prefix} specd-view sha256:'
+  replace: 'return (f"{prefix} specd-view sha:'
+  count: 1
+
+- id: canon-order
+  file: legacy/specd/specd.py
+  description: drop the canonical id/line tie-breakers, making hash order-dependent
+  find: 'body.sort(key=lambda r: (r["t"], str(r.get("id", "")), rec_line(r)))'
+  replace: 'body.sort(key=lambda r: (r["t"], ""))'
+  count: 1
+
+- id: digest-header
+  file: legacy/specd/specd.py
+  description: emit the wrong digest format version
+  find: 'print(f"digest/2 sha256:'
+  replace: 'print(f"digest/9 sha256:'
+  count: 1
+
+- id: unchanged-message
+  file: legacy/specd/specd.py
+  description: change the baseline-equal message
+  find: 'print(f"unchanged: {len(current)} spec(s) match {baseline}")'
+  replace: 'print(f"identical: {len(current)} spec(s) match {baseline}")'
+  count: 1
+
+- id: hash-output
+  file: legacy/specd/specd.py
+  description: return a constant hash
+  find: 'print(digest(recs)); return 0'
+  replace: 'print("0" * 64); return 0'
+  count: 1
+
+- id: risk-prefix
+  file: legacy/specd/specd.py
+  description: change the risks line prefix
+  find: 'print(f"{category:<6}asm'
+  replace: 'print(f"risk={category} asm'
+  count: 1

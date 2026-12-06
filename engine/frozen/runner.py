@@ -9,7 +9,7 @@ from pathlib import Path
 
 from engine.compare import Difference, compare
 from engine.frozen.suite import Suite, SuiteError, load_suite
-from engine.runner import run_cli
+from engine.runner import RunnerError, run_cli
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     except SuiteError as exc:
         for error in exc.errors:
             print(f"error: {error}", file=sys.stderr)
+        return 2
+    except RunnerError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 2
     for failure in result.failures:
         print(f"FAIL {failure.trace} {failure.behavior}: {failure.differences[0].detail}",

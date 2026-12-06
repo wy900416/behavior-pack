@@ -9,4 +9,4 @@ validate -> accept.  The artifacts live under `specs/`; validation is
 back-end for the behaviors a feature declares.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

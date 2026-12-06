@@ -1,0 +1,8 @@
+change: CHG-5
+pack: specd/cli@5
+boundary: specd@1
+behaviors: [BEH-SPECD-004]
+reason: add a reordered-record "hash" trace so the declared hash-order-independent invariant is actually exercised
+owner: yukun-wang
+status: accepted
+declared_at: 2026-12-07

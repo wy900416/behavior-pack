@@ -5,7 +5,7 @@ status: accepted
 phase: 1
 owner: yukun-wang
 created: 2026-12-04
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 # Feature: specd CLI seam (worked example)
 
@@ -79,9 +79,9 @@ stderr, so that a script can distinguish a usage error from a blocked store.
 
 | ID | Criterion | How verified |
 |---|---|---|
-| SC-001 | All 24 corpus traces reproduce exactly under the declared comparators. | `python3 -m engine.check` exits 0 with `24 clean` |
-| SC-002 | The frozen suite at `tests/frozen/specd.cli@4` passes 24/24 against the pinned implementation. | `python3 -m engine.frozen run tests/frozen/specd.cli@4 --source legacy/specd/specd.py` |
-| SC-003 | Two independently written implementations agree on all 24 cases (ambiguity 0.000). | `ledger/2026-12-05-regen3/eval.json` and `bp diff` |
+| SC-001 | All 25 corpus traces reproduce exactly under the declared comparators. | `python3 -m engine.check` exits 0 with `25 clean` |
+| SC-002 | The frozen suite at `tests/frozen/specd.cli@5` passes 25/25 against the pinned implementation. | `python3 -m engine.frozen run tests/frozen/specd.cli@5 --source legacy/specd/specd.py` |
+| SC-003 | Two independently written implementations agree on all 25 cases (ambiguity 0.000), including the reordered-record hash trace `TR-0025`. | `ledger/2026-12-05-regen3/eval.json` (24 cases at pack@4) and `bp diff --suite tests/frozen/specd.cli@5 --impl a=... --impl b=...` (25 cases at pack@5) |
 | SC-004 | Every behavior has at least one corpus trace, and every declared outcome class (success, blocked, usage-error) is covered. | `bp spec trace 002-specd-seam` (12/12 complete) and `python3 -m engine.reconcile ...` |
 
 ## Non-goals

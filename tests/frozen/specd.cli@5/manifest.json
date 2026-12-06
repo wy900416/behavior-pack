@@ -1,0 +1,14 @@
+{
+  "boundary": "specd@1",
+  "created_at": "2026-12-06T23:21:07+00:00",
+  "files": {
+    "boundary.json": "2744b26cd41189b1582311e30b81ceb24faf21892df0b0db9d8ac90e2b37b897",
+    "cases.json": "9cfab3ceeb2fafcec5fd1a842094bd944d459034a8b5bb6a85175593bf2c44d4",
+    "corpus.jsonl": "8cc6a73842cc8491b9ecb00c334ede888a49a7d5036e7fd8ea860e329bdec92c",
+    "pack.json": "21a06fa5daca1df04b56b15dd4d7d291e57db0de2816981b40b8609fb731e713"
+  },
+  "generator": "engine.frozen.generator@1",
+  "pack": "specd/cli@5",
+  "suite": "specd.cli@5",
+  "suite_hash": "9b6fd91b174fed7ea6fe98e6d95fa25b1a9a6e4d347c4b1622cf281a42b655bc"
+}

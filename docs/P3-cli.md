@@ -1,7 +1,7 @@
 # P3 — `bp` CLI
 
 > 2026-12-05. A thin shell over the P1/P2 engine. Run `./cli/bp <command>` or
-> `python3 -m cli <command>`. Defaults point at the bundled specd seam; pass paths for another seam.
+> `python3 -m cli <command>`. Behavior commands take `--root` (default: the current directory), so one checkout can verify another project; `bp spec` keeps its own `--root`.
 
 ## 1. `bp check`
 
@@ -9,18 +9,19 @@
 ./cli/bp check                      # JSON report
 ./cli/bp check --format markdown
 ./cli/bp check --actuals actuals.jsonl
-./cli/bp check --change changes/CHG-4.yaml
+./cli/bp check --change changes/CHG-5.yaml
 ```
 
 Runs boundary/pack validation, the corpus loader, the implementation (or recorded actuals), the
-comparators, and the five-class report. Exit codes: `0` no regression, `1` regression, `2` unusable
-input.
+comparators, and the five-class report. Exit codes: `0` clean or accepted-scope diffs only, `1`
+regression or an unaccepted `declared change`, `2` unusable input. `--allow-proposed` previews a
+proposed scope without blocking; `--today` pins the known-deviation expiry review date.
 
 ## 2. `bp diff`
 
 ```bash
 ./cli/bp diff --impl a=legacy/specd/specd.py --impl b=/tmp/impl-b.py
-./cli/bp diff --suite tests/frozen/specd.cli@4 --format markdown \
+./cli/bp diff --suite tests/frozen/specd.cli@5 --format markdown \
   --impl a=... --impl b=...
 ```
 
@@ -39,8 +40,8 @@ implementer, then use `bp diff` or `engine.frozen run` to evaluate.
 ## 4. `bp accept`
 
 ```bash
-./cli/bp accept --old tests/frozen/specd.cli@3 --new tests/frozen/specd.cli@4 \
-  --change changes/CHG-4.yaml --dry-run
+./cli/bp accept --old tests/frozen/specd.cli@4 --new tests/frozen/specd.cli@5 \
+  --change changes/CHG-5.yaml --dry-run
 ```
 
 Audits the old → new suite change against an accepted `changes/<id>.yaml`. On success writes an
@@ -54,27 +55,29 @@ records that the change was accepted after a clean audit. A `proposed` change is
 ./cli/bp metrics --impl a=... --impl b=...
 ./cli/bp metrics --report report.json
 ./cli/bp metrics --human-minutes ledger/human-minutes.jsonl
+./cli/bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
 ```
 
 | metric | input | meaning |
 |---|---|---|
 | flaky | `--runs N` | cases whose pass/fail changes across N runs |
 | ambiguity | `--impl` ×2+ | pairwise divergence / declared behaviors |
-| diff noise | `--report` | non-regression diffs / all diffs |
+| diff noise | `--report` | non-regression diffs / all diffs (proxy for false positives; see GOAL) |
 | human minutes | `--human-minutes` | median/total from a JSONL change ledger |
-| mutation score | — | **not implemented** (needs a mutation runner) |
+| mutation score | `--mutants` | killed / total declarative mutants |
 
 `human-minutes.jsonl` rows: `{"change": "CHG-4", "minutes": 5}`.
 
 ## 6. Tests
 
-- `tests/cli/test_bp.py`: 11 tests (check, diff, regen, accept, freeze, spec passthrough).
-- `tests/cli/test_metrics.py`: 7 tests (flaky, diff noise, human minutes, CLI wiring).
-- Full suite: `python3 -m unittest discover -s tests -t .` (150 tests at P3;
-  222 with the merged SDD suite).
+- `tests/cli/test_bp.py`: 16 tests (check, diff, regen, accept, freeze, spec passthrough, root portability).
+- `tests/cli/test_metrics.py`: 8 tests (flaky, diff noise, human minutes, mutation, CLI wiring).
+- `tests/engine/test_mutation.py`: 5 tests (load, kill, neutral survivor, bad count, duplicate ids).
+- Full suite: `python3 -m unittest discover -s tests -t .` (run it; the count grows with the
+  review-hardening tests).
 
 ## 7. Limits
 
 - The built-in runner executes Python CLIs; other protocols need a runner.
 - `accept` is evidence-only: no automatic corpus/suite rewrite.
-- Mutation score is the remaining B-031 metric.
+- Mutation definitions target the canonical implementation path; a different implementation needs its own mutation file. A survivor is an oracle gap or an equivalent mutation that the file must document.

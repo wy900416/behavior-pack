@@ -23,17 +23,17 @@ confined to one normalized field with a reason and an owner.
   `e90eb13c3b805d94813d390aa2e46aa432de2242`).
 - Shared boundary: `specs/systems/specd.boundary.yaml` (`specd@1`).
 - Feature behavior contract: `specs/002-specd-seam/behaviors.yaml`
-  (`specd/cli@4`), with `requirements: [FR-...]` linking each behavior to the
+  (`specd/cli@5`), with `requirements: [FR-...]` linking each behavior to the
   spec. There is no separate FR → BEH mapping table.
-- Corpus: `specs/002-specd-seam/corpus.jsonl` — 24 traces across 12 behaviors.
+- Corpus: `specs/002-specd-seam/corpus.jsonl` — 25 traces across 12 behaviors.
   Shared fixture inputs remain under `corpus/fixtures/` so the trace argv and
   expected outputs stay stable.
 - State: `read-only` fixture trees under `corpus/fixtures/`; the tool writes
   nothing. The feature owns the traces; the fixture tree is shared state.
 - Comparators: `exit_code` exact, `stdout` normalized for one JSON field
   (`generated_at`), `stderr` exact.
-- Frozen suites: `tests/frozen/specd.cli@1` … `@4`; the current suite is
-  `@4` (24 cases). Suites are immutable snapshots and stay in `tests/frozen/`.
+- Frozen suites: `tests/frozen/specd.cli@1` … `@5`; the current suite is
+  `@5` (25 cases). Suites are immutable snapshots and stay in `tests/frozen/`.
 - Runner metadata: `runner.yaml` holds the source path and upstream commit. It is
   not part of the behavior contract and is stripped from frozen snapshots.
 - Runner: `python3 <source> <argv>` with the repository root as cwd.
@@ -45,7 +45,7 @@ confined to one normalized field with a reason and an owner.
 | P1 | PASS | Behavior is in `specs/002-specd-seam/behaviors.yaml`; the CLI is replaceable and regenerated. |
 | P2 | PASS | Boundary declares faces, outcomes, read-only state, environment, comparators, and six signed exclusions. |
 | P3 | PASS | One normalization (`generated_at`) with rule, reason, owner, and a declared debt; everything else exact. |
-| P4 | PASS | Tests are generated from the pack into `tests/frozen/specd.cli@4`; the generator does not read the implementation. |
+| P4 | PASS | Tests are generated from the pack into `tests/frozen/specd.cli@5`; the generator does not read the implementation. |
 | P5 | PASS | `engine.check`/`engine.frozen audit` classify every difference; `CHG-1` … `CHG-4` are recorded. |
 | P6 | PASS | Round 3 measured two independent implementations at ambiguity 0.000 (`ledger/2026-12-05-regen3/`). |
 | P7 | PASS | All 12 requirements map to behavior ids and traces in `validation.md`. |

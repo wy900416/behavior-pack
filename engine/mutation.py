@@ -1,0 +1,185 @@
+"""Declarative mutation runner (TODO B-057).
+
+A mutation is a named textual change to an implementation. The runner applies
+each mutation, runs the frozen suite against the mutant, and reports whether the
+suite killed it. Mutation score = killed / total; a survivor is an oracle gap
+(or a genuinely equivalent change, which the mutation file must document).
+
+The mutations are data, not code. They target the canonical implementation path
+recorded in `runner.yaml`; a different implementation needs its own mutation
+file.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+from engine.compare import ComparatorError
+from engine.frozen import Suite, SuiteError, load_suite, run_suite
+from engine.runner import RunnerError
+
+
+class MutationError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Mutation:
+    id: str
+    file: str
+    find: str
+    replace: str
+    count: int = 1
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class MutationResult:
+    mutation: Mutation
+    killed: bool
+    failing: tuple[str, ...]
+    error: str | None = None
+
+
+def load_mutations(path: str | Path) -> list[Mutation]:
+    try:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise MutationError(f"{path}: {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise MutationError(f"{path}: invalid YAML ({exc})") from exc
+    if not isinstance(data, list) or not data:
+        raise MutationError(f"{path}: expected a non-empty list of mutations")
+    mutations: list[Mutation] = []
+    seen: set[str] = set()
+    for index, entry in enumerate(data):
+        where = f"{path}[{index}]"
+        if not isinstance(entry, dict):
+            raise MutationError(f"{where}: expected a mapping")
+        missing = [key for key in ("id", "file", "find", "replace") if not isinstance(entry.get(key), str) or not entry.get(key)]
+        if missing:
+            raise MutationError(f"{where}: missing/invalid {', '.join(missing)}")
+        count = entry.get("count", 1)
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+            raise MutationError(f"{where}: count must be a positive integer")
+        if entry["find"] == entry["replace"]:
+            raise MutationError(f"{where}: find and replace are identical")
+        if entry["id"] in seen:
+            raise MutationError(f"{where}: duplicate id {entry['id']!r}")
+        seen.add(entry["id"])
+        mutations.append(Mutation(
+            id=str(entry["id"]),
+            file=str(entry["file"]),
+            find=str(entry["find"]),
+            replace=str(entry["replace"]),
+            count=count,
+            description=str(entry.get("description", "")),
+        ))
+    return mutations
+
+
+def apply_mutation(source: str, mutation: Mutation) -> str:
+    occurrences = source.count(mutation.find)
+    if occurrences != mutation.count:
+        raise MutationError(
+            f"{mutation.id}: expected {mutation.count} occurrence(s) of "
+            f"{mutation.find!r}, found {occurrences}"
+        )
+    return source.replace(mutation.find, mutation.replace, mutation.count)
+
+
+def run_mutations(
+    source: str | Path,
+    suite: Suite,
+    mutations: list[Mutation],
+    root: str | Path = ".",
+) -> dict:
+    path = Path(source)
+    try:
+        original = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise MutationError(f"{path}: {exc}") from exc
+    results: list[MutationResult] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for mutation in mutations:
+            mutant = Path(tmp) / f"{mutation.id}.py"
+            mutant.write_text(apply_mutation(original, mutation), encoding="utf-8")
+            try:
+                run = run_suite(suite, mutant, root=root)
+            except RunnerError as exc:
+                results.append(MutationResult(mutation, True, (), str(exc)))
+                continue
+            failing = tuple(failure.trace for failure in run.failures)
+            results.append(MutationResult(mutation, bool(run.failures), failing))
+    killed = sum(1 for result in results if result.killed)
+    total = len(results)
+    return {
+        "source": str(path),
+        "suite": suite.suite_id,
+        "total": total,
+        "killed": killed,
+        "survived": total - killed,
+        "mutation_score": round(killed / total, 4) if total else 0.0,
+        "results": [{
+            "id": result.mutation.id,
+            "file": result.mutation.file,
+            "description": result.mutation.description,
+            "killed": result.killed,
+            "failing": list(result.failing),
+            "error": result.error,
+        } for result in results],
+    }
+
+
+def to_markdown(data: dict) -> str:
+    lines = [
+        "# Mutation report",
+        "",
+        f"- source: `{data['source']}`",
+        f"- suite: `{data['suite']}`",
+        f"- killed: {data['killed']}/{data['total']}",
+        f"- mutation score: {data['mutation_score']}",
+        "",
+        "| mutation | killed | failing traces |",
+        "|---|---|---|",
+    ]
+    for result in data["results"]:
+        failing = ", ".join(result["failing"]) or ("error: " + result["error"] if result["error"] else "-")
+        lines.append(f"| {result['id']} | {'yes' if result['killed'] else 'NO'} | {failing} |")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run declarative mutations against a frozen suite.")
+    parser.add_argument("--source", required=True)
+    parser.add_argument("--suite", required=True)
+    parser.add_argument("--mutations", required=True)
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--format", choices=["json", "markdown"], default="json")
+    parser.add_argument("--out")
+    args = parser.parse_args(argv)
+    try:
+        suite = load_suite(args.suite)
+        mutations = load_mutations(args.mutations)
+        data = run_mutations(args.source, suite, mutations, root=args.root)
+    except (MutationError, SuiteError, RunnerError, ComparatorError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    rendered = json.dumps(data, ensure_ascii=False, indent=2) + "\n" if args.format == "json" else to_markdown(data)
+    if args.out:
+        Path(args.out).write_text(rendered, encoding="utf-8")
+        print(f"wrote {args.out}")
+    else:
+        sys.stdout.write(rendered)
+    return 0 if data["survived"] == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

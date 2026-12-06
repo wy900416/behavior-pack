@@ -1,14 +1,14 @@
-# specd CLI behavior pack (v1)
+# specd CLI behavior pack (v5)
 #
 # Behavior ids are stable and never reused. `requirements` is the direct link
 # to the feature spec: no separate FR -> BEH mapping table exists. Each behavior
 # points at the corpus traces that execute it; the trace ids are its examples.
 
 pack: specd/cli
-version: 4
+version: 5
 boundary: specd@1
 owner: yukun-wang
-updated_at: 2026-12-04
+updated_at: 2026-12-07
 
 behaviors:
   - id: BEH-SPECD-001
@@ -49,8 +49,8 @@ behaviors:
     title: hash returns the canonical record hash
     given: a spec file
     when: hash FILE
-    then: one sha256 line over canonical records, excluding `hash` records
-    examples: [TR-0008]
+    then: one sha256 line over canonical records, excluding `hash` records, independent of file order
+    examples: [TR-0008, TR-0025]
     invariants: [hash-order-independent, hash-excludes-hash-records]
     comparators: [exit_code, stdout]
     since: 1

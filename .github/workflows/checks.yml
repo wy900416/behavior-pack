@@ -1,0 +1,32 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: python -m pip install -e .
+      - name: SDD structure and traceability (QG-01, QG-02)
+        run: python -m cli spec check
+      - name: Requirement trace matrix
+        run: python -m cli spec trace 002-specd-seam
+      - name: Behavior contract against the pinned implementation (QG-06)
+        run: python -m cli check --feature 002-specd-seam
+      - name: Frozen oracle (QG-06)
+        run: python -m engine.frozen run tests/frozen/specd.cli@5 --source legacy/specd/specd.py
+      - name: Framework tests (QG-05)
+        run: python -m unittest discover -s tests -t .
+      - name: Known-deviation expiry review
+        run: python -m engine.known ledger/known-deviations.yaml

@@ -10,3 +10,9 @@
   owner: yukun-wang
   review_by: 2027-01-31
   status: open
+  # Narrow the excuse to the recorded symptom: an uncaught traceback on stderr.
+  # A wrong hash/card/render output in the same behavior is a regression, not a
+  # known deviation. Without `match` this entry would excuse the whole behavior.
+  match:
+    path: stderr
+    contains: "Traceback (most recent call last)"

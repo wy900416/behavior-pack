@@ -1,6 +1,10 @@
 # Implementation runner metadata. This file is NOT part of the behavior contract
 # and is never frozen: it tells `bp check` what to execute. Keeping it separate
 # prevents an old implementation path from leaking into a frozen oracle.
+#
+# `python` is the interpreter recorded for audit. The runner executes with
+# sys.executable and `bp check` warns when the recorded version differs. `root`
+# is resolved against the project root (`--root`), never against this checkout.
 source: legacy/specd/specd.py
 root: .
 python: "3.13.5"

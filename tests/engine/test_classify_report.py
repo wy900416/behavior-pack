@@ -72,6 +72,13 @@ class ClassifyTest(unittest.TestCase):
         report = classify(traces, actual, COMPARATORS, change=make_change(status="proposed"))
         self.assertEqual(report.results[0].klass, DECLARED_CHANGE)
         self.assertEqual(report.results[0].action, "hold")
+        self.assertTrue(report.has_unapproved_changes)
+        self.assertEqual(report.exit_code, 1)
+        allowed = classify(
+            traces, actual, COMPARATORS,
+            change=make_change(status="proposed"), require_accepted=False,
+        )
+        self.assertEqual(allowed.exit_code, 0)
 
     def test_known_deviation(self):
         traces = [make_trace()]
@@ -83,6 +90,56 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(report.results[0].klass, KNOWN_DEVIATION)
         self.assertEqual(report.results[0].known_deviation, "KD-001")
         self.assertFalse(report.has_regressions())
+
+    def test_known_deviation_match_narrows_the_excuse(self):
+        traces = [make_trace()]
+        actual = {t.id: dict(t.outbound, stdout="changed\n") for t in traces}
+        matching = classify(
+            traces, actual, COMPARATORS,
+            known_deviations=[{
+                "id": "KD-001", "behaviors": ["BEH-1"],
+                "match": {"path": "stdout", "contains": "changed"},
+            }],
+        )
+        self.assertEqual(matching.results[0].klass, KNOWN_DEVIATION)
+        missing = classify(
+            traces, actual, COMPARATORS,
+            known_deviations=[{
+                "id": "KD-001", "behaviors": ["BEH-1"],
+                "match": {"path": "stdout", "contains": "unrelated"},
+            }],
+        )
+        self.assertEqual(missing.results[0].klass, REGRESSION)
+
+    def test_known_deviation_traces_narrows_the_excuse(self):
+        traces = [make_trace()]
+        actual = {t.id: dict(t.outbound, stdout="changed\n") for t in traces}
+        outside = classify(
+            traces, actual, COMPARATORS,
+            known_deviations=[{
+                "id": "KD-001", "behaviors": ["BEH-1"], "traces": ["TR-OTHER"],
+            }],
+        )
+        self.assertEqual(outside.results[0].klass, REGRESSION)
+        inside = classify(
+            traces, actual, COMPARATORS,
+            known_deviations=[{
+                "id": "KD-001", "behaviors": ["BEH-1"], "traces": ["TR-1"],
+            }],
+        )
+        self.assertEqual(inside.results[0].klass, KNOWN_DEVIATION)
+
+    def test_known_deviation_match_must_cover_every_difference(self):
+        traces = [make_trace()]
+        actual = {t.id: dict(t.outbound, stdout="changed\n", stderr="also changed\n") for t in traces}
+        report = classify(
+            traces, actual, COMPARATORS,
+            known_deviations=[{
+                "id": "KD-001", "behaviors": ["BEH-1"],
+                "match": {"path": "stdout", "contains": "changed"},
+            }],
+        )
+        self.assertEqual(report.results[0].klass, REGRESSION)
 
     def test_ambiguity_wins(self):
         traces = [make_trace()]
@@ -182,7 +239,7 @@ class LiveSpecdClassificationTest(unittest.TestCase):
             self.traces, {t.id: dict(t.outbound) for t in self.traces},
             self.boundary["comparators"], pack="specd/cli@1",
         )
-        self.assertEqual(report.summary()[CLEAN], 24)
+        self.assertEqual(report.summary()[CLEAN], 25)
         self.assertEqual(report.exit_code, 0)
 
     def _mutated(self):
@@ -205,7 +262,13 @@ class LiveSpecdClassificationTest(unittest.TestCase):
         result = next(r for r in report.results if r.trace_id == "TR-0021")
         self.assertEqual(result.klass, DECLARED_CHANGE)
         self.assertEqual(result.action, "hold")
-        self.assertEqual(report.exit_code, 0)
+        self.assertTrue(report.has_unapproved_changes)
+        self.assertEqual(report.exit_code, 1)
+        allowed = classify(
+            self.traces, actual, self.boundary["comparators"],
+            change=self.change, require_accepted=False,
+        )
+        self.assertEqual(allowed.exit_code, 0)
 
     def test_known_deviation_overrides_regression(self):
         actual, _ = self._mutated()

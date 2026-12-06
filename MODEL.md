@@ -289,7 +289,7 @@ A diff is one of exactly four classes:
 | Class | Judgment | Action |
 |---|---|---|
 | regression | the behavior is outside this change scope, or the difference does not match the declaration | block |
-| declared change | the behavior is in scope, the difference is expected, and the change is accepted | update pack / tests / corpus |
+| declared change | the behavior is in scope and the difference is expected; an `accepted` scope authorizes the update, a `proposed` scope holds it and blocks by default | update pack / tests / corpus after acceptance |
 | ambiguity | independent regenerations disagree | open a behavior question; update the pack after convergence |
 | known deviation | an old bug deliberately kept | `ledger/known-deviations.yaml` + expiry review |
 
@@ -309,7 +309,8 @@ declared_at: 2026-12-04
 - Any diff outside `scope.behaviors` is a regression, even if it "looks like" the
   intended change.
 - While a change is not `accepted`, in-scope diffs remain proposed and must not
-  auto-update the corpus or tests.
+  auto-update the corpus or tests. `bp check` exits 1 for a `hold` by default;
+  `--allow-proposed` is an explicit preview switch, not a CI mode.
 - Every diff run produces a machine-readable record (who ran it, which commit,
   each class) under `ledger/`.
 
@@ -318,6 +319,22 @@ declared_at: 2026-12-04
 `review_by`, plus the lifecycle field `status` (open/closed). `behaviors` is a
 non-empty list of `BEH-*` ids: a deviation without a behavior cannot classify a
 diff. A missing field means the entry is not recorded and must not be cited.
+
+Two optional fields narrow an entry so it cannot excuse the whole behavior:
+
+```yaml
+traces: [TR-0008, TR-0009]        # only these corpus traces
+match:                            # and only differences that look like the symptom
+  path: stderr                    # a declared boundary comparator
+  contains: "Traceback (most recent call last)"
+  # alternatives: regex: "...", equals: <JSON value>
+```
+
+Without `traces`/`match` the entry is behavior-wide. With `match`, every
+difference on an excused trace must match the signature. `bp check` rejects an
+entry whose behaviors/traces/comparator path is unknown, and blocks an open entry
+whose `review_by` has passed. A known deviation is an explicit debt, not a
+silent way to keep a broken observable.
 
 ## 5. Frozen tests and the change protocol
 

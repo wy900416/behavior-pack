@@ -3,6 +3,8 @@
 Implemented:
   - flaky_rate:   run one implementation N times and count unstable cases
   - diff_noise:   non-regression diffs / all diffs in a `bp check` report
+                  (a proxy: without labels it cannot tell a true declared
+                  change from a false positive)
   - human_minutes: median/total minutes from a JSONL change ledger
   - ambiguity:    delegated to engine.regenerate.compare_implementations
 

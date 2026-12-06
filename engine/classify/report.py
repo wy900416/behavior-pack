@@ -16,6 +16,7 @@ two regenerations, not about expected-vs-actual.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import Mapping, Sequence
@@ -59,6 +60,7 @@ class Report:
     change: str | None
     change_status: str | None
     results: tuple[TraceResult, ...]
+    require_accepted: bool = True
 
     def summary(self) -> dict[str, int]:
         counts = Counter(result.klass for result in self.results)
@@ -68,8 +70,21 @@ class Report:
         return any(result.klass == REGRESSION for result in self.results)
 
     @property
+    def has_unapproved_changes(self) -> bool:
+        """A declared change is not a pass while its scope is still proposed."""
+        return (
+            self.change_status is not None
+            and self.change_status != "accepted"
+            and any(result.klass == DECLARED_CHANGE for result in self.results)
+        )
+
+    @property
     def exit_code(self) -> int:
-        return 1 if self.has_regressions() else 0
+        if self.has_regressions():
+            return 1
+        if self.require_accepted and self.has_unapproved_changes:
+            return 1
+        return 0
 
     def to_dict(self) -> dict:
         return {
@@ -77,6 +92,8 @@ class Report:
             "pack": self.pack,
             "change": self.change,
             "change_status": self.change_status,
+            "require_accepted": self.require_accepted,
+            "unapproved": self.has_unapproved_changes,
             "exit_code": self.exit_code,
             "summary": self.summary(),
             "results": [{
@@ -100,6 +117,7 @@ class Report:
             f"| pack | `{self.pack or '-'}` |",
             f"| change | `{self.change or '-'}` ({self.change_status or '-'}) |",
             f"| traces | {len(self.results)} |",
+            f"| unapproved change | {'yes' if self.has_unapproved_changes else 'no'} |",
             f"| exit code | {self.exit_code} |",
             "",
             "## Summary",
@@ -120,16 +138,73 @@ class Report:
         return "\n".join(lines) + "\n"
 
 
-def _known_deviations(value: Sequence[dict]) -> dict[str, str]:
-    by_behavior: dict[str, str] = {}
+def _known_deviations(value: Sequence[dict]) -> list[dict]:
+    """Normalize ledger entries for difference-level matching.
+
+    `traces` narrows an entry to specific corpus traces; `match` narrows it to
+    differences with a given path and shape. Both are optional, so existing
+    behavior-wide entries keep working, but a narrowed entry can no longer
+    excuse an unrelated difference in the same behavior.
+    """
+    entries: list[dict] = []
     for entry in value:
-        kd_id = entry.get("id") if isinstance(entry, dict) else None
-        behaviors = entry.get("behaviors") if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            raise ClassificationError("known deviation entries must be objects")
+        kd_id = entry.get("id")
+        behaviors = entry.get("behaviors")
         if not kd_id or not isinstance(behaviors, list) or not behaviors:
             raise ClassificationError("known deviation entries need `id` and `behaviors`")
-        for behavior in behaviors:
-            by_behavior[behavior] = kd_id
-    return by_behavior
+        traces = entry.get("traces") or []
+        if not isinstance(traces, list) or not all(isinstance(item, str) and item for item in traces):
+            raise ClassificationError(f"known deviation {kd_id}: `traces` must be a list of trace ids")
+        match = entry.get("match")
+        if match is not None:
+            if not isinstance(match, dict):
+                raise ClassificationError(f"known deviation {kd_id}: `match` must be an object")
+            if not isinstance(match.get("path"), str) or not match["path"]:
+                raise ClassificationError(f"known deviation {kd_id}: match needs a `path`")
+            if not any(key in match for key in ("contains", "regex", "equals")):
+                raise ClassificationError(
+                    f"known deviation {kd_id}: match needs contains/regex/equals"
+                )
+            if "regex" in match:
+                try:
+                    re.compile(str(match["regex"]))
+                except re.error as exc:
+                    raise ClassificationError(f"known deviation {kd_id}: invalid regex ({exc})") from exc
+        entries.append({
+            "id": kd_id,
+            "behaviors": frozenset(str(item) for item in behaviors),
+            "traces": frozenset(traces),
+            "match": match,
+        })
+    return entries
+
+
+def _difference_matches(difference: Difference, match: dict) -> bool:
+    if difference.path != match["path"]:
+        return False
+    actual = difference.actual
+    if "contains" in match and str(match["contains"]) not in str(actual):
+        return False
+    if "regex" in match and re.search(str(match["regex"]), str(actual)) is None:
+        return False
+    if "equals" in match and actual != match["equals"]:
+        return False
+    return True
+
+
+def _matching_deviation(trace: Trace, differences: Sequence[Difference], entries: Sequence[dict]) -> dict | None:
+    """The first entry that covers this trace and every one of its differences."""
+    for entry in entries:
+        if trace.behavior not in entry["behaviors"]:
+            continue
+        if entry["traces"] and trace.id not in entry["traces"]:
+            continue
+        match = entry["match"]
+        if match is None or all(_difference_matches(difference, match) for difference in differences):
+            return entry
+    return None
 
 
 def classify(
@@ -141,6 +216,7 @@ def classify(
     divergences: Mapping[str, Sequence[Difference]] | None = None,
     known_deviations: Sequence[dict] = (),
     pack: str | None = None,
+    require_accepted: bool = True,
 ) -> Report:
     if not traces:
         raise ClassificationError("no traces to classify")
@@ -172,7 +248,7 @@ def classify(
                 f"change {change.change}: behavior(s) not in the corpus: {sorted(unknown)}"
             )
 
-    kd_by_behavior = _known_deviations(known_deviations)
+    kd_entries = _known_deviations(known_deviations)
     divergences = divergences or {}
     results: list[TraceResult] = []
 
@@ -193,16 +269,18 @@ def classify(
                 "accept" if change.approved else "hold",
                 differences, change=change.change,
             ))
-        elif trace.behavior in kd_by_behavior:
-            results.append(TraceResult(
-                trace.id, trace.behavior, KNOWN_DEVIATION, "record",
-                differences, known_deviation=kd_by_behavior[trace.behavior],
-            ))
         else:
-            results.append(TraceResult(
-                trace.id, trace.behavior, REGRESSION, "block", differences,
-                change=change.change if change else None,
-            ))
+            deviation = _matching_deviation(trace, differences, kd_entries)
+            if deviation is not None:
+                results.append(TraceResult(
+                    trace.id, trace.behavior, KNOWN_DEVIATION, "record",
+                    differences, known_deviation=deviation["id"],
+                ))
+            else:
+                results.append(TraceResult(
+                    trace.id, trace.behavior, REGRESSION, "block", differences,
+                    change=change.change if change else None,
+                ))
 
     return Report(
         boundary=boundary,
@@ -210,4 +288,5 @@ def classify(
         change=change.change if change else None,
         change_status=change.status if change else None,
         results=tuple(results),
+        require_accepted=require_accepted,
     )

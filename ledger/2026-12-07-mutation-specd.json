@@ -1,0 +1,109 @@
+{
+  "source": "legacy/specd/specd.py",
+  "suite": "specd.cli@5",
+  "total": 9,
+  "killed": 9,
+  "survived": 0,
+  "mutation_score": 1.0,
+  "results": [
+    {
+      "id": "block-prefix",
+      "file": "legacy/specd/specd.py",
+      "description": "change the `block:` prefix on stderr",
+      "killed": true,
+      "failing": [
+        "TR-0003",
+        "TR-0004",
+        "TR-0005"
+      ],
+      "error": null
+    },
+    {
+      "id": "check-exit-code",
+      "file": "legacy/specd/specd.py",
+      "description": "report errors but exit 0",
+      "killed": true,
+      "failing": [
+        "TR-0003",
+        "TR-0004",
+        "TR-0005"
+      ],
+      "error": null
+    },
+    {
+      "id": "allow-empty-flip",
+      "file": "legacy/specd/specd.py",
+      "description": "invert the empty-root default",
+      "killed": true,
+      "failing": [
+        "TR-0006",
+        "TR-0007"
+      ],
+      "error": null
+    },
+    {
+      "id": "provenance-prefix",
+      "file": "legacy/specd/specd.py",
+      "description": "drop the sha256 marker from the slf provenance line",
+      "killed": true,
+      "failing": [
+        "TR-0009",
+        "TR-0010",
+        "TR-0012",
+        "TR-0013"
+      ],
+      "error": null
+    },
+    {
+      "id": "canon-order",
+      "file": "legacy/specd/specd.py",
+      "description": "drop the canonical id/line tie-breakers, making hash order-dependent",
+      "killed": true,
+      "failing": [
+        "TR-0025"
+      ],
+      "error": null
+    },
+    {
+      "id": "digest-header",
+      "file": "legacy/specd/specd.py",
+      "description": "emit the wrong digest format version",
+      "killed": true,
+      "failing": [
+        "TR-0018"
+      ],
+      "error": null
+    },
+    {
+      "id": "unchanged-message",
+      "file": "legacy/specd/specd.py",
+      "description": "change the baseline-equal message",
+      "killed": true,
+      "failing": [
+        "TR-0019"
+      ],
+      "error": null
+    },
+    {
+      "id": "hash-output",
+      "file": "legacy/specd/specd.py",
+      "description": "return a constant hash",
+      "killed": true,
+      "failing": [
+        "TR-0008",
+        "TR-0025"
+      ],
+      "error": null
+    },
+    {
+      "id": "risk-prefix",
+      "file": "legacy/specd/specd.py",
+      "description": "change the risks line prefix",
+      "killed": true,
+      "failing": [
+        "TR-0021"
+      ],
+      "error": null
+    }
+  ]
+}

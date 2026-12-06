@@ -38,7 +38,7 @@ class MetricsUnitTest(unittest.TestCase):
         self.assertEqual(result["total"], 30)
 
     def test_flaky_rate_detects_alternating_hash(self):
-        suite = load_suite(REPO / "tests/frozen/specd.cli@4")
+        suite = load_suite(REPO / "tests/frozen/specd.cli@5")
         source = REPO / "legacy/specd/specd.py"
         with tempfile.TemporaryDirectory() as tmp:
             wrapper = Path(tmp) / "flaky.py"
@@ -46,12 +46,12 @@ class MetricsUnitTest(unittest.TestCase):
                 "import pathlib, subprocess, sys\n"
                 f"real = {str(source)!r}\n"
                 'counter = pathlib.Path(__file__).with_name("counter")\n'
-                'if sys.argv[1:2] == ["hash"]:\n'
-                '    n = int(counter.read_text()) if counter.exists() else 0\n'
-                '    counter.write_text(str(n + 1))\n'
-                '    if n % 2 == 1:\n'
-                '        sys.stdout.write("wrong\\n")\n'
-                '        sys.exit(0)\n'
+                'n = int(counter.read_text()) if counter.exists() else 0\n'
+                'counter.write_text(str(n + 1))\n'
+                'if (n % 2 == 0 and sys.argv[1:2] == ["hash"]\n'
+                '        and "url-shortener/specs" in " ".join(sys.argv[2:])):\n'
+                '    sys.stdout.write("wrong\\n")\n'
+                '    sys.exit(0)\n'
                 'proc = subprocess.run([sys.executable, real, *sys.argv[1:]], capture_output=True, text=True)\n'
                 'sys.stdout.write(proc.stdout)\n'
                 'sys.stderr.write(proc.stderr)\n'
@@ -60,7 +60,7 @@ class MetricsUnitTest(unittest.TestCase):
             )
             result = flaky_rate(suite, wrapper, runs=2, root=REPO)
         self.assertEqual(result["unstable"], ["TR-0008"])
-        self.assertAlmostEqual(result["flaky_rate"], round(1 / 24, 4))
+        self.assertAlmostEqual(result["flaky_rate"], round(1 / 25, 4))
 
 
 class MetricsCliTest(unittest.TestCase):
@@ -69,6 +69,26 @@ class MetricsCliTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         data = json.loads(out)
         self.assertEqual(data["flaky"]["flaky_rate"], 0.0)
+
+
+    def test_mutants_metric(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mutations.yaml"
+            path.write_text(
+                "- id: block-prefix\n"
+                "  file: legacy/specd/specd.py\n"
+                "  find: 'print(f\"block: {e}\", file=sys.stderr)'\n"
+                "  replace: 'print(f\"BLOC: {e}\", file=sys.stderr)'\n"
+                "  count: 2\n",
+                encoding="utf-8",
+            )
+            code, out, err = run(
+                "metrics", "--mutants", str(path), "--source", "legacy/specd/specd.py",
+            )
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["mutation_score"], 1.0)
+        self.assertEqual(data["mutation"]["killed"], 1)
 
     def test_no_inputs_is_usage_error(self):
         code, _, err = run("metrics")

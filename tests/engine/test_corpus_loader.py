@@ -197,9 +197,9 @@ class CorpusLoaderTest(unittest.TestCase):
             check_paths=True,
             root=repo,
         )
-        self.assertEqual(len(traces), 24)
+        self.assertEqual(len(traces), 25)
         self.assertEqual({t.outcome for t in traces}, {"success", "blocked", "usage-error"})
-        self.assertEqual(len({t.id for t in traces}), 24)
+        self.assertEqual(len({t.id for t in traces}), 25)
 
 
 if __name__ == "__main__":

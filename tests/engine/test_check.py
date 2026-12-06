@@ -48,7 +48,7 @@ class CheckCommandTest(unittest.TestCase):
         code, out, err = self.run_main("--source", str(self.source))
         self.assertEqual(code, 0, err)
         report = json.loads(out)
-        self.assertEqual(report["summary"]["clean"], 24)
+        self.assertEqual(report["summary"]["clean"], 25)
         self.assertEqual(report["exit_code"], 0)
 
     def test_regression_via_recorded_actuals(self):
@@ -65,10 +65,10 @@ class CheckCommandTest(unittest.TestCase):
         report = json.loads(out)
         self.assertEqual(report["summary"]["regression"], 1)
 
-    def test_known_deviation_from_ledger(self):
+    def test_known_deviation_matches_the_recorded_symptom(self):
         def mutate(trace_id, actual):
             if trace_id == "TR-0008":
-                actual["stdout"] = "bogus\n"
+                actual["stderr"] = "Traceback (most recent call last):\n  ...\n"
 
         path = self.write_actuals(mutate)
         try:
@@ -84,6 +84,51 @@ class CheckCommandTest(unittest.TestCase):
         result = next(r for r in report["results"] if r["trace"] == "TR-0008")
         self.assertEqual(result["known_deviation"], "KD-001")
 
+    def test_known_deviation_does_not_excuse_an_unrelated_diff(self):
+        def mutate(trace_id, actual):
+            if trace_id == "TR-0008":
+                actual["stdout"] = "bogus\n"
+
+        path = self.write_actuals(mutate)
+        try:
+            code, out, _ = self.run_main(
+                "--actuals", path,
+                "--known-deviations", str(self.repo / "ledger/known-deviations.yaml"),
+            )
+        finally:
+            Path(path).unlink()
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        self.assertEqual(report["summary"]["known deviation"], 0)
+        self.assertEqual(report["summary"]["regression"], 1)
+
+    def test_expired_known_deviation_is_a_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "ledger.yaml"
+            ledger.write_text(
+                "- id: KD-OLD\n"
+                "  system: specd@1\n"
+                "  behaviors: [BEH-SPECD-004]\n"
+                "  symptom: s\n"
+                "  repro: r\n"
+                "  why_excluded: w\n"
+                "  risk: r\n"
+                "  owner: o\n"
+                "  review_by: 2020-01-01\n"
+                "  status: open\n",
+                encoding="utf-8",
+            )
+            path = self.write_actuals()
+            try:
+                code, _, err = self.run_main(
+                    "--actuals", path, "--known-deviations", str(ledger),
+                    "--today", "2026-12-07",
+                )
+            finally:
+                Path(path).unlink()
+        self.assertEqual(code, 2)
+        self.assertIn("due for review", err)
+
     def test_declared_change_holds_for_proposed_scope(self):
         def mutate(trace_id, actual):
             if trace_id == "TR-0021":
@@ -94,13 +139,22 @@ class CheckCommandTest(unittest.TestCase):
             code, out, _ = self.run_main(
                 "--actuals", path, "--change", str(self.repo / "changes/CHG-1.yaml"),
             )
+            allowed_code, allowed_out, _ = self.run_main(
+                "--actuals", path, "--change", str(self.repo / "changes/CHG-1.yaml"),
+                "--allow-proposed",
+            )
         finally:
             Path(path).unlink()
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         report = json.loads(out)
         self.assertEqual(report["summary"]["declared change"], 1)
+        self.assertTrue(report["unapproved"])
         result = next(r for r in report["results"] if r["trace"] == "TR-0021")
         self.assertEqual(result["action"], "hold")
+        self.assertEqual(allowed_code, 0)
+        allowed_report = json.loads(allowed_out)
+        self.assertTrue(allowed_report["unapproved"])
+        self.assertFalse(allowed_report["require_accepted"])
 
     def test_markdown_output(self):
         path = self.write_actuals()

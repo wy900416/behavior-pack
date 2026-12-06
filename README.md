@@ -54,7 +54,8 @@ Requirements: Python 3.10+ and PyYAML.
 ```bash
 git clone https://github.com/wy900416/behavior-pack.git
 cd behavior-pack
-python3 -m pip install -r requirements.txt
+python3 -m pip install -e .    # installs the `bp` console script
+# offline: python3 -m pip install -r requirements.txt && export PATH="$PWD/cli:$PATH"
 
 # SDD: the feature's specification and traceability
 bp spec check
@@ -64,7 +65,7 @@ bp spec trace 002-specd-seam
 bp check --feature 002-specd-seam
 
 # frozen oracle
-python3 -m engine.frozen run tests/frozen/specd.cli@4 \
+python3 -m engine.frozen run tests/frozen/specd.cli@5 \
   --source legacy/specd/specd.py
 
 # framework tests
@@ -72,7 +73,7 @@ python3 -m unittest discover -s tests -t .
 ```
 
 Expected: `bp spec check` 0 errors; `bp spec trace` 12/12 requirements
-complete; `bp check` 24 clean; frozen suite 24/24; tests green.
+complete; `bp check` 25 clean; frozen suite 25/25; tests green.
 
 `bp` is the only user entry point. SDD commands are `bp spec ...`; behavior
 commands are `bp check|diff|regen|freeze|accept|metrics`.
@@ -95,7 +96,7 @@ specs/
     validation.md                 evidence rows only
 corpus/
   fixtures/ views/ baselines/     shared fixture inputs (stable paths)
-tests/frozen/specd.cli@4/         immutable frozen suite
+tests/frozen/specd.cli@5/         immutable frozen suite
 changes/CHG-*.yaml                declared change scopes
 ledger/                           evidence, known deviations, experiments
 legacy/specd/                     vendored implementation for the example
@@ -132,13 +133,15 @@ behaviors:
    reason, and owner.
 7. **Write evidence.** `validation.md` has one evidence row per FR and per SC;
    behavior and trace are derived from the contract.
-8. **Verify.** `bp spec check`, `bp check --feature <feature>`, then freeze:
-   `bp freeze --feature <feature>`.
+8. **Verify.** `bp spec check --root .`, `bp check --root . --feature <feature>`,
+   then freeze: `bp freeze --root . --feature <feature>`.
 9. **Change safely.** A suite change needs `changes/<id>.yaml` and passes
    `engine.frozen audit` / `bp accept`. Removing a case or weakening a
-   comparator is blocked.
-10. **Measure ambiguity.** `bp regen` emits the pack-only prompt; give it to an
-    isolated agent/model, then `bp diff`.
+   comparator is blocked. A `proposed` scope blocks by default; accept it, or
+   use `--allow-proposed` only for a preview.
+10. **Measure ambiguity and mutation coverage.** `bp regen` emits the pack-only
+    prompt; give it to an isolated agent/model, then `bp diff`. Add declarative
+    mutants and run `bp metrics --mutants mutations/<seam>.yaml --source <impl>`.
 
 The full walkthrough, formats, and command reference are in
 **[docs/WORKFLOW.md](docs/WORKFLOW.md)**. Agent rules are in
@@ -158,7 +161,7 @@ The full walkthrough, formats, and command reference are in
 | `bp diff --impl a=... --impl b=...` | Pairwise divergence / ambiguity |
 | `bp regen` | Pack-only regeneration prompt |
 | `bp accept` | Audit an old → new suite against a change scope |
-| `bp metrics` | Flaky / ambiguity / diff noise / human minutes |
+| `bp metrics` | Flaky / ambiguity / diff noise / human minutes / mutation score |
 | `python3 -m engine.check` | Advanced: explicit boundary/pack/corpus paths |
 
 `sdd` is no longer a separate CLI; `bp spec` is the SDD front-end.
@@ -176,7 +179,9 @@ The full walkthrough, formats, and command reference are in
 | `engine/reconcile.py` | Declared commands/outcomes/behaviors/stores vs. the implementation |
 | `engine/frozen/` | Generate, load, run, and audit content-addressed suites |
 | `engine/regenerate/` | Pairwise ambiguity measurement and a pack-only prompt |
-| `engine/known.py` | Known-deviation ledger and expiry review |
+| `engine/known.py` | Known-deviation ledger, narrowing, and expiry review |
+| `engine/mutation.py` | Declarative mutation runner and mutation score |
+| `mutations/` | Mutation definitions for the bundled seam |
 | `cli/bp.py` | The single `bp` CLI: `spec` + behavior commands |
 | `specs/` | Constitution, roadmap, shared boundaries, feature records |
 | `tests/frozen/` | Frozen suites (the regression oracle) |
@@ -186,7 +191,7 @@ The full walkthrough, formats, and command reference are in
 
 ## Status
 
-- **P0 (data model)** passed: one seam, 12 behaviors, 24 traces, replay clean.
+- **P0 (data model)** passed: one seam, 12 behaviors, 25 traces, replay clean.
 - **P1 (minimal engine)** passed: one command produces a machine-readable diff
   and distinguishes clean from regression.
 - **P2 (tests, freeze, audit)** passed: frozen suites, change audit, known
@@ -196,6 +201,12 @@ The full walkthrough, formats, and command reference are in
   directly; validation is evidence only; one `bp` entry point.
 - **Round 3 (pack@4)** passed: two independent implementations 24/24, held-out
   3/3 each, ambiguity 0.000 (`ledger/2026-12-05-regen3/`).
+- **Round 4 (pack@5)** closes the `hash-order-independent` gap: `TR-0025` hashes a
+  reordered fixture, `CHG-5` audits @4 → @5, and both independent implementations
+  pass 25/25 (`ledger/2026-12-07-accept-CHG-5.md`).
+- **Mutation check** passed: 9 declarative mutants, 9 killed (`mutation_score`
+  1.0); the canonical-sort mutant is killed by `TR-0025`
+  (`ledger/2026-12-07-mutation-specd.json`).
 
 ## Design notes
 
@@ -214,5 +225,5 @@ backlog and the done-when criteria.
   Known deviations are explicit, not fixed.
 - The framework protects declared faces. Undeclared behavior is an accepted risk
   signed by the boundary owner.
-- The example seam is a vendored test fixture; its upstream license is
-  unresolved.
+- The repository has no `LICENSE` yet, and the example seam is a vendored test
+  fixture whose upstream license is unresolved.

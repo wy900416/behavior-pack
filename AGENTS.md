@@ -53,6 +53,7 @@ If the feature has `behaviors.yaml`, also run the behavior gate:
 ```bash
 bp check --feature <feature>
 python3 -m engine.frozen run tests/frozen/<suite> --source <impl>
+bp metrics --mutants mutations/<seam>.yaml --source <impl>
 ```
 
 ## Hard rules
@@ -67,6 +68,10 @@ python3 -m engine.frozen run tests/frozen/<suite> --source <impl>
 - A diff outside the declared change scope is a regression, even if it "looks
   like" the intended change.
 - Do not weaken a comparator or delete a test case. That is a contract change.
+- A `proposed` change is not a pass. Do not add `--allow-proposed` to CI; accept
+  the scope or keep the diff blocking.
+- Narrow a known deviation with `traces`/`match`; widening `behaviors` to make a
+  difference disappear is the same weakening in a different file.
 - If a requirement is ambiguous, stop and ask; do not invent an interpretation.
 
 ## Repository map

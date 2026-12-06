@@ -2,11 +2,21 @@
 
 `ledger/known-deviations.yaml` is the single source. Every open entry has a
 `review_by` date; the CLI exits 1 when at least one review is due.
+
+An entry may narrow its excuse in two ways:
+
+- `traces: [TR-...]` limits it to those corpus traces;
+- `match: {path, contains|regex|equals}` limits it to differences that actually
+  look like the recorded symptom.
+
+Without those fields an entry excuses every difference in its behaviors, which
+is exactly the over-broad classification the review called out.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from dataclasses import dataclass
 from datetime import date
@@ -19,10 +29,14 @@ REQUIRED = (
     "owner", "review_by",
 )
 STATUSES = {"open", "closed"}
+MATCH_KEYS = {"path", "contains", "regex", "equals"}
+MATCH_OPERATORS = ("contains", "regex", "equals")
 
 
 class DeviationError(ValueError):
-    def __init__(self, errors: list[str]):
+    def __init__(self, errors):
+        if isinstance(errors, str):
+            errors = [errors]
         self.errors = list(errors)
         super().__init__("; ".join(self.errors))
 
@@ -39,6 +53,8 @@ class Deviation:
     review_by: date
     status: str = "open"
     behaviors: tuple[str, ...] = ()
+    traces: tuple[str, ...] = ()
+    match: dict | None = None
 
     def due(self, today: date) -> bool:
         return self.status == "open" and self.review_by <= today
@@ -50,6 +66,42 @@ def _as_date(value) -> date:
     if isinstance(value, str):
         return date.fromisoformat(value)
     raise ValueError(f"not a date: {value!r}")
+
+
+def _check_traces(value, where: str) -> tuple[tuple[str, ...], list[str]]:
+    if value is None:
+        return (), []
+    if not isinstance(value, list) or not value or not all(
+        isinstance(item, str) and item for item in value
+    ):
+        return (), [f"{where}: traces must be a non-empty list of trace ids"]
+    if len(set(value)) != len(value):
+        return (), [f"{where}: traces must not contain duplicates"]
+    return tuple(value), []
+
+
+def _check_match(value, where: str) -> tuple[dict | None, list[str]]:
+    if not isinstance(value, dict):
+        return None, [f"{where}: match must be a mapping"]
+    unknown = sorted(set(value) - MATCH_KEYS)
+    errors = [f"{where}: unknown match key(s): {', '.join(unknown)}"] if unknown else []
+    path = value.get("path")
+    if not isinstance(path, str) or not path:
+        errors.append(f"{where}: match needs a non-empty `path`")
+    operators = [key for key in MATCH_OPERATORS if key in value]
+    if not operators:
+        errors.append(f"{where}: match needs one of {', '.join(MATCH_OPERATORS)}")
+    for key in ("contains", "regex"):
+        if key not in value:
+            continue
+        if not isinstance(value[key], str) or not value[key]:
+            errors.append(f"{where}: match.{key} must be a non-empty string")
+        elif key == "regex":
+            try:
+                re.compile(value[key])
+            except re.error as exc:
+                errors.append(f"{where}: match.regex is invalid ({exc})")
+    return (dict(value) if not errors else None), errors
 
 
 def load_deviations(path: str | Path) -> list[Deviation]:
@@ -92,6 +144,15 @@ def load_deviations(path: str | Path) -> list[Deviation]:
         except (ValueError, TypeError) as exc:
             errors.append(f"{where}: review_by: {exc}")
             continue
+        traces, trace_errors = _check_traces(entry.get("traces"), where)
+        errors.extend(trace_errors)
+        match = None
+        match_errors: list[str] = []
+        if "match" in entry:
+            match, match_errors = _check_match(entry["match"], where)
+            errors.extend(match_errors)
+        if trace_errors or match_errors:
+            continue
         deviations.append(Deviation(
             id=kd_id,
             system=str(entry["system"]),
@@ -103,6 +164,8 @@ def load_deviations(path: str | Path) -> list[Deviation]:
             review_by=review_by,
             status=status,
             behaviors=tuple(behaviors_raw),
+            traces=traces,
+            match=match,
         ))
     if errors:
         raise DeviationError(errors)

@@ -1,7 +1,19 @@
-"""Execute a CLI trace and build the actual observation (used by check/frozen)."""
+"""Execute a CLI trace and build the actual observation (used by check/frozen).
+
+The runner is a security and determinism boundary:
+
+- every trace gets a per-run timeout (`--timeout`, default 60s), so a broken
+  regeneration cannot hang a CI job;
+- the child sees an allowlisted environment, not the caller's whole environment
+  (tokens and CI secrets do not leak into the implementation under test);
+- when a trace declares read-only `state.paths`, the tree is fingerprinted before
+  and after the run. A read-only input that changed is a hard error, not a diff
+  that happens to look clean.
+"""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -9,13 +21,25 @@ from pathlib import Path
 
 from engine.corpus import Trace
 
+DEFAULT_TIMEOUT_SECONDS = 60.0
 
-def run_cli(source: str | Path, traces, root: str | Path = ".") -> dict[str, dict]:
-    """Run `python3 <source> <argv...>` for every trace, cwd = root.
+# Variables the child may legitimately need: executable lookup, temporary
+# storage, locale, and Python's own knobs. Everything else is dropped.
+ENV_ALLOWLIST = (
+    "PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP",
+    "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+    "PYTHONIOENCODING", "PYTHONHASHSEED", "PYTHONUTF8",
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT",
+)
 
-    Returns `{trace_id: {"exit_code", "stdout", "stderr"}}`.
-    """
-    env = dict(os.environ)
+
+class RunnerError(ValueError):
+    """The implementation could not be run under the declared conditions."""
+
+
+def build_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """The child environment: an allowlist plus the deterministic overrides."""
+    env = {name: os.environ[name] for name in ENV_ALLOWLIST if name in os.environ}
     env.update({
         "LANG": "en_US.UTF-8",
         "LC_ALL": "en_US.UTF-8",
@@ -23,20 +47,144 @@ def run_cli(source: str | Path, traces, root: str | Path = ".") -> dict[str, dic
         "PYTHONIOENCODING": "utf-8",
         "PYTHONHASHSEED": "0",
     })
+    if extra:
+        env.update({str(key): str(value) for key, value in extra.items()})
+    return env
+
+
+def _resolve(value: str | Path, root: Path) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else root / path
+
+
+def _hash_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _fingerprint(path: Path) -> tuple:
+    if path.is_file():
+        return ("file", _hash_file(path))
+    if path.is_dir():
+        entries = tuple(
+            (child.relative_to(path).as_posix(), _hash_file(child))
+            for child in sorted(path.rglob("*"))
+            if child.is_file()
+        )
+        return ("dir", entries)
+    return ("missing",)
+
+
+def state_fingerprint(trace: Trace, root: str | Path) -> tuple | None:
+    """Fingerprint every declared read-only input, or None when there is none."""
+    paths = trace.state_paths
+    if not paths:
+        return None
+    base = Path(root).resolve()
+    return tuple((relative, _fingerprint(_resolve(relative, base))) for relative in paths)
+
+
+def _changed_state(before: tuple, after: tuple) -> list[str]:
+    changed = []
+    for (relative, old), (_, new) in zip(before, after):
+        if old != new:
+            changed.append(relative)
+    return changed
+
+
+def run_cli(
+    source: str | Path,
+    traces,
+    root: str | Path = ".",
+    *,
+    timeout: float | None = DEFAULT_TIMEOUT_SECONDS,
+    env: dict[str, str] | None = None,
+    verify_state: bool = True,
+) -> dict[str, dict]:
+    """Run `python3 <source> <argv...>` for every trace, cwd = root.
+
+    Returns `{trace_id: {"exit_code", "stdout", "stderr"}}`.
+    """
+    if timeout is not None and timeout <= 0:
+        raise RunnerError("timeout must be positive or None")
+    base = Path(root).resolve()
     source = Path(source).resolve()
-    root = Path(root)
+    environment = build_env(env)
     actuals: dict[str, dict] = {}
     for trace in traces:
         argv = trace.inbound.get("argv") if isinstance(trace.inbound, dict) else None
         if not isinstance(argv, list) or not argv:
-            raise ValueError(f"trace {trace.id}: inbound.argv must be a non-empty list")
-        proc = subprocess.run(
-            [sys.executable, str(source), *argv],
-            cwd=root, env=env, capture_output=True, text=True,
-        )
+            raise RunnerError(f"trace {trace.id}: inbound.argv must be a non-empty list")
+        try:
+            before = state_fingerprint(trace, base) if verify_state else None
+        except OSError as exc:
+            raise RunnerError(
+                f"trace {trace.id}: cannot fingerprint read-only state: {exc}"
+            ) from exc
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(source), *argv],
+                cwd=base,
+                env=environment,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RunnerError(
+                f"trace {trace.id}: timed out after {timeout:g}s"
+            ) from exc
+        except OSError as exc:
+            raise RunnerError(f"trace {trace.id}: could not start {source}: {exc}") from exc
+        if verify_state and before is not None:
+            try:
+                after = state_fingerprint(trace, base)
+            except OSError as exc:
+                raise RunnerError(
+                    f"trace {trace.id}: cannot fingerprint read-only state after the run: {exc}"
+                ) from exc
+            changed = _changed_state(before, after)
+            if changed:
+                raise RunnerError(
+                    f"trace {trace.id}: read-only state changed: {', '.join(changed)}"
+                )
         actuals[trace.id] = {
             "exit_code": proc.returncode,
             "stdout": proc.stdout,
             "stderr": proc.stderr,
         }
     return actuals
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Ad-hoc runner: `python3 -m engine.runner --source FILE TRACE_JSONL`."""
+    import argparse
+    import json
+
+    from engine.corpus import load_corpus
+    from engine.validate import load_yaml
+
+    parser = argparse.ArgumentParser(description="Run a corpus against a CLI implementation.")
+    parser.add_argument("boundary")
+    parser.add_argument("pack")
+    parser.add_argument("corpus")
+    parser.add_argument("--source", required=True)
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS)
+    args = parser.parse_args(argv)
+    try:
+        boundary = load_yaml(args.boundary)
+        pack = load_yaml(args.pack)
+        traces = load_corpus(
+            args.corpus, boundary=boundary, pack=pack, check_paths=True, root=args.root,
+        )
+        actuals = run_cli(args.source, traces, args.root, timeout=args.timeout)
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    for trace in traces:
+        print(json.dumps({"id": trace.id, "actual": actuals[trace.id]}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

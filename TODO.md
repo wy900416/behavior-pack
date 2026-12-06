@@ -103,8 +103,8 @@ temporary `pack@2`.
 
 - [x] **B-030 CLI**: `bp check` / `bp diff` / `bp regen` / `bp accept` —
   `cli/bp.py` (also `python3 -m cli`); 8 tests.
-- [ ] **B-031 Metrics** — partial: `bp metrics` has flaky, ambiguity, diff noise,
-  and human minutes; mutation score still needs a mutation runner. 7 tests.
+- [x] **B-031 Metrics** — `bp metrics` reports flaky, ambiguity, diff noise,
+  human minutes, and mutation score (`--mutants`); 8 tests.
 - [ ] **B-032 app** (Copilot SDK or a thin shell): only after the loop is validated
 
 ## P4 — SDD front-end
@@ -138,7 +138,7 @@ temporary `pack@2`.
   `specs/<feature>/`; FR ↔ BEH is direct; validation is evidence only; the
   duplicate self-spec `001-sdd-workflow` and the second CLI were removed.
   **Done when:** `bp spec check` is clean, `bp check --feature 002-specd-seam` is
-  24 clean, and the full suite passes.
+  25 clean, and the full suite passes.
 - [x] **B-048 Keep implementation metadata out of frozen suites** — move the
   implementation source/commit to `runner.yaml` (never frozen); the generator
   strips top-level `source`/`implementation`/`runner` and upstream `entry` from
@@ -159,16 +159,45 @@ temporary `pack@2`.
   path, and the suites still load/run/audit.
 - [x] **B-051 Keep frozen suites reproducible** — strip behavior `requirements`
   (SDD metadata) from the frozen pack snapshot, like `source`/`entry`. A fresh
-  freeze of the live contract now reproduces `specd.cli@4`; `build_kit.py`
-  gained `--suite` so rounds 2 and 3 can be rebuilt from their snapshots.
-  **Done when:** a live freeze hash equals @4, and `build_kit.py --suite`
+  freeze of the live contract reproduced `specd.cli@4` at the time and now
+  reproduces `specd.cli@5`; `build_kit.py` gained `--suite` so rounds 2 and 3
+  can be rebuilt from their snapshots.
+  **Done when:** a live freeze hash equals the current suite, and `build_kit.py --suite`
   rebuilds the round-2 (20 training) and round-3 (21 training) kits.
 
 **Done when:** one feature demonstrates the whole slice (specified → planned →
 tasked → implemented → accepted) and its evidence resolves through the same
 feature's behavior contract, corpus, and frozen suite.
 **Achieved:** `bp spec check` → 1 accepted feature, 0 errors; `bp spec trace` →
-12/12 requirements complete; full suite 222 tests.
+12/12 requirements complete; full suite 249 tests.
+
+## P5 — Review hardening (2026-12-07)
+
+- [x] **B-052 Make behavior commands root-portable** — `bp check/diff/regen/accept/freeze/metrics`
+  take `--root`; feature, suite, source, ledger, and output paths resolve against
+  the target project, not this checkout. Tested with a copied fixture project.
+- [x] **B-053 Harden the runner** — per-trace timeout, allowlisted child
+  environment, and before/after fingerprints for every read-only `state.paths`.
+  A changed input or a hung implementation is an error, not a diff.
+- [x] **B-054 Narrow known deviations** — entries may declare `traces` and a
+  `match: {path, contains|regex|equals}` signature; `bp check` rejects unknown
+  behaviors/traces/comparator paths and blocks entries whose `review_by` passed.
+- [x] **B-055 Block unapproved change scopes** — a `declared change` under a
+  `proposed` scope exits 1 by default; `--allow-proposed` is the explicit preview
+  switch. A CI job can no longer pass a change that was never accepted.
+- [x] **B-056 Close the `hash-order-independent` oracle gap** — add `TR-0025`
+  (reordered fixture), `pack@5`, `CHG-5`, and `tests/frozen/specd.cli@5`
+  (25 cases); the `canon` sort-key mutation is now killed. Both independent
+  implementations pass 25/25 (`ledger/2026-12-07-accept-CHG-5.md`).
+- [x] **B-057 Mutation runner** — `engine/mutation.py` + `mutations/specd.yaml`:
+  nine declarative mutants, all killed by `specd.cli@5` (score 1.0); the
+  `canon` sort-key mutant is killed only by the new `TR-0025`. `bp metrics
+  --mutants` reports the score; evidence in `ledger/2026-12-07-mutation-specd.json`.
+- [x] **B-058 Distribution and CI** — `pyproject.toml` exposes the `bp` console
+  script; `.github/workflows/checks.yml` runs QG-01…07 on Python 3.10 and 3.13.
+- [ ] **B-059 Licensing** — the repository has no `LICENSE`, and the vendored
+  `specd` upstream license is unresolved. Needs an owner decision before public
+  adoption.
 
 ## Blockers (need a human decision)
 

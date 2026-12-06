@@ -1,27 +1,35 @@
 """behavior-pack CLI (`bp`): the thin shell over the P1/P2 engine.
 
 Run as `python3 -m cli <command>` or `./cli/bp <command>`.
+
+Every behavior command resolves its paths against `--root` (default: the
+current directory). That is what lets the same CLI verify a checkout other than
+the tool's own repository: `bp check --root /path/to/project`.
+
+SDD commands keep their own `--root` and are passed through unchanged.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import platform
 import sys
 from datetime import date
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+def _root(args) -> Path:
+    """The project root the command operates on (default: the current directory)."""
+    value = getattr(args, "root", None) or "."
+    return Path(value).expanduser().resolve()
 
-DEFAULT_SOURCE = "legacy/specd/specd.py"
 
-
-def _feature_contract(value: str | None):
+def _feature_contract(value: str | None, root: Path):
     """Resolve a feature and its executable contract from the merged layout."""
     from sdd.workspace import default_feature, load_contract, resolve_feature
 
-    feature = default_feature(REPO) if value is None else resolve_feature(REPO, value)
-    contract = load_contract(REPO, feature)
+    feature = default_feature(root) if value is None else resolve_feature(root, value)
+    contract = load_contract(root, feature)
     if contract is None:
         raise ValueError(f"{feature.feature_id}: no behaviors.yaml/corpus.jsonl")
     if contract.errors:
@@ -29,27 +37,38 @@ def _feature_contract(value: str | None):
     return feature, contract
 
 
-def _resolve(value: str | Path) -> Path:
+def _resolve(value: str | Path, root: Path) -> Path:
+    path = Path(value).expanduser()
+    return path if path.is_absolute() else root / path
+
+
+def _display(value: str | Path, root: Path) -> str:
+    """A path as the project sees it, for prompts and reports."""
     path = Path(value)
-    return path if path.is_absolute() else REPO / path
+    try:
+        return str(path.resolve().relative_to(root))
+    except ValueError:
+        return str(path)
 
 
-def _impl_map(pairs: list[str]) -> dict[str, Path]:
+def _impl_map(pairs: list[str], root: Path) -> dict[str, Path]:
     implementations: dict[str, Path] = {}
     for pair in pairs:
         name, sep, path = pair.partition("=")
         if not sep or not name or not path:
             raise ValueError(f"--impl expects NAME=PATH, got {pair!r}")
-        implementations[name] = _resolve(path)
+        implementations[name] = _resolve(path, root)
     if len(implementations) < 2:
         raise ValueError("need at least two --impl values to compare")
     return implementations
 
 
-def _write(text: str, out: str | None) -> None:
+def _write(text: str, out: str | None, root: Path) -> None:
     if out:
-        Path(out).write_text(text, encoding="utf-8")
-        print(f"wrote {out}")
+        path = _resolve(out, root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        print(f"wrote {path}")
     else:
         sys.stdout.write(text)
 
@@ -57,34 +76,47 @@ def _write(text: str, out: str | None) -> None:
 def cmd_check(args) -> int:
     from engine.check import main as check_main
 
+    root = _root(args)
     contract = None
     if not (args.boundary and args.pack and args.corpus):
-        _, contract = _feature_contract(args.feature)
-    boundary = _resolve(args.boundary) if args.boundary else contract.boundary_path
-    pack = _resolve(args.pack) if args.pack else contract.path / "behaviors.yaml"
-    corpus = _resolve(args.corpus) if args.corpus else contract.corpus_path
-    source = args.source or (contract.source if contract else DEFAULT_SOURCE)
+        _, contract = _feature_contract(args.feature, root)
+    boundary = _resolve(args.boundary, root) if args.boundary else contract.boundary_path
+    pack = _resolve(args.pack, root) if args.pack else contract.path / "behaviors.yaml"
+    corpus = _resolve(args.corpus, root) if args.corpus else contract.corpus_path
+    source = args.source or (contract.source if contract else "")
     if not boundary or not pack or not corpus:
         raise ValueError("pass --feature or all of --boundary/--pack/--corpus")
-    root = _resolve(contract.run_root) if contract else REPO
-    argv = [str(boundary), str(pack), str(corpus), "--root", str(root), "--format", args.format]
+    if contract and contract.runner.get("python"):
+        recorded = str(contract.runner["python"])
+        if recorded.replace(".", "").isdigit() and recorded != platform.python_version():
+            print(
+                f"bp: warning: runner.yaml records Python {recorded}; "
+                f"running {platform.python_version()}",
+                file=sys.stderr,
+            )
+    run_root = _resolve(contract.run_root, root) if contract else root
+    argv = [str(boundary), str(pack), str(corpus), "--root", str(run_root), "--format", args.format]
     if args.actuals:
-        argv += ["--actuals", str(_resolve(args.actuals))]
+        argv += ["--actuals", str(_resolve(args.actuals, root))]
     elif source:
-        argv += ["--source", str(_resolve(source))]
+        argv += ["--source", str(_resolve(source, root))]
     else:
         raise ValueError("pass --source or add `source:` to runner.yaml")
     if args.change:
-        argv += ["--change", str(_resolve(args.change))]
+        argv += ["--change", str(_resolve(args.change, root))]
     known = args.known_deviations
     if known is None:
-        default_ledger = REPO / "ledger/known-deviations.yaml"
+        default_ledger = root / "ledger/known-deviations.yaml"
         if default_ledger.is_file():
             known = str(default_ledger)
     if known:
-        argv += ["--known-deviations", str(_resolve(known))]
+        argv += ["--known-deviations", str(_resolve(known, root))]
+    if args.allow_proposed:
+        argv += ["--allow-proposed"]
+    if args.today:
+        argv += ["--today", args.today]
     if args.out:
-        argv += ["--out", str(_resolve(args.out))]
+        argv += ["--out", str(_resolve(args.out, root))]
     return check_main(argv)
 
 
@@ -92,20 +124,21 @@ def cmd_diff(args) -> int:
     from engine.frozen import load_suite
     from engine.regenerate import compare_implementations
 
+    root = _root(args)
     contract = None
     if args.suite:
-        suite_path = _resolve(args.suite)
+        suite_path = _resolve(args.suite, root)
     else:
-        _, contract = _feature_contract(args.feature)
-        suite_path = contract.suite_path(REPO)
+        _, contract = _feature_contract(args.feature, root)
+        suite_path = contract.suite_path(root)
         if not suite_path or not suite_path.is_dir():
             raise ValueError(f"no frozen suite at {suite_path}; run `bp freeze --feature {contract.feature_id}`")
     suite = load_suite(suite_path)
-    report = compare_implementations(suite, _impl_map(args.impl), root=REPO)
+    report = compare_implementations(suite, _impl_map(args.impl, root), root=root)
     if args.format == "json":
-        _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out)
+        _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out, root)
     else:
-        _write(report.to_markdown(), args.out)
+        _write(report.to_markdown(), args.out, root)
     return 1 if report.divergences else 0
 
 
@@ -113,18 +146,15 @@ def cmd_regen(args) -> int:
     from engine.regenerate.prompt import build_prompt
     from engine.validate import load_yaml
 
+    root = _root(args)
     contract = None
     if not (args.boundary and args.pack and args.corpus):
-        _, contract = _feature_contract(args.feature)
-    boundary = _resolve(args.boundary) if args.boundary else contract.boundary_path
-    pack = _resolve(args.pack) if args.pack else contract.path / "behaviors.yaml"
-    corpus = _resolve(args.corpus) if args.corpus else contract.corpus_path
-    prompt = build_prompt(load_yaml(boundary), load_yaml(pack), str(corpus))
-    if args.out:
-        Path(args.out).write_text(prompt, encoding="utf-8")
-        print(f"wrote {args.out}")
-    else:
-        sys.stdout.write(prompt)
+        _, contract = _feature_contract(args.feature, root)
+    boundary = _resolve(args.boundary, root) if args.boundary else contract.boundary_path
+    pack = _resolve(args.pack, root) if args.pack else contract.path / "behaviors.yaml"
+    corpus = _resolve(args.corpus, root) if args.corpus else contract.corpus_path
+    prompt = build_prompt(load_yaml(boundary), load_yaml(pack), _display(corpus, root))
+    _write(prompt, args.out, root)
     return 0
 
 
@@ -133,12 +163,13 @@ def cmd_accept(args) -> int:
     from engine.frozen import load_suite
     from engine.frozen.audit import audit_suite_change
 
-    change = load_change(_resolve(args.change))
+    root = _root(args)
+    change = load_change(_resolve(args.change, root))
     if not change.approved:
         print(f"bp: change {change.change} is {change.status}, not accepted", file=sys.stderr)
         return 1
-    old = load_suite(_resolve(args.old))
-    new = load_suite(_resolve(args.new))
+    old = load_suite(_resolve(args.old, root))
+    new = load_suite(_resolve(args.new, root))
     result = audit_suite_change(old.path, new.path, change)
     for warning in result.warnings:
         print(f"warning: {warning}")
@@ -149,8 +180,8 @@ def cmd_accept(args) -> int:
     if args.dry_run:
         print(f"would accept {change.change}: {old.suite_id} -> {new.suite_id}")
         return 0
-    ledger = Path(args.ledger) if args.ledger else (
-        REPO / "ledger" / f"{date.today().isoformat()}-accept-{change.change}.md"
+    ledger = _resolve(args.ledger, root) if args.ledger else (
+        root / "ledger" / f"{date.today().isoformat()}-accept-{change.change}.md"
     )
     ledger.parent.mkdir(parents=True, exist_ok=True)
     ledger.write_text(
@@ -170,7 +201,6 @@ def cmd_accept(args) -> int:
     )
     print(f"accepted {change.change}: {old.suite_id} -> {new.suite_id} ({ledger})")
     return 0
-
 
 
 def _metrics_markdown(data: dict) -> str:
@@ -221,21 +251,33 @@ def _metrics_markdown(data: dict) -> str:
             f"- total: {minutes['total']}",
             "",
         ]
-    lines += ["Mutation score: not implemented (needs a mutation runner).", ""]
+    if "mutation" in data:
+        mutation = data["mutation"]
+        lines += [
+            "## Mutation",
+            "",
+            f"- killed: {mutation['killed']}/{mutation['total']}",
+            f"- mutation score: {mutation['mutation_score']}",
+            "",
+        ]
+    else:
+        lines += ["Mutation score: not implemented (pass --mutants).", ""]
     return "\n".join(lines)
 
 
 def cmd_metrics(args) -> int:
     from engine.frozen import load_suite
     from engine.metrics import diff_noise, flaky_rate, human_minutes, load_human_minutes
+    from engine.mutation import load_mutations, run_mutations
     from engine.regenerate import compare_implementations
 
+    root = _root(args)
     contract = None
     if args.suite:
-        suite_path = _resolve(args.suite)
+        suite_path = _resolve(args.suite, root)
     else:
-        _, contract = _feature_contract(args.feature)
-        suite_path = contract.suite_path(REPO)
+        _, contract = _feature_contract(args.feature, root)
+        suite_path = contract.suite_path(root)
         if not suite_path or not suite_path.is_dir():
             raise ValueError(f"no frozen suite at {suite_path}; run `bp freeze --feature {contract.feature_id}`")
     suite = load_suite(suite_path)
@@ -245,22 +287,32 @@ def cmd_metrics(args) -> int:
         "mutation_score": None,
     }
     if args.runs:
-        source = args.source or (contract.source if contract else DEFAULT_SOURCE)
+        source = args.source or (contract.source if contract else "")
         if not source:
             raise ValueError("pass --source or add `source:` to runner.yaml")
-        data["flaky"] = flaky_rate(suite, _resolve(source), runs=args.runs, root=REPO)
+        data["flaky"] = flaky_rate(suite, _resolve(source, root), runs=args.runs, root=root)
     if args.impl:
-        data["ambiguity"] = compare_implementations(suite, _impl_map(args.impl), root=REPO).to_dict()
+        data["ambiguity"] = compare_implementations(suite, _impl_map(args.impl, root), root=root).to_dict()
     if args.report:
-        data["diff_noise"] = diff_noise(json.loads(_resolve(args.report).read_text(encoding="utf-8")))
+        data["diff_noise"] = diff_noise(json.loads(_resolve(args.report, root).read_text(encoding="utf-8")))
     if args.human_minutes:
-        data["human_minutes"] = human_minutes(load_human_minutes(_resolve(args.human_minutes)))
-    if not any(key in data for key in ("flaky", "ambiguity", "diff_noise", "human_minutes")):
-        raise ValueError("no metric inputs; pass --runs, --impl, --report, or --human-minutes")
+        data["human_minutes"] = human_minutes(load_human_minutes(_resolve(args.human_minutes, root)))
+    if args.mutants:
+        source = args.source or (contract.source if contract else "")
+        if not source:
+            raise ValueError("--mutants needs --source or a runner.yaml source")
+        data["mutation"] = run_mutations(
+            _resolve(source, root), suite,
+            load_mutations(_resolve(args.mutants, root)),
+            root=root,
+        )
+        data["mutation_score"] = data["mutation"]["mutation_score"]
+    if not any(key in data for key in ("flaky", "ambiguity", "diff_noise", "human_minutes", "mutation")):
+        raise ValueError("no metric inputs; pass --runs, --impl, --report, --human-minutes, or --mutants")
     if args.format == "json":
-        _write(json.dumps(data, ensure_ascii=False, indent=2) + "\n", args.out)
+        _write(json.dumps(data, ensure_ascii=False, indent=2) + "\n", args.out, root)
     else:
-        _write(_metrics_markdown(data), args.out)
+        _write(_metrics_markdown(data), args.out, root)
     return 0
 
 
@@ -268,8 +320,9 @@ def cmd_freeze(args) -> int:
     from engine.frozen import generate
     from engine.validate import load_yaml
 
-    feature, contract = _feature_contract(args.feature)
-    out = _resolve(args.out) if args.out else contract.suite_path(REPO)
+    root = _root(args)
+    feature, contract = _feature_contract(args.feature, root)
+    out = _resolve(args.out, root) if args.out else contract.suite_path(root)
     if out is None:
         raise ValueError(f"{feature.feature_id}: cannot derive a suite path")
     generate(
@@ -277,7 +330,7 @@ def cmd_freeze(args) -> int:
         load_yaml(contract.path / "behaviors.yaml"),
         contract.corpus_path,
         out,
-        root=REPO,
+        root=root,
     )
     print(f"froze {contract.suite_name} at {out}")
     return 0
@@ -291,16 +344,9 @@ def cmd_spec(args) -> int:
     return sdd_main(argv or ["--help"])
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="bp", description="behavior-pack + SDD CLI")
-    parser.add_argument("--version", action="version", version="bp 0.1.0")
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    spec = sub.add_parser("spec", help="SDD: init/new/check/trace/next/prompt/status", add_help=False)
-    spec.add_argument("spec_args", nargs=argparse.REMAINDER, metavar="COMMAND")
-    spec.set_defaults(func=cmd_spec)
-
+def _add_behavior_commands(sub) -> None:
     check = sub.add_parser("check", help="run boundary+behavior contract+corpus")
+    check.add_argument("--root", default=".", help="project root (default: current directory)")
     check.add_argument("--feature")
     check.add_argument("--boundary")
     check.add_argument("--pack")
@@ -309,11 +355,15 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--actuals")
     check.add_argument("--change")
     check.add_argument("--known-deviations")
+    check.add_argument("--allow-proposed", action="store_true",
+                       help="exit 0 for declared changes whose scope is still proposed")
+    check.add_argument("--today", help="ISO date for known-deviation expiry review (default: today)")
     check.add_argument("--format", choices=["json", "markdown"], default="json")
     check.add_argument("--out")
     check.set_defaults(func=cmd_check)
 
     diff = sub.add_parser("diff", help="compare N implementations pairwise on a frozen suite")
+    diff.add_argument("--root", default=".", help="project root (default: current directory)")
     diff.add_argument("--feature")
     diff.add_argument("--suite")
     diff.add_argument("--impl", action="append", required=True, metavar="NAME=PATH")
@@ -322,6 +372,7 @@ def build_parser() -> argparse.ArgumentParser:
     diff.set_defaults(func=cmd_diff)
 
     regen = sub.add_parser("regen", help="emit the pack-only regeneration prompt")
+    regen.add_argument("--root", default=".", help="project root (default: current directory)")
     regen.add_argument("--feature")
     regen.add_argument("--boundary")
     regen.add_argument("--pack")
@@ -330,6 +381,7 @@ def build_parser() -> argparse.ArgumentParser:
     regen.set_defaults(func=cmd_regen)
 
     accept = sub.add_parser("accept", help="audit old->new suite and write an acceptance record")
+    accept.add_argument("--root", default=".", help="project root (default: current directory)")
     accept.add_argument("--old", required=True)
     accept.add_argument("--new", required=True)
     accept.add_argument("--change", required=True)
@@ -338,11 +390,13 @@ def build_parser() -> argparse.ArgumentParser:
     accept.set_defaults(func=cmd_accept)
 
     freeze = sub.add_parser("freeze", help="freeze a feature's current behavior contract")
+    freeze.add_argument("--root", default=".", help="project root (default: current directory)")
     freeze.add_argument("--feature")
     freeze.add_argument("--out")
     freeze.set_defaults(func=cmd_freeze)
 
     metrics = sub.add_parser("metrics", help="flaky / ambiguity / diff-noise / human-minutes")
+    metrics.add_argument("--root", default=".", help="project root (default: current directory)")
     metrics.add_argument("--feature")
     metrics.add_argument("--suite")
     metrics.add_argument("--source")
@@ -350,9 +404,22 @@ def build_parser() -> argparse.ArgumentParser:
     metrics.add_argument("--impl", action="append", default=[], metavar="NAME=PATH")
     metrics.add_argument("--report")
     metrics.add_argument("--human-minutes")
+    metrics.add_argument("--mutants", help="mutation YAML; requires --source or runner.yaml")
     metrics.add_argument("--format", choices=["json", "markdown"], default="json")
     metrics.add_argument("--out")
     metrics.set_defaults(func=cmd_metrics)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="bp", description="behavior-pack + SDD CLI")
+    parser.add_argument("--version", action="version", version="bp 0.2.0")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    spec = sub.add_parser("spec", help="SDD: init/new/check/trace/next/prompt/status", add_help=False)
+    spec.add_argument("spec_args", nargs=argparse.REMAINDER, metavar="COMMAND")
+    spec.set_defaults(func=cmd_spec)
+
+    _add_behavior_commands(sub)
     return parser
 
 
