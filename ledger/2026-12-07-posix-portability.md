@@ -31,26 +31,27 @@ three concrete assumptions made a Windows checkout unsafe.
   byte-identical to before; on Windows the corpus stays valid.
 - `.github/workflows/checks.yml` runs the gates on Ubuntu, Windows, and macOS,
   Python 3.10 and 3.13, and asserts (a) no CRLF in `tests/frozen/**` and
-  (b) a fresh freeze reproduces the checked-in `@5` suite hash.
+  (b) a fresh freeze reproduces the checked-in `@6` suite hash.
 
 ## Evidence
 
 On Linux, after the patch:
 
 - `bp check --feature 002-specd-seam` → 25 clean, exit 0
-- frozen `@5` → 25/25
+- frozen `@6` → 25/25
 - mutation → 9/9, score 1.0
 - full suite → 249 tests OK
-- fresh freeze → the same `suite_hash` as `tests/frozen/specd.cli@5`
+- fresh freeze → the same `suite_hash` as `tests/frozen/specd.cli@6`
 
-Windows/macOS are now external evidence: CI run
+Windows/macOS are now external evidence. The pre-bundle run
 [47815772858](https://github.com/wy900416/behavior-pack/actions/runs/47815772858)
-passed all six jobs (Ubuntu/Windows/macOS × Python 3.10/3.13), including the
-"no CRLF" and "freeze is byte-identical" assertions. The second run in the same
-workflow (after the UTF-8 fixture fix) is the verified one.
+passed all six jobs; the self-contained `@6` run
+[47819826295](https://github.com/wy900416/behavior-pack/actions/runs/47819826295)
+also passed all six, including the "no CRLF" and "freeze is byte-identical"
+assertions.
 
 ## Upstream patch
 
 `specs/002-specd-seam/runner.yaml` records the patch and the local file hash
 `f38275823220461b2d6fb48f3f2c38de984f514889644bcf9334c1bd3fadf059`. The frozen
-suite remains the oracle; the corpus and `pack@5` were not changed by this patch.
+suite remains the oracle; the corpus and behavior pack were not changed by this patch.

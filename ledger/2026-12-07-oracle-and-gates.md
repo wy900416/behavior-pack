@@ -78,3 +78,4 @@ coverage; use `bp spec trace` and the live `behaviors.yaml` for the matrix.
 - mutation on @6 → 9/9
 - copied @6 → 25/25; missing fixture → exit 2 with `missing fixture`
 - `bp spec status accepted` on a TODO scaffold → exit 2; `--force` → `forced: accepted with 10 error(s)`
+- CI run [47819826295](https://github.com/wy900416/behavior-pack/actions/runs/47819826295): all six jobs (Ubuntu/Windows/macOS × Python 3.10/3.13) green

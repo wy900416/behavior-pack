@@ -208,7 +208,8 @@ The full walkthrough, formats, and command reference are in
 - **Round 5 (pack@6)** makes the suite self-contained: every declared fixture is
   copied into `specd.cli@6` with `requires` hashes; a copied suite runs 25/25,
   and a missing fixture is a distinct error (`CHG-6`,
-  `ledger/2026-12-07-accept-CHG-6.md`).
+  `ledger/2026-12-07-accept-CHG-6.md`; CI run
+  [47819826295](https://github.com/wy900416/behavior-pack/actions/runs/47819826295)).
 - **Mutation check** passed: 9 declarative mutants, 9 killed (`mutation_score`
   1.0); the canonical-sort mutant is killed by `TR-0025`
   (`ledger/2026-12-07-mutation-specd.json`).
@@ -235,7 +236,7 @@ backlog and the done-when criteria.
 - The vendored seam carries one local portability patch: diagnostics render
   paths with `/`. The frozen suite is unchanged; the patch and local hash are in
   `specs/002-specd-seam/runner.yaml` and `ledger/2026-12-07-posix-portability.md`.
-- Cross-OS is verified in CI run
-  [47815772858](https://github.com/wy900416/behavior-pack/actions/runs/47815772858):
-  Ubuntu, Windows, and macOS on Python 3.10 and 3.13, including LF and
-  freeze-reproducibility checks.
+- Cross-OS and self-contained-suite behavior are verified in CI run
+  [47819826295](https://github.com/wy900416/behavior-pack/actions/runs/47819826295):
+  Ubuntu, Windows, and macOS on Python 3.10 and 3.13, including LF,
+  freeze-reproducibility, and the bundled `specd.cli@6` fixtures.

@@ -214,7 +214,9 @@ feature's behavior contract, corpus, and frozen suite.
   directory. A copied `specd.cli@6` runs 25/25; a deleted fixture reports
   `missing fixture: ...` (exit 2), not a regression. `CHG-6`/pack@6 froze @6;
   @5 stays as the historical pre-bundle suite. Evidence:
-  `ledger/2026-12-07-oracle-and-gates.md`.
+  `ledger/2026-12-07-oracle-and-gates.md`; CI run
+  [47819826295](https://github.com/wy900416/behavior-pack/actions/runs/47819826295)
+  passed all six jobs.
 - [x] **B-063 Gate `accepted` on a clean check** — `bp spec status ... accepted`
   now runs `bp spec check` for that feature first; errors refuse the move and
   restore the previous spec/roadmap, while `--force` records
