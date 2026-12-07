@@ -339,6 +339,11 @@ entry whose behaviors/traces/comparator path is unknown, and blocks an open entr
 whose `review_by` has passed. A known deviation is an explicit debt, not a
 silent way to keep a broken observable.
 
+**Policy:** keep old bugs by default, but never silently. A kept bug exists only
+as an explicit ledger entry with a behavior, an owner, and a review date; a diff
+that is not listed is a regression. The ledger is the only way to say "this old
+behavior stays broken".
+
 ## 5. Frozen tests and the change protocol
 
 A test record:
@@ -361,6 +366,10 @@ A test record:
 - Changing a test must be authorized by a behavior-pack diff: the `change` field
   points at `changes/<id>.yaml`. Tests changing while behavior does not =
   weakening the oracle → block.
+- The mutation score (`bp metrics --mutants`) is advisory evidence of oracle
+  strength, not a gate: the CLI highlights it and a human reviews it before a
+  change is accepted. A high score does not by itself authorize a test change,
+  and a low score is a review question, not a numeric fail.
 - The change class determines what old tests should do:
 
 | Change | Old tests | New tests | Corpus |

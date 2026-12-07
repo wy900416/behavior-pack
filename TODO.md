@@ -105,7 +105,8 @@ temporary `pack@2`.
   `cli/bp.py` (also `python3 -m cli`); 8 tests.
 - [x] **B-031 Metrics** — `bp metrics` reports flaky, ambiguity, diff noise,
   human minutes, and mutation score (`--mutants`); 8 tests.
-- [ ] **B-032 app** (Copilot SDK or a thin shell): only after the loop is validated
+- [x] **B-032 app** — won't do (2026-12-07): the specification/behavior loop is
+  the deliverable; no UI shell is planned.
 
 ## P4 — SDD front-end
 
@@ -195,9 +196,9 @@ feature's behavior contract, corpus, and frozen suite.
   --mutants` reports the score; evidence in `ledger/2026-12-07-mutation-specd.json`.
 - [x] **B-058 Distribution and CI** — `pyproject.toml` exposes the `bp` console
   script; `.github/workflows/checks.yml` runs QG-01…07 on Python 3.10 and 3.13.
-- [ ] **B-059 Licensing** — the repository has no `LICENSE`, and the vendored
-  `specd` upstream license is unresolved. Needs an owner decision before public
-  adoption.
+- [x] **B-059 Licensing** — won't do (2026-12-07): personal project, not
+  published; no `LICENSE` is added and public adoption is out of scope. The
+  vendored seam stays a test fixture.
 
 - [x] **B-060 Cross-OS determinism** — `.gitattributes` pins LF; frozen/report
   writes use `newline="\n"`; the runner forces UTF-8; the vendored seam renders
@@ -229,16 +230,29 @@ feature's behavior contract, corpus, and frozen suite.
   MODEL now state that a frozen suite proves behavior, not FR coverage; use
   `bp spec trace` for the matrix.
 
-## Blockers (need a human decision)
+## Decisions (2026-12-07)
 
-- Who owns a legacy system's boundary; can it be declared without an owner?
-- Corpus source and the sanitization owner
-- UI equivalence: semantic DOM or visual diff
-- Async ordering: sequence or multiset
-- Policy for keeping known bugs
-- Test weakening detection method
-- Copilot SDK lock-in vs. model-agnostic worker
-- Coordinating regeneration for two systems that share state
+The eight open questions are closed for this project's scope:
+
+- **Boundary ownership** — the repository owner signs the boundary; an empty
+  `owner` or an unclassified exclusion is invalid (`engine/validate.py`). A
+  boundary without an owner cannot be declared.
+- **Corpus source and sanitization** — the corpus is hand-recorded
+  (`source: hand`, `sanitized: true`); a `prod` capture must be sanitized or the
+  loader rejects it. Production intake is out of scope.
+- **UI equivalence** — N/A: the seam is a CLI; no UI face is declared.
+- **Async ordering** — `sequence` is the default; an unordered relaxation needs
+  `rule` + `reason` + `owner` in the comparator.
+- **Known bugs** — keep by default, but only as an explicit
+  `ledger/known-deviations.yaml` entry with a behavior, owner, and `review_by`
+  (KD-001). A diff that is not listed is a regression, never a silent keep.
+- **Test weakening** — frozen hashes plus change authorization, with the
+  mutation score as advisory evidence: `bp metrics --mutants` highlights the
+  score and a human reviews it before acceptance. Not an automatic gate.
+- **Regeneration worker** — model-agnostic: regeneration happens outside this
+  repository, so there is no Copilot SDK lock-in.
+- **Shared state** — N/A: the declared seam has `downstream: []` and read-only
+  state; a shared store would be a new boundary.
 
 ## Out of scope
 

@@ -126,3 +126,6 @@ The target for routine changes: **human minutes approach zero**.
 - Test weakening detection: hashes, mutation score, or manual sign-off?
 - Copilot SDK lock-in vs. a model-agnostic worker?
 - How do two systems that share a DB (shared state) coordinate regeneration?
+
+These questions were closed for this project's scope on 2026-12-07; the decisions
+are recorded in [`TODO.md`](TODO.md) § Decisions.

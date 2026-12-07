@@ -248,7 +248,8 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   pack-only prompt for an isolated implementer.
 - `bp metrics --mutants` applies the declarative mutants in `mutations/<seam>.yaml`
   and reports killed/total; a survivor is an oracle gap (or a documented
-  equivalent).
+  equivalent). The score is advisory evidence, not an automatic gate: the CLI
+  highlights it and a human reviews it before accepting a change.
 - `bp accept` audits an old → new suite against an accepted change scope and
   writes an evidence record under `ledger/`.
 

@@ -212,7 +212,8 @@ The full walkthrough, formats, and command reference are in
   [47819826295](https://github.com/wy900416/behavior-pack/actions/runs/47819826295)).
 - **Mutation check** passed: 9 declarative mutants, 9 killed (`mutation_score`
   1.0); the canonical-sort mutant is killed by `TR-0025`
-  (`ledger/2026-12-07-mutation-specd.json`).
+  (`ledger/2026-12-07-mutation-specd.json`). The score is advisory evidence:
+  `bp metrics --mutants` highlights it and a human reviews it before acceptance.
 
 ## Design notes
 
@@ -231,8 +232,9 @@ backlog and the done-when criteria.
   Known deviations are explicit, not fixed.
 - The framework protects declared faces. Undeclared behavior is an accepted risk
   signed by the boundary owner.
-- The repository has no `LICENSE` yet, and the example seam is a vendored test
-  fixture whose upstream license is unresolved.
+- This is a personal project: no `LICENSE` is published and the repository is
+  not offered for public adoption. The example seam is a vendored test fixture
+  whose upstream license is unresolved.
 - The vendored seam carries one local portability patch: diagnostics render
   paths with `/`. The frozen suite is unchanged; the patch and local hash are in
   `specs/002-specd-seam/runner.yaml` and `ledger/2026-12-07-posix-portability.md`.

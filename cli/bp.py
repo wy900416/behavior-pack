@@ -260,6 +260,9 @@ def _metrics_markdown(data: dict) -> str:
             f"- killed: {mutation['killed']}/{mutation['total']}",
             f"- mutation score: {mutation['mutation_score']}",
             "",
+            "> **Human review required**: the mutation score is advisory evidence,",
+            "> not an automatic gate.",
+            "",
         ]
     else:
         lines += ["Mutation score: not implemented (pass --mutants).", ""]
@@ -308,6 +311,14 @@ def cmd_metrics(args) -> int:
             root=root,
         )
         data["mutation_score"] = data["mutation"]["mutation_score"]
+    if "mutation" in data:
+        mutation = data["mutation"]
+        print(
+            f"!! mutation score {mutation['mutation_score']} "
+            f"({mutation['killed']}/{mutation['total']} killed): "
+            "advisory evidence; a human reviews it before acceptance",
+            file=sys.stderr,
+        )
     if not any(key in data for key in ("flaky", "ambiguity", "diff_noise", "human_minutes", "mutation")):
         raise ValueError("no metric inputs; pass --runs, --impl, --report, --human-minutes, or --mutants")
     if args.format == "json":

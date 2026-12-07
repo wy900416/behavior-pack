@@ -90,6 +90,30 @@ class MetricsCliTest(unittest.TestCase):
         self.assertEqual(data["mutation_score"], 1.0)
         self.assertEqual(data["mutation"]["killed"], 1)
 
+    def test_mutation_score_is_highlighted_for_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mutations.yaml"
+            path.write_text(
+                "- id: block-prefix\n"
+                "  file: legacy/specd/specd.py\n"
+                "  find: 'print(f\"block: {e}\", file=sys.stderr)'\n"
+                "  replace: 'print(f\"BLOC: {e}\", file=sys.stderr)'\n"
+                "  count: 2\n",
+                encoding="utf-8",
+            )
+            code, out, err = run(
+                "metrics", "--mutants", str(path), "--source", "legacy/specd/specd.py",
+            )
+            code_md, out_md, _ = run(
+                "metrics", "--mutants", str(path), "--source", "legacy/specd/specd.py",
+                "--format", "markdown",
+            )
+        self.assertEqual(code, 0, err)
+        self.assertIn("mutation score 1.0", err)
+        self.assertIn("human reviews it before acceptance", err)
+        self.assertEqual(code_md, 0)
+        self.assertIn("Human review required", out_md)
+
     def test_no_inputs_is_usage_error(self):
         code, _, err = run("metrics")
         self.assertEqual(code, 2)
