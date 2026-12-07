@@ -6,10 +6,12 @@ on:
 
 jobs:
   gates:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@v4
@@ -28,5 +30,27 @@ jobs:
         run: python -m engine.frozen run tests/frozen/specd.cli@5 --source legacy/specd/specd.py
       - name: Framework tests (QG-05)
         run: python -m unittest discover -s tests -t .
+      - name: Frozen snapshots are LF on this OS
+        shell: python
+        run: |
+          from pathlib import Path
+          bad = [str(p) for p in Path("tests/frozen").rglob("*")
+                 if p.is_file() and b"\r\n" in p.read_bytes()]
+          assert not bad, bad
+
+      - name: Freeze is byte-identical on this OS
+        shell: python
+        run: |
+          import json, subprocess, sys, tempfile
+          from pathlib import Path
+          out = tempfile.mkdtemp()
+          subprocess.run(
+              [sys.executable, "-m", "cli", "freeze", "--feature", "002-specd-seam", "--out", out],
+              check=True,
+          )
+          checked = json.loads(Path("tests/frozen/specd.cli@5/manifest.json").read_text(encoding="utf-8"))
+          fresh = json.loads(Path(out, "manifest.json").read_text(encoding="utf-8"))
+          assert checked["suite_hash"] == fresh["suite_hash"], (checked["suite_hash"], fresh["suite_hash"])
+
       - name: Known-deviation expiry review
         run: python -m engine.known ledger/known-deviations.yaml

@@ -149,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     rendered = json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n" \
         if args.format == "json" else report.to_markdown()
     if args.out:
-        Path(args.out).write_text(rendered, encoding="utf-8")
+        Path(args.out).write_text(rendered, encoding="utf-8", newline="\n")
         print(f"wrote {args.out}")
     else:
         sys.stdout.write(rendered)

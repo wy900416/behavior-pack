@@ -110,7 +110,7 @@ def run_mutations(
     with tempfile.TemporaryDirectory() as tmp:
         for mutation in mutations:
             mutant = Path(tmp) / f"{mutation.id}.py"
-            mutant.write_text(apply_mutation(original, mutation), encoding="utf-8")
+            mutant.write_text(apply_mutation(original, mutation), encoding="utf-8", newline="\n")
             try:
                 run = run_suite(suite, mutant, root=root)
             except RunnerError as exc:
@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     rendered = json.dumps(data, ensure_ascii=False, indent=2) + "\n" if args.format == "json" else to_markdown(data)
     if args.out:
-        Path(args.out).write_text(rendered, encoding="utf-8")
+        Path(args.out).write_text(rendered, encoding="utf-8", newline="\n")
         print(f"wrote {args.out}")
     else:
         sys.stdout.write(rendered)

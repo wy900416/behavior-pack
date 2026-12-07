@@ -54,8 +54,9 @@ Requirements: Python 3.10+ and PyYAML.
 ```bash
 git clone https://github.com/wy900416/behavior-pack.git
 cd behavior-pack
-python3 -m pip install -e .    # installs the `bp` console script
+python3 -m pip install -e .    # installs `bp` (and `bp.exe` on Windows)
 # offline: python3 -m pip install -r requirements.txt && export PATH="$PWD/cli:$PATH"
+# Windows without installing: python -m cli --help
 
 # SDD: the feature's specification and traceability
 bp spec check
@@ -227,3 +228,8 @@ backlog and the done-when criteria.
   signed by the boundary owner.
 - The repository has no `LICENSE` yet, and the example seam is a vendored test
   fixture whose upstream license is unresolved.
+- The vendored seam carries one local portability patch: diagnostics render
+  paths with `/`. The frozen suite is unchanged; the patch and local hash are in
+  `specs/002-specd-seam/runner.yaml` and `ledger/2026-12-07-posix-portability.md`.
+- Cross-OS is wired (LF frozen bytes, UTF-8 runner, Linux/Windows/macOS CI) but
+  the Windows/macOS CI run is still the missing external evidence.

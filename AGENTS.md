@@ -68,6 +68,8 @@ bp metrics --mutants mutations/<seam>.yaml --source <impl>
 - A diff outside the declared change scope is a regression, even if it "looks
   like" the intended change.
 - Do not weaken a comparator or delete a test case. That is a contract change.
+- Frozen suites and corpus files are LF-only; do not edit them with an editor
+  that writes CRLF. `tests/frozen/**` hashes are byte-level evidence.
 - A `proposed` change is not a pass. Do not add `--allow-proposed` to CI; accept
   the scope or keep the diff blocking.
 - Narrow a known deviation with `traces`/`match`; widening `behaviors` to make a

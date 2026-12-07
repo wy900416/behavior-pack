@@ -45,6 +45,7 @@ def build_env(extra: dict[str, str] | None = None) -> dict[str, str]:
         "LC_ALL": "en_US.UTF-8",
         "TZ": "UTC",
         "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
         "PYTHONHASHSEED": "0",
     })
     if extra:
@@ -127,6 +128,8 @@ def run_cli(
                 env=environment,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
             )
         except subprocess.TimeoutExpired as exc:

@@ -222,7 +222,7 @@ def one(recs, t):
 
 def load(path):
     text = Path(path).read_text(encoding="utf-8")
-    return parse(text, str(path))
+    return parse(text, posix(path))
 
 
 def check_spec(recs, rel="<spec>", proposal=False):
@@ -407,7 +407,7 @@ def front_matter(path):
 
 
 def check_plan(path, specs):
-    rel = str(path)
+    rel = posix(path)
     meta, _ = front_matter(path)
     errors = []
     for key in ("plan", "spec", "spec_sha", "status", "updated"):
@@ -436,7 +436,7 @@ def proposal_block(path):
 
 
 def check_chg(path, specs):
-    rel = str(path)
+    rel = posix(path)
     meta, _ = front_matter(path)
     errors = []
     for key in ("id", "kind", "title", "target", "base_version", "base_sha",
@@ -494,7 +494,7 @@ def check_chg(path, specs):
 def check_root(root, allow_empty=False):
     root_path = Path(root)
     if not root_path.is_dir():
-        print(f"error: {root}: not a directory", file=sys.stderr)
+        print(f"error: {posix(root)}: not a directory", file=sys.stderr)
         return 2
     specs, dups = scan_specs(root)
     spec_files = sorted(root_path.glob("specs/**/*.slf"))
@@ -504,23 +504,23 @@ def check_root(root, allow_empty=False):
         if allow_empty:
             print("note: no spec found (allowed by --allow-empty)")
             return 0
-        print(f"error: {root}: no specs found under {root_path / 'specs'}; "
+        print(f"error: {posix(root)}: no specs found under {posix(root_path / 'specs')}; "
               "nothing to check", file=sys.stderr)
         return 2
     errors, warnings = [], []
     for path in orphans:
-        errors.append(f"{path}: missing `spec` record")
+        errors.append(f"{posix(path)}: missing `spec` record")
     for sid, path in dups:
-        errors.append(f"{path}: duplicate spec id {sid!r}")
+        errors.append(f"{posix(path)}: duplicate spec id {sid!r}")
     for sid, info in specs.items():
-        e, w, _ = check_spec(info["recs"], str(info["path"]))
+        e, w, _ = check_spec(info["recs"], posix(info["path"]))
         errors += e; warnings += w
         for r in info["recs"]:
             if r["t"] == "link" and not str(r.get("target", "")).startswith(("http://", "https://")):
                 if r.get("target") == sid:
-                    errors.append(f"{info['path']}:{r['_line']}: spec links to itself")
+                    errors.append(f"{posix(info['path'])}:{r['_line']}: spec links to itself")
                 elif r.get("target") not in specs:
-                    errors.append(f"{info['path']}:{r['_line']}: link target {r.get('target')!r} does not exist")
+                    errors.append(f"{posix(info['path'])}:{r['_line']}: link target {r.get('target')!r} does not exist")
 
     plans = list(Path(root).glob("plans/*.md"))
     for path in plans:
@@ -573,6 +573,11 @@ def repo_root(path):
     return None
 
 
+def posix(path):
+    """Render a path with `/`, independent of the host path separator."""
+    return Path(path).as_posix()
+
+
 def source_label(path):
     resolved = Path(path).resolve()
     root = repo_root(resolved)
@@ -581,9 +586,9 @@ def source_label(path):
             return resolved.relative_to(root).as_posix()
         except ValueError:
             pass
-    print(f"warning: {path}: no repository root (.git or specs/) found; "
+    print(f"warning: {posix(path)}: no repository root (.git or specs/) found; "
           "storing an absolute source path", file=sys.stderr)
-    return str(resolved)
+    return resolved.as_posix()
 
 
 def provenance(recs, path, style):
@@ -620,40 +625,41 @@ def resolve_source(raw, view_path):
 
 def check_view(view_path):
     view_path = Path(view_path)
+    view = posix(view_path)
     try:
         text = view_path.read_text(encoding="utf-8")
     except OSError as exc:
-        print(f"error: {view_path}: {exc}", file=sys.stderr)
+        print(f"error: {view}: {exc}", file=sys.stderr)
         return 2
     lines = text.splitlines()
     marker = VIEW_RE.match(lines[0]) if lines else None
     if marker is None:
-        print(f"error: {view_path}: first line is not a specd-view provenance marker",
+        print(f"error: {view}: first line is not a specd-view provenance marker",
               file=sys.stderr)
         return 2
     expected = marker.group("hash")
     source_raw = marker.group("source").strip()
     source = resolve_source(source_raw, view_path)
     if source is None:
-        print(f"error: {view_path}: marker source {source_raw!r} not found", file=sys.stderr)
+        print(f"error: {view}: marker source {source_raw!r} not found", file=sys.stderr)
         return 2
     try:
         recs = load(source)
     except SystemExit:
         return 2
     except OSError as exc:
-        print(f"error: {source}: {exc}", file=sys.stderr)
+        print(f"error: {posix(source)}: {exc}", file=sys.stderr)
         return 2
     actual = digest(recs)
     if actual != expected:
-        print(f"stale: {view_path}: view records sha256:{expected}, "
+        print(f"stale: {view}: view records sha256:{expected}, "
               f"but {source_raw} is now sha256:{actual}", file=sys.stderr)
         return 1
-    if text != render(recs, str(source)):
-        print(f"block: {view_path}: view body does not match a fresh render "
+    if text != render(recs, posix(source)):
+        print(f"block: {view}: view body does not match a fresh render "
               f"of {source_raw}", file=sys.stderr)
         return 1
-    print(f"ok: {view_path}: matches {source_raw} sha256:{actual}")
+    print(f"ok: {view}: matches {source_raw} sha256:{actual}")
     return 0
 
 
@@ -734,18 +740,18 @@ def spec_manifest(target):
         try:
             recs = load(path)
         except OSError as exc:
-            print(f"error: {path}: {exc}", file=sys.stderr)
+            print(f"error: {posix(path)}: {exc}", file=sys.stderr)
             return None
         spec = one(recs, "spec")
         if spec is None:
-            print(f"error: {path}: missing `spec` record", file=sys.stderr)
+            print(f"error: {posix(path)}: missing `spec` record", file=sys.stderr)
             return None
         if not spec.get("id"):
-            print(f"error: {path}: missing spec id", file=sys.stderr)
+            print(f"error: {posix(path)}: missing spec id", file=sys.stderr)
             return None
         return [{"id": spec["id"], "recs": recs}]
     if not path.is_dir():
-        print(f"error: {target}: not a file or directory", file=sys.stderr)
+        print(f"error: {posix(target)}: not a file or directory", file=sys.stderr)
         return None
     specs, dups = scan_specs(path)
     spec_files = sorted(path.glob("specs/**/*.slf"))
@@ -753,18 +759,18 @@ def spec_manifest(target):
     orphans = [p for p in spec_files if p not in accounted]
     if dups:
         for sid, dup_path in dups:
-            print(f"error: {dup_path}: duplicate spec id {sid!r}", file=sys.stderr)
+            print(f"error: {posix(dup_path)}: duplicate spec id {sid!r}", file=sys.stderr)
         return None
     if orphans:
         for orphan in orphans:
-            print(f"error: {orphan}: missing `spec` record", file=sys.stderr)
+            print(f"error: {posix(orphan)}: missing `spec` record", file=sys.stderr)
         return None
     if not specs:
-        print(f"error: {target}: no specs found under {path / 'specs'}; "
+        print(f"error: {posix(target)}: no specs found under {posix(path / 'specs')}; "
               "nothing to digest", file=sys.stderr)
         return None
     if any(not sid for sid in specs):
-        print(f"error: {target}: a spec record is missing its id", file=sys.stderr)
+        print(f"error: {posix(target)}: a spec record is missing its id", file=sys.stderr)
         return None
     return [{"id": sid, "recs": info["recs"]}
             for sid, info in sorted(specs.items())]
@@ -826,36 +832,36 @@ def load_baseline(path):
     try:
         text = Path(path).read_text(encoding="utf-8")
     except OSError as exc:
-        print(f"error: {path}: {exc}", file=sys.stderr)
+        print(f"error: {posix(path)}: {exc}", file=sys.stderr)
         return None
     lines = [line for line in text.splitlines() if line.strip()]
     if not lines:
-        print(f"error: {path}: empty digest baseline", file=sys.stderr)
+        print(f"error: {posix(path)}: empty digest baseline", file=sys.stderr)
         return None
     header = V2_HEADER_RE.fullmatch(lines[0])
     if header is None:
         if V1_HEADER_RE.fullmatch(lines[0]) or V1_RECORD_RE.match(lines[0]):
-            print(f"error: {path}: this is an old digest/1 baseline; "
+            print(f"error: {posix(path)}: this is an old digest/1 baseline; "
                   "regenerate it with `python3 tools/specd.py digest ...`",
                   file=sys.stderr)
         else:
-            print(f"error: {path}: not a digest/2 baseline; regenerate it",
+            print(f"error: {posix(path)}: not a digest/2 baseline; regenerate it",
                   file=sys.stderr)
         return None
     records = {}
     canonical = []
     for n, line in enumerate(lines[1:], 2):
         if "\t" not in line:
-            print(f"error: {path}:{n}: not a digest/2 record line; "
+            print(f"error: {posix(path)}:{n}: not a digest/2 record line; "
                   "regenerate the baseline", file=sys.stderr)
             return None
         sid, raw = line.split("\t", 1)
         try:
-            parsed = parse(raw, f"{path}:{n}")
+            parsed = parse(raw, f"{posix(path)}:{n}")
         except SystemExit:
             return None
         if len(parsed) != 1:
-            print(f"error: {path}:{n}: expected one record per baseline line",
+            print(f"error: {posix(path)}:{n}: expected one record per baseline line",
                   file=sys.stderr)
             return None
         rec = parsed[0]
@@ -863,18 +869,18 @@ def load_baseline(path):
             continue
         line_text = rec_line(rec)
         if line_text != raw:
-            print(f"error: {path}:{n}: record line is not canonical; "
+            print(f"error: {posix(path)}:{n}: record line is not canonical; "
                   "regenerate the baseline", file=sys.stderr)
             return None
         canonical.append(f"{sid}\t{line_text}")
         records.setdefault(sid, []).append(rec)
     aggregate = hashlib.sha256("\n".join(sorted(canonical)).encode("utf-8")).hexdigest()
     if aggregate != header.group(1):
-        print(f"error: {path}: aggregate does not match the record lines; "
+        print(f"error: {posix(path)}: aggregate does not match the record lines; "
               "regenerate the baseline", file=sys.stderr)
         return None
     if len(records) != int(header.group(2)):
-        print(f"error: {path}: header says {header.group(2)} spec(s), "
+        print(f"error: {posix(path)}: header says {header.group(2)} spec(s), "
               f"body has {len(records)}", file=sys.stderr)
         return None
     return records
@@ -1019,14 +1025,14 @@ def main():
         target = Path(args.root or args.path)
         if target.is_file():
             recs = load(target)
-            errors, warnings, _ = check_spec(recs, str(target))
+            errors, warnings, _ = check_spec(recs, posix(target))
             for e in errors:
                 print(f"block: {e}", file=sys.stderr)
             for w in warnings:
                 print(f"warning: {w}", file=sys.stderr)
             print(f"checked 1 spec(s): {len(errors)} block(s), {len(warnings)} warning(s)")
             return 1 if errors else 0
-        return check_root(str(target), args.allow_empty)
+        return check_root(posix(target), args.allow_empty)
     if args.cmd == "index":
         index(args.path); return 0
     if args.cmd == "digest":

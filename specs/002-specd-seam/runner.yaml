@@ -14,3 +14,9 @@ upstream:
   entry: specd.py
   language: python
   deps: stdlib-only
+  # Local portability patch: diagnostics render paths with `/` instead of the
+  # host separator. On POSIX this is byte-identical to upstream; on Windows it
+  # keeps the same corpus valid. The frozen suite, not this file, is the oracle.
+  patches:
+    - "posix-diagnostics: Path.as_posix() for path-bearing messages"
+  local_sha256: "87e4baab001d6cf297cb60ae68c321235d41cdffec8b4a9404b86c6351bfde4f"

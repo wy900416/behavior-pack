@@ -1,0 +1,8 @@
+# Content-addressed frozen suites must hash identically on every OS.
+# Force LF in the checkout and in Git so a Windows clone does not turn
+# 25 checked-in cases into 25 CRLF variants.
+* text=auto eol=lf
+
+# The oracle snapshots are byte-for-byte evidence; never let Git rewrite them.
+tests/frozen/** text eol=lf
+corpus/** text eol=lf

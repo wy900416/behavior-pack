@@ -20,7 +20,8 @@ confined to one normalized field with a reason and an owner.
 ## Technical context
 
 - Implementation: `legacy/specd/specd.py` (stdlib only, pinned upstream commit
-  `e90eb13c3b805d94813d390aa2e46aa432de2242`).
+  `e90eb13c3b805d94813d390aa2e46aa432de2242`, plus the POSIX-path diagnostics
+  patch recorded in `runner.yaml`).
 - Shared boundary: `specs/systems/specd.boundary.yaml` (`specd@1`).
 - Feature behavior contract: `specs/002-specd-seam/behaviors.yaml`
   (`specd/cli@5`), with `requirements: [FR-...]` linking each behavior to the

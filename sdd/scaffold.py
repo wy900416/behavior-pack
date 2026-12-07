@@ -43,7 +43,7 @@ def _write(path: Path, text: str, force: bool) -> None:
     if path.exists() and not force:
         raise ScaffoldError(f"{path} already exists (use --force to overwrite)")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def init(root: Path, force: bool = False) -> list[Path]:
@@ -101,7 +101,7 @@ def _roadmap_append(root: Path, feature_id: str, phase: int) -> None:
         while end + 1 < len(lines) and lines[end + 1].strip().startswith("|"):
             end += 1
         lines.insert(end + 1, row)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def new(
@@ -174,7 +174,7 @@ def _set_roadmap_status(root: Path, feature_id: str, status: str) -> bool:
             changed = True
             break
     if changed:
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return changed
 
 
@@ -196,7 +196,7 @@ def set_status(root: Path, feature_id: str, status: str) -> Path:
     if not spec.is_file():
         raise ScaffoldError(f"{spec} is missing")
     text = read_text(spec)
-    spec.write_text(_set_spec_status(text, status), encoding="utf-8")
+    spec.write_text(_set_spec_status(text, status), encoding="utf-8", newline="\n")
     _set_roadmap_status(root, directory.name, status)
     print(f"{directory.name}: status -> {status}")
     return directory

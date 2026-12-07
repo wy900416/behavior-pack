@@ -21,7 +21,8 @@ This feature is the SDD record of that seam. It is deliberately a worked example
 it shows how a specification, its tasks, and its validation rows land in the
 behavior pack, the corpus, and the frozen suites that the engine already checks.
 It is not a plan to rebuild `specd`; the implementation under test is vendored at
-a pinned commit.
+a pinned commit plus one recorded portability patch (POSIX-style paths in
+diagnostics; no change on POSIX).
 
 ## Users
 
@@ -87,7 +88,7 @@ stderr, so that a script can distinguish a usage error from a blocked store.
 ## Non-goals
 
 - Changing `specd` behavior; the vendored implementation is pinned by commit and
-  hash.
+  a recorded path-rendering patch, and the frozen suite is the oracle.
 - Rewriting `specd` in the framework.
 - Performance, throughput, or latency contracts.
 - Uncaught tracebacks on missing files: this is a recorded known deviation

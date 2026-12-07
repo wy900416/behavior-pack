@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if args.out:
-        Path(args.out).write_text(prompt, encoding="utf-8")
+        Path(args.out).write_text(prompt, encoding="utf-8", newline="\n")
         print(f"wrote {args.out}")
     else:
         sys.stdout.write(prompt)

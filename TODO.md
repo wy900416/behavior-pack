@@ -199,6 +199,14 @@ feature's behavior contract, corpus, and frozen suite.
   `specd` upstream license is unresolved. Needs an owner decision before public
   adoption.
 
+- [x] **B-060 Cross-OS determinism** — `.gitattributes` pins LF; frozen/report
+  writes use `newline="\n"`; the runner forces UTF-8; the vendored seam renders
+  diagnostics with `/`; CI matrix covers Ubuntu/Windows/macOS × Python 3.10/3.13.
+  Linux gates stay 25/25, 9/9, 249 tests; see `ledger/2026-12-07-posix-portability.md`.
+- [ ] **B-061 Record the first Windows/macOS CI run** — the matrix and LF/freeze
+  assertions are wired, but this Linux checkout cannot execute them. Capture the
+  first green run in `ledger/` before claiming verified cross-OS behavior.
+
 ## Blockers (need a human decision)
 
 - Who owns a legacy system's boundary; can it be declared without an owner?

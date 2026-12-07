@@ -114,11 +114,11 @@ def generate(
     boundary_doc = json.loads(canonical_json(sanitize_boundary(boundary)))
     pack_doc = json.loads(canonical_json(sanitize_pack(pack)))
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "boundary.json").write_text(canonical_json(boundary_doc), encoding="utf-8")
-    (out_dir / "pack.json").write_text(canonical_json(pack_doc), encoding="utf-8")
-    (out_dir / "cases.json").write_text(canonical_json({"cases": cases}), encoding="utf-8")
+    (out_dir / "boundary.json").write_text(canonical_json(boundary_doc), encoding="utf-8", newline="\n")
+    (out_dir / "pack.json").write_text(canonical_json(pack_doc), encoding="utf-8", newline="\n")
+    (out_dir / "cases.json").write_text(canonical_json({"cases": cases}), encoding="utf-8", newline="\n")
     (out_dir / "corpus.jsonl").write_text(
-        "\n".join(canonical_json(row) for row in raw_rows) + "\n", encoding="utf-8",
+        "\n".join(canonical_json(row) for row in raw_rows) + "\n", encoding="utf-8", newline="\n",
     )
 
     manifest = {
@@ -131,7 +131,7 @@ def generate(
     }
     manifest["suite_hash"] = suite_hash(manifest)
     (out_dir / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n",
     )
     return manifest
 
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
         for error in getattr(exc, "errors", [str(exc)]):
             print(f"error: {error}", file=sys.stderr)
         return 2
-    print(f"froze {manifest['suite']}: {len(json.loads((Path(args.out) / 'cases.json').read_text())['cases'])} "
+    print(f"froze {manifest['suite']}: {len(json.loads((Path(args.out) / 'cases.json').read_text(encoding='utf-8'))['cases'])} "
           f"case(s), sha256:{manifest['suite_hash']}")
     return 0
 
