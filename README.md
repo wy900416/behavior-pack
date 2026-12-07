@@ -231,5 +231,7 @@ backlog and the done-when criteria.
 - The vendored seam carries one local portability patch: diagnostics render
   paths with `/`. The frozen suite is unchanged; the patch and local hash are in
   `specs/002-specd-seam/runner.yaml` and `ledger/2026-12-07-posix-portability.md`.
-- Cross-OS is wired (LF frozen bytes, UTF-8 runner, Linux/Windows/macOS CI) but
-  the Windows/macOS CI run is still the missing external evidence.
+- Cross-OS is verified in CI run
+  [47815772858](https://github.com/wy900416/behavior-pack/actions/runs/47815772858):
+  Ubuntu, Windows, and macOS on Python 3.10 and 3.13, including LF and
+  freeze-reproducibility checks.

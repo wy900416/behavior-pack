@@ -43,9 +43,11 @@ On Linux, after the patch:
 - full suite → 249 tests OK
 - fresh freeze → the same `suite_hash` as `tests/frozen/specd.cli@5`
 
-The Windows/macOS jobs are the external evidence; this checkout cannot execute
-them. Until that CI run is recorded, the claim is "designed and wired for
-cross-OS", not "verified on every OS".
+Windows/macOS are now external evidence: CI run
+[47815772858](https://github.com/wy900416/behavior-pack/actions/runs/47815772858)
+passed all six jobs (Ubuntu/Windows/macOS × Python 3.10/3.13), including the
+"no CRLF" and "freeze is byte-identical" assertions. The second run in the same
+workflow (after the UTF-8 fixture fix) is the verified one.
 
 ## Upstream patch
 
