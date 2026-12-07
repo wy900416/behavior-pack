@@ -68,7 +68,10 @@ class StructureTest(unittest.TestCase):
 
     def replace(self, name: str, old: str, new: str):
         path = self.directory / name
-        path.write_text(path.read_text().replace(old, new), encoding="utf-8")
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(old, new),
+            encoding="utf-8",
+        )
 
     def test_missing_constitution(self):
         (self.root / "specs/constitution.md").unlink()
@@ -91,7 +94,10 @@ class StructureTest(unittest.TestCase):
 
     def test_placeholder_in_specified_spec(self):
         path = self.root / "specs/001-demo/spec.md"
-        path.write_text(spec(status="specified").replace("Because the test needs a feature.", "TODO"))
+        path.write_text(
+            spec(status="specified").replace("Because the test needs a feature.", "TODO"),
+            encoding="utf-8",
+        )
         report = check_root(self.root)
         self.assertIn("sdd.spec.placeholder", codes(report))
 
@@ -107,9 +113,9 @@ class StructureTest(unittest.TestCase):
 
     def test_stage_scoping_allows_plan_placeholder_before_planned(self):
         path = self.root / "specs/001-demo/spec.md"
-        path.write_text(spec(status="specified"))
+        path.write_text(spec(status="specified"), encoding="utf-8")
         plan_path = self.root / "specs/001-demo/plan.md"
-        plan_path.write_text(plan().replace("Small.", "TODO"))
+        plan_path.write_text(plan().replace("Small.", "TODO"), encoding="utf-8")
         write(self.root / "specs/roadmap.md", roadmap(status="specified"))
         report = check_root(self.root)
         self.assertEqual(report.errors, 0, report.to_dict())
@@ -131,17 +137,21 @@ class TraceabilityTest(unittest.TestCase):
 
     def test_unknown_story(self):
         path = self.directory / "spec.md"
-        path.write_text(path.read_text().replace("| must | US-001 |", "| must | US-999 |"))
+        path.write_text(
+            path.read_text(encoding="utf-8").replace("| must | US-001 |", "| must | US-999 |"),
+            encoding="utf-8",
+        )
         report = check_root(self.root)
         self.assertIn("sdd.spec.story_undefined", codes(report))
 
     def test_story_without_requirement_warns(self):
         path = self.directory / "spec.md"
         path.write_text(
-            path.read_text().replace(
+            path.read_text(encoding="utf-8").replace(
                 "### US-001 — Do the thing",
                 "### US-001 — Do the thing\n\n### US-002 — Unused",
-            )
+            ),
+            encoding="utf-8",
         )
         report = check_root(self.root)
         self.assertIn("sdd.spec.empty_story", codes(report))
@@ -149,27 +159,28 @@ class TraceabilityTest(unittest.TestCase):
     def test_untraced_requirement(self):
         path = self.directory / "spec.md"
         path.write_text(
-            path.read_text().replace(
+            path.read_text(encoding="utf-8").replace(
                 "| FR-001 | the thing works | must | US-001 |",
                 "| FR-001 | the thing works | must | US-001 |\n| FR-002 | another thing | must | US-001 |",
-            )
+            ),
+            encoding="utf-8",
         )
         report = check_root(self.root)
         self.assertIn("sdd.tasks.uncovered", codes(report))
         self.assertIn("sdd.validation.unmapped", codes(report))
 
     def test_task_cites_unknown_requirement(self):
-        (self.directory / "tasks.md").write_text(tasks(cite="FR-999"))
+        (self.directory / "tasks.md").write_text(tasks(cite="FR-999"), encoding="utf-8")
         report = check_root(self.root)
         self.assertIn("sdd.tasks.unknown_requirement", codes(report))
 
     def test_task_without_requirement(self):
-        (self.directory / "tasks.md").write_text(tasks(cite="the feature"))
+        (self.directory / "tasks.md").write_text(tasks(cite="the feature"), encoding="utf-8")
         report = check_root(self.root)
         self.assertIn("sdd.tasks.requirement", codes(report))
 
     def test_unfinished_task_blocks_acceptance(self):
-        (self.directory / "tasks.md").write_text(tasks(done=False))
+        (self.directory / "tasks.md").write_text(tasks(done=False), encoding="utf-8")
         report = check_root(self.root)
         self.assertIn("sdd.tasks.open", codes(report))
 
@@ -193,14 +204,16 @@ class ConstitutionCheckTest(unittest.TestCase):
 
     def test_exception_without_evidence(self):
         (self.directory / "plan.md").write_text(
-            plan().replace("| P1 | PASS | spec.md |", "| P1 | EXCEPTION |  |")
+            plan().replace("| P1 | PASS | spec.md |", "| P1 | EXCEPTION |  |"),
+            encoding="utf-8",
         )
         report = check_root(self.root)
         self.assertIn("sdd.plan.constitution_evidence", codes(report))
 
     def test_unknown_principle(self):
         (self.directory / "plan.md").write_text(
-            plan().replace("| P2 | PASS | tests |", "| P9 | PASS | tests |")
+            plan().replace("| P2 | PASS | tests |", "| P9 | PASS | tests |"),
+            encoding="utf-8",
         )
         report = check_root(self.root)
         self.assertIn("sdd.plan.constitution_unknown", codes(report))
@@ -238,7 +251,10 @@ class ContractTest(unittest.TestCase):
 
     def mutate_behavior(self, old: str, new: str):
         path = self.directory / "behaviors.yaml"
-        path.write_text(path.read_text().replace(old, new), encoding="utf-8")
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(old, new),
+            encoding="utf-8",
+        )
 
     def test_unknown_requirement_link(self):
         self.mutate_behavior("requirements: [FR-001]", "requirements: [FR-999]")
@@ -257,17 +273,18 @@ class ContractTest(unittest.TestCase):
 
     def test_trace_behavior_mismatch(self):
         path = self.directory / "corpus.jsonl"
-        path.write_text('{"id": "TR-0001", "behavior": "BEH-OTHER"}\n')
+        path.write_text('{"id": "TR-0001", "behavior": "BEH-OTHER"}\n', encoding="utf-8")
         report = check_root(self.root)
         self.assertIn("sdd.contract.trace_behavior", codes(report))
 
     def test_requirement_without_behavior_warns(self):
         path = self.directory / "spec.md"
         path.write_text(
-            path.read_text().replace(
+            path.read_text(encoding="utf-8").replace(
                 "| FR-001 | the thing works | must | US-001 |",
                 "| FR-001 | the thing works | must | US-001 |\n| FR-002 | another thing | must | US-001 |",
-            )
+            ),
+            encoding="utf-8",
         )
         report = check_root(self.root)
         self.assertIn("sdd.contract.requirement_unmapped", codes(report))
@@ -279,7 +296,7 @@ class ContractTest(unittest.TestCase):
 
     def test_evidence_reference_must_resolve(self):
         path = self.directory / "validation.md"
-        path.write_text(validation(evidence="tests/sdd/test_check.py::Nope"))
+        path.write_text(validation(evidence="tests/sdd/test_check.py::Nope"), encoding="utf-8")
         report = check_root(self.root)
         self.assertIn("sdd.validation.evidence_unresolved", codes(report))
 
@@ -298,14 +315,14 @@ class ValidationTest(unittest.TestCase):
             "| FR-001 | unit test |",
             "| FR-999 | unit test |",
         )
-        (self.directory / "validation.md").write_text(text)
+        (self.directory / "validation.md").write_text(text, encoding="utf-8")
         report = check_root(self.root)
         self.assertIn("sdd.validation.unknown_requirement", codes(report))
         self.assertIn("sdd.validation.unmapped", codes(report))
 
     def test_missing_criterion_evidence(self):
         text = validation().replace("| SC-001 | unit test |", "| SC-001 |  |")
-        (self.directory / "validation.md").write_text(text)
+        (self.directory / "validation.md").write_text(text, encoding="utf-8")
         report = check_root(self.root)
         self.assertIn("sdd.validation.criterion_evidence", codes(report))
 
