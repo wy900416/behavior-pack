@@ -5,7 +5,7 @@
 # points at the corpus traces that execute it; the trace ids are its examples.
 
 pack: specd/cli
-version: 5
+version: 6
 boundary: specd@1
 owner: yukun-wang
 updated_at: 2026-12-07

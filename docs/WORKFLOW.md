@@ -23,7 +23,7 @@ specs/
     validation.md                 # evidence rows only
 corpus/
   fixtures/ views/ baselines/     # shared fixture inputs (paths stable)
-tests/frozen/specd.cli@5/         # immutable frozen suite
+tests/frozen/specd.cli@6/         # immutable frozen suite (fixtures + requires)
 changes/CHG-*.yaml                # declared change scopes
 ```
 
@@ -55,6 +55,12 @@ behaviors:
 corpus trace's own `behavior` field must agree with the behavior that lists it as
 an example, and every example must exist in the feature's `corpus.jsonl`.
 
+**`requirements` is stripped from the frozen snapshots.** It is SDD metadata,
+not behavior: keeping it would make the oracle depend on the FR ids and break
+reproducibility. The consequence is deliberate: a frozen suite proves behavior,
+not requirement coverage. Use `bp spec trace` and the live `behaviors.yaml` for
+the FR → BEH → TR matrix; do not reconstruct requirement coverage from a suite.
+
 Implementation metadata (`source`, upstream commit, interpreter) belongs in
 `runner.yaml`, not in `behaviors.yaml` or the boundary. `bp check` reads it to
 find the executable; `bp freeze` never copies it into a suite. The generator
@@ -74,8 +80,8 @@ export PATH="$PWD/cli:$PATH"   # or run ./cli/bp explicitly
 bp spec check                  # SDD: 0 errors
 bp spec trace 002-specd-seam   # 12/12 requirements complete
 bp check --feature 002-specd-seam
-bp freeze --feature 002-specd-seam --out /tmp/specd.cli@5-copy   # optional
-python3 -m engine.frozen run tests/frozen/specd.cli@5 \
+bp freeze --feature 002-specd-seam --out /tmp/specd.cli@6-copy   # optional
+python3 -m engine.frozen run tests/frozen/specd.cli@6 \
   --source legacy/specd/specd.py
 python3 -m unittest discover -s tests -t .
 ```
@@ -93,7 +99,8 @@ bp spec next --root /path/to/project
 
 `init` creates `specs/constitution.md`, `specs/roadmap.md`, and an empty
 `specs/systems/`. `new` allocates the next three-digit feature, scaffolds the
-four Markdown artifacts, and appends the roadmap row.
+four Markdown artifacts, and appends the roadmap row. A title that starts with a
+feature number (`003-demo`) is rejected: the tool owns the numeric prefix.
 
 For a feature that touches a system, write or reuse
 `specs/systems/<system>.boundary.yaml` and add a `behaviors.yaml` next to
@@ -112,8 +119,13 @@ Status lives in `spec.md`; the roadmap row must agree. Move it with
 | `planned` | `plan.md` | every principle checked; exceptions need evidence |
 | `tasked` | `tasks.md` | every FR covered by a task; tasks cite FRs |
 | `implemented` | `validation.md` | every FR has evidence; executable features also need behavior + trace |
-| `accepted` | all four | no open questions, no unfinished tasks, zero errors |
+| `accepted` | all four | no open questions, no unfinished tasks, zero errors; `bp spec status` runs the check first |
 | `rejected` | any | terminal |
+
+Moving to `accepted` is gated: `bp spec status <feature> accepted` first runs
+`bp spec check` for that feature, refuses on errors, and restores the previous
+spec/roadmap. `--force` is the explicit escape hatch and prints
+`forced: accepted with N error(s)`. Backwards moves also need `--force`.
 
 Per stage, use a self-contained prompt with any coding agent:
 
@@ -126,7 +138,7 @@ bp spec prompt validate 002-specd-seam
 bp spec prompt accept 002-specd-seam
 ```
 
-## 5. Write the artifacts
+## 5. Move a feature through the stages
 
 ### `spec.md`
 
@@ -212,7 +224,7 @@ bp check [--feature 002-specd-seam]        # run the corpus against the implemen
 bp check --actuals actuals.jsonl           # recorded observations instead of --source
 bp diff --impl a=... --impl b=...           # pairwise regeneration divergence
 bp regen                                    # emit the pack-only regeneration prompt
-bp freeze --feature 002-specd-seam          # write tests/frozen/specd.cli@5
+bp freeze --feature 002-specd-seam          # write tests/frozen/specd.cli@6
 bp accept --old ... --new ... --change changes/CHG-5.yaml
 bp metrics --runs 3 --impl a=... --impl b=...
 bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
@@ -227,7 +239,11 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   unaccepted `declared change` (`--allow-proposed` relaxes the latter for a
   preview), `2` unusable input.
 - `bp freeze` writes a content-addressed suite; the generator never reads the
-  implementation.
+  implementation. It also expands every trace's `state.paths`, copies the
+  required fixtures into the suite, and records their hashes in
+  `manifest.requires` plus a `.bp-root` marker. `engine.frozen run` defaults to
+  the suite directory for a self-contained suite, and a missing fixture is
+  reported as `missing fixture: ...` (exit 2), never as a regression.
 - `bp diff` compares implementations on a frozen suite; `bp regen` emits the
   pack-only prompt for an isolated implementer.
 - `bp metrics --mutants` applies the declarative mutants in `mutations/<seam>.yaml`
@@ -241,11 +257,11 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
 A behavior change is not a test edit. Create `changes/CHG-<n>.yaml`:
 
 ```yaml
-change: CHG-5
-pack: specd/cli@5
+change: CHG-6
+pack: specd/cli@6
 boundary: specd@1
-behaviors: [BEH-SPECD-004]
-reason: add a reordered-record hash trace so hash-order-independence is exercised
+behaviors: [BEH-SPECD-001, ..., BEH-SPECD-012]
+reason: bundle every declared fixture into the suite; no behavior change
 owner: yukun-wang
 status: accepted
 declared_at: 2026-12-07
@@ -254,9 +270,9 @@ declared_at: 2026-12-07
 Then:
 
 ```bash
-bp freeze --feature 002-specd-seam --out tests/frozen/specd.cli@5
-bp accept --old tests/frozen/specd.cli@4 --new tests/frozen/specd.cli@5 \
-  --change changes/CHG-5.yaml --dry-run
+bp freeze --feature 002-specd-seam --out tests/frozen/specd.cli@6
+bp accept --old tests/frozen/specd.cli@5 --new tests/frozen/specd.cli@6 \
+  --change changes/CHG-6.yaml --dry-run
 ```
 
 The audit blocks removed cases, removed/changed comparators, unauthorized

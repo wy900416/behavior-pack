@@ -16,7 +16,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 class MutationRunnerTest(unittest.TestCase):
     def setUp(self):
-        self.suite = load_suite(REPO / "tests/frozen/specd.cli@5")
+        self.suite = load_suite(REPO / "tests/frozen/specd.cli@6")
         self.source = REPO / "legacy/specd/specd.py"
         self.file = REPO / "mutations/specd.yaml"
 

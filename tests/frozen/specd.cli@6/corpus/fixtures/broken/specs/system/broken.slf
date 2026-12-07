@@ -1,0 +1,6 @@
+schema|specd/1
+spec|broken|system|poc|draft||demo|2026-12-04|Broken|A spec with one missing field.
+src|2026-12-04|test fixture
+ctx|Fixture for the check error path.|non-goals: none
+goal|GOAL-1|signal|scenario|expect|REQ-BROKEN-001
+req|REQ-BROKEN-001|title|must|user|given|when||

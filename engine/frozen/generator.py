@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,7 @@ from engine.corpus import CorpusError, load_corpus
 from engine.frozen.suite import (
     FILES,
     GENERATOR,
+    ROOT_MARKER,
     SuiteError,
     canonical_json,
     sha256_file,
@@ -59,6 +61,63 @@ def sanitize_pack(pack: dict) -> dict:
         if isinstance(behavior, dict):
             behavior.pop("requirements", None)
     return doc
+
+
+def collect_required_files(traces, root: str | Path) -> dict[str, Path]:
+    """Expand every trace's declared read-only inputs into repo-relative files.
+
+    `state.paths` is the complete input declaration in MODEL §3, so it is the
+    set the suite must bundle. A path that escapes the root or does not exist is
+    a freeze error, not a later runtime surprise.
+    """
+    root = Path(root).resolve()
+    required: dict[str, Path] = {}
+    for trace in traces:
+        for relative in trace.state_paths:
+            candidate = Path(relative)
+            if candidate.is_absolute():
+                raise SuiteError([f"trace {trace.id}: state path must be relative: {relative!r}"])
+            resolved = (root / candidate).resolve()
+            try:
+                rel = resolved.relative_to(root).as_posix()
+            except ValueError as exc:
+                raise SuiteError([f"trace {trace.id}: state path escapes the root: {relative!r}"]) from exc
+            if rel in ("", "."):
+                raise SuiteError([
+                    f"trace {trace.id}: state path must name a fixture, not the repository root"
+                ])
+            if not resolved.exists():
+                raise SuiteError([f"trace {trace.id}: missing fixture: {relative}"])
+            if resolved.is_file():
+                required[rel] = resolved
+            elif resolved.is_dir():
+                children = [
+                    child for child in sorted(resolved.rglob("*"))
+                    if child.is_file()
+                    and "__pycache__" not in child.parts
+                    and ".git" not in child.parts
+                ]
+                for child in children:
+                    required[child.relative_to(root).as_posix()] = child
+            else:
+                raise SuiteError([f"trace {trace.id}: unsupported state path: {relative!r}"])
+    return required
+
+
+def capture_fixtures(traces, root: str | Path, out_dir: str | Path) -> dict[str, str]:
+    """Copy the required fixtures into the suite and return their hashes."""
+    required = collect_required_files(traces, root)
+    out_dir = Path(out_dir)
+    requires: dict[str, str] = {}
+    for relative, source in sorted(required.items()):
+        target = out_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        requires[relative] = sha256_file(target)
+    marker = out_dir / ROOT_MARKER
+    marker.write_text("", encoding="utf-8", newline="\n")
+    requires[ROOT_MARKER] = sha256_file(marker)
+    return requires
 
 
 def generate(
@@ -120,6 +179,7 @@ def generate(
     (out_dir / "corpus.jsonl").write_text(
         "\n".join(canonical_json(row) for row in raw_rows) + "\n", encoding="utf-8", newline="\n",
     )
+    requires = capture_fixtures(traces, root, out_dir)
 
     manifest = {
         "suite": slug(pack["pack"], pack["version"]),
@@ -128,6 +188,7 @@ def generate(
         "generator": GENERATOR,
         "created_at": created_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "files": {name: sha256_file(out_dir / name) for name in FILES},
+        "requires": requires,
     }
     manifest["suite_hash"] = suite_hash(manifest)
     (out_dir / "manifest.json").write_text(

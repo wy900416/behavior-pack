@@ -38,7 +38,7 @@ class MetricsUnitTest(unittest.TestCase):
         self.assertEqual(result["total"], 30)
 
     def test_flaky_rate_detects_alternating_hash(self):
-        suite = load_suite(REPO / "tests/frozen/specd.cli@5")
+        suite = load_suite(REPO / "tests/frozen/specd.cli@6")
         source = REPO / "legacy/specd/specd.py"
         with tempfile.TemporaryDirectory() as tmp:
             wrapper = Path(tmp) / "flaky.py"

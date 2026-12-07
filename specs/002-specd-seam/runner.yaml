@@ -19,4 +19,5 @@ upstream:
   # keeps the same corpus valid. The frozen suite, not this file, is the oracle.
   patches:
     - "posix-diagnostics: Path.as_posix() for path-bearing messages"
-  local_sha256: "87e4baab001d6cf297cb60ae68c321235d41cdffec8b4a9404b86c6351bfde4f"
+    - "suite-root-marker: treat .bp-root as a repository-root marker"
+  local_sha256: "f38275823220461b2d6fb48f3f2c38de984f514889644bcf9334c1bd3fadf059"

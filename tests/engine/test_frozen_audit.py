@@ -37,7 +37,7 @@ class FrozenAuditTest(unittest.TestCase):
         )
         return out
 
-    def change(self, behaviors=("BEH-SPECD-011",), status="accepted", pack="specd/cli@5"):
+    def change(self, behaviors=("BEH-SPECD-011",), status="accepted", pack="specd/cli@6"):
         return Change(
             change="CHG-1", pack=pack, boundary="specd@1",
             behaviors=frozenset(behaviors), status=status,

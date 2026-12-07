@@ -30,7 +30,7 @@ jobs:
       - name: Behavior contract against the pinned implementation (QG-06)
         run: python -m cli check --feature 002-specd-seam
       - name: Frozen oracle (QG-06)
-        run: python -m engine.frozen run tests/frozen/specd.cli@5 --source legacy/specd/specd.py
+        run: python -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py
       - name: Framework tests (QG-05)
         run: python -m unittest discover -s tests -t .
       - name: Frozen snapshots are LF on this OS
@@ -51,7 +51,7 @@ jobs:
               [sys.executable, "-m", "cli", "freeze", "--feature", "002-specd-seam", "--out", out],
               check=True,
           )
-          checked = json.loads(Path("tests/frozen/specd.cli@5/manifest.json").read_text(encoding="utf-8"))
+          checked = json.loads(Path("tests/frozen/specd.cli@6/manifest.json").read_text(encoding="utf-8"))
           fresh = json.loads(Path(out, "manifest.json").read_text(encoding="utf-8"))
           assert checked["suite_hash"] == fresh["suite_hash"], (checked["suite_hash"], fresh["suite_hash"])
 

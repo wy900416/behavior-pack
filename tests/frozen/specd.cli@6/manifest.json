@@ -1,0 +1,33 @@
+{
+  "boundary": "specd@1",
+  "created_at": "2026-12-07T12:16:15+00:00",
+  "files": {
+    "boundary.json": "2744b26cd41189b1582311e30b81ceb24faf21892df0b0db9d8ac90e2b37b897",
+    "cases.json": "9cfab3ceeb2fafcec5fd1a842094bd944d459034a8b5bb6a85175593bf2c44d4",
+    "corpus.jsonl": "8cc6a73842cc8491b9ecb00c334ede888a49a7d5036e7fd8ea860e329bdec92c",
+    "pack.json": "57c45d2869f37164de1b3b934bd88b903e761c4fb3073a52d22032200be7b24a"
+  },
+  "generator": "engine.frozen.generator@1",
+  "pack": "specd/cli@6",
+  "requires": {
+    ".bp-root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "corpus/baselines/url-shortener-changed.digest": "0442fd274a7a4981cc1c45a5437ab157c5cf06c7081a0281262e22cab762e13d",
+    "corpus/baselines/url-shortener.digest": "36d6595a4eba3a15dfba33fa053347652764869f01e6ff9899fae5fe63a04e27",
+    "corpus/fixtures/broken/specs/system/broken.slf": "62c014a9c73e1a6d9f735a3053ad60aa6d6956ee7d0b2aa3dabf72fd95227f3e",
+    "corpus/fixtures/duplicate/specs/system/a.slf": "4283c30fa5a65dac184c7532388a3b40c7724f739c1db69635a0d80a8e872d48",
+    "corpus/fixtures/duplicate/specs/system/b.slf": "4283c30fa5a65dac184c7532388a3b40c7724f739c1db69635a0d80a8e872d48",
+    "corpus/fixtures/empty/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "corpus/fixtures/multi-map/specs/system/multi-map.slf": "7076c434edc67e4c66ccc6208aa237fc7530f9c3120344afa025ab33c8c2e49f",
+    "corpus/fixtures/orphan/specs/system/orphan.slf": "8b8bd6bf1c590b41b5890a589ff8c973e6607fcd0dc399493d63ac3176eec595",
+    "corpus/fixtures/url-shortener-reordered/specs/system/url-shortener.slf": "949753b36f611989b5c13c1f661e3ba6bef26eba6b90fa7a77e6233e367fc2b7",
+    "corpus/fixtures/url-shortener/README.md": "85ce02ed4599a8e4358cef2698dcbde80076f926c7e85d758a465cafccc2091d",
+    "corpus/fixtures/url-shortener/plans/url-shortener.md": "4e313a0bc1489bac0e4e484841490c7b8ce3aba996eb558a7fc9cd77a5022363",
+    "corpus/fixtures/url-shortener/specs/system/url-shortener.slf": "1715c4f2656d1053b423a315ed9ca74a1da613457f287229a7e664be6ca19817",
+    "corpus/views/bad-marker.md": "4b93eea4f0948ca6fdc31ebb90369bdc0f423bca2f8cedb0c7623843b71997ef",
+    "corpus/views/url-shortener-bad-body.md": "6f48cb63e066ddc87fc5cfe47bab5440e3dffc04cecff20abbbde9e51a16f398",
+    "corpus/views/url-shortener-stale.md": "875d859d2cd77296c029b0372a1dda386500305a9734bbf449b5b7049cbe6e89",
+    "corpus/views/url-shortener.md": "a56e40a4e5ded514c8084cb4dcadc5394e406f1f37a009f816ed312b8e804b2e"
+  },
+  "suite": "specd.cli@6",
+  "suite_hash": "da8771380db8b8f5a798649a19aed0a30b96d6161fb0c8c1789b785584249161"
+}

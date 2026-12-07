@@ -78,6 +78,12 @@ class NewTest(unittest.TestCase):
             with self.assertRaises(ScaffoldError):
                 quiet(new, Path(other), "Nope")
 
+    def test_new_rejects_a_title_with_a_feature_number(self):
+        with self.assertRaises(ScaffoldError) as ctx:
+            quiet(new, self.root, "003-demo")
+        self.assertIn("must not start with a feature number", str(ctx.exception))
+        self.assertFalse((self.root / "specs/001-003-demo").exists())
+
     def test_slugify(self):
         self.assertEqual(slugify("Spec-Driven Development!"), "spec-driven-development")
         self.assertEqual(slugify("  "), "feature")
@@ -87,7 +93,7 @@ class StatusTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        self.directory = project(self.root)
+        self.directory = project(self.root, status="draft")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -105,6 +111,33 @@ class StatusTest(unittest.TestCase):
     def test_unknown_feature_rejected(self):
         with self.assertRaises(ScaffoldError):
             quiet(set_status, self.root, "009-nope", "tasked")
+
+    def test_accepted_requires_a_clean_check(self):
+        with tempfile.TemporaryDirectory() as other:
+            root = Path(other)
+            quiet(init, root)
+            quiet(new, root, "Demo")
+            with self.assertRaises(ScaffoldError) as ctx:
+                quiet(set_status, root, "001-demo", "accepted")
+            self.assertIn("refusing accepted", str(ctx.exception))
+            self.assertIn(
+                "status: draft",
+                (root / "specs/001-demo/spec.md").read_text(encoding="utf-8"),
+            )
+
+    def test_accepted_force_keeps_the_errors_visible(self):
+        with tempfile.TemporaryDirectory() as other:
+            root = Path(other)
+            text = io.StringIO()
+            with redirect_stdout(text):
+                quiet(init, root)
+                quiet(new, root, "Demo")
+                set_status(root, "001-demo", "accepted", force=True)
+            self.assertIn("forced: accepted with", text.getvalue())
+            self.assertIn(
+                "status: accepted",
+                (root / "specs/001-demo/spec.md").read_text(encoding="utf-8"),
+            )
 
 
 if __name__ == "__main__":

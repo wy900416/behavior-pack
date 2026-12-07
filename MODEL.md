@@ -208,6 +208,9 @@ behaviors:
   `examples/*.yaml` files are no longer used.
 - `since` is the pack version that introduced the behavior; tests and corpus are
   frozen against it.
+- `requirements` is SDD metadata and is stripped from the frozen pack snapshot.
+  A frozen suite proves behavior, not FR coverage; use the live `spec.md` /
+  `behaviors.yaml` and `bp spec trace` for the FR → BEH → TR matrix.
 - The pack version increments when any behavior, example, invariant, comparator,
   state, environment, or outcome entry changes.
 - `boundary` must point to an existing `boundary@version`; a dangling version →
@@ -352,6 +355,9 @@ A test record:
   implementation**. Use a different agent/model to avoid self-confirmation.
 - Tests are frozen per `pack@version` and checked in; do not generate them at
   runtime (otherwise expectations can be silently changed).
+- A suite is self-contained: `requires` records every fixture copied into the
+  suite (with a hash) and `.bp-root` fixes the repository-root marker. A missing
+  fixture is a harness error, not a behavior diff.
 - Changing a test must be authorized by a behavior-pack diff: the `change` field
   points at `changes/<id>.yaml`. Tests changing while behavior does not =
   weakening the oracle → block.

@@ -1,0 +1,8 @@
+change: CHG-6
+pack: specd/cli@6
+boundary: specd@1
+behaviors: [BEH-SPECD-001, BEH-SPECD-002, BEH-SPECD-003, BEH-SPECD-004, BEH-SPECD-005, BEH-SPECD-006, BEH-SPECD-007, BEH-SPECD-008, BEH-SPECD-009, BEH-SPECD-010, BEH-SPECD-011, BEH-SPECD-012]
+reason: package the frozen suite as a self-contained oracle (bundle every declared fixture and record requires/hashes); no behavior change
+owner: yukun-wang
+status: accepted
+declared_at: 2026-12-07

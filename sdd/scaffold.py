@@ -13,6 +13,7 @@ from sdd.model import (
     ArtifactError,
     discover_features,
     read_text,
+    split_front_matter,
 )
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
@@ -115,10 +116,20 @@ def new(
     root = root.resolve()
     if not (root / "specs" / "constitution.md").is_file():
         raise ScaffoldError(f"{root}/specs/constitution.md is missing (run `bp spec init`)")
+    if re.match(r"^\s*\d+\s*[-_:.]\s*", title) or re.fullmatch(r"\s*\d+\s*", title):
+        raise ScaffoldError(
+            "title must not start with a feature number; "
+            "use e.g. 'demo', not '003-demo'"
+        )
     number = _next_number(root)
     if number > 999:
         raise ScaffoldError("feature numbers are limited to three digits (999)")
     slug = slugify(slug or title)
+    if re.match(r"^\d+[-_]", slug):
+        raise ScaffoldError(
+            "slug must not start with a feature number; "
+            "the tool allocates the numeric prefix"
+        )
     feature_id = f"{number:03d}-{slug}"
     directory = root / "specs" / feature_id
     if directory.exists() and not force:
@@ -178,7 +189,22 @@ def _set_roadmap_status(root: Path, feature_id: str, status: str) -> bool:
     return changed
 
 
-def set_status(root: Path, feature_id: str, status: str) -> Path:
+STATUS_ORDER = ("draft", "specified", "planned", "tasked", "implemented", "accepted")
+
+
+def _accepted_errors(report) -> list[str]:
+    messages = [issue.message for issue in report.features[0].issues if issue.level == "error"]
+    for group in (report.constitution_issues, report.roadmap_issues):
+        messages += [issue.message for issue in group if issue.level == "error"]
+    return messages
+
+
+def set_status(
+    root: Path,
+    feature_id: str,
+    status: str,
+    force: bool = False,
+) -> Path:
     root = root.resolve()
     status = status.casefold()
     if status not in STATUSES:
@@ -196,8 +222,40 @@ def set_status(root: Path, feature_id: str, status: str) -> Path:
     if not spec.is_file():
         raise ScaffoldError(f"{spec} is missing")
     text = read_text(spec)
+    meta, _ = split_front_matter(text, where=str(spec))
+    current = str(meta.get("status") or "")
+    if current in STATUS_ORDER and status in STATUS_ORDER:
+        if STATUS_ORDER.index(status) < STATUS_ORDER.index(current) and not force:
+            raise ScaffoldError(
+                f"refusing to move {current} -> {status} backwards; pass --force"
+            )
+
+    roadmap = root / "specs" / "roadmap.md"
+    roadmap_text = roadmap.read_text(encoding="utf-8") if roadmap.is_file() else None
     spec.write_text(_set_spec_status(text, status), encoding="utf-8", newline="\n")
     _set_roadmap_status(root, directory.name, status)
+
+    if status == "accepted":
+        from sdd.check import CheckError, check_root
+
+        try:
+            report = check_root(root, [directory.name])
+        except CheckError as exc:
+            spec.write_text(text, encoding="utf-8", newline="\n")
+            if roadmap_text is not None:
+                roadmap.write_text(roadmap_text, encoding="utf-8", newline="\n")
+            raise ScaffoldError(f"refusing accepted: {exc}") from exc
+        if report.errors:
+            messages = _accepted_errors(report)
+            if not force:
+                spec.write_text(text, encoding="utf-8", newline="\n")
+                if roadmap_text is not None:
+                    roadmap.write_text(roadmap_text, encoding="utf-8", newline="\n")
+                first = messages[0] if messages else "see `bp spec check`"
+                raise ScaffoldError(
+                    f"refusing accepted: {report.errors} error(s); first: {first}"
+                )
+            print(f"forced: accepted with {report.errors} error(s)")
     print(f"{directory.name}: status -> {status}")
     return directory
 

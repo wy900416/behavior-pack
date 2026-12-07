@@ -1,5 +1,6 @@
 import copy
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,7 @@ from engine.frozen import (
     load_suite,
     run_suite,
 )
+from engine.frozen.suite import ROOT_MARKER
 from engine.frozen.runner import main as run_main
 from engine.validate import load_yaml
 
@@ -40,7 +42,7 @@ class FrozenSuiteTest(unittest.TestCase):
         out, manifest = self.make_suite()
         self.assertEqual(set(manifest["files"]), set(FILES))
         suite = load_suite(out)
-        self.assertEqual(suite.suite_id, "specd.cli@5")
+        self.assertEqual(suite.suite_id, "specd.cli@6")
         self.assertEqual(len(suite.cases), 25)
         self.assertEqual(len(suite.traces), 25)
         self.assertEqual(len(suite.behavior_ids), 12)
@@ -52,7 +54,7 @@ class FrozenSuiteTest(unittest.TestCase):
             self.boundary, self.pack, self.corpus, out,
             root=self.repo, created_at="2026-12-04T00:00:00+00:00",
         )
-        checked_in = load_suite(self.repo / "tests/frozen/specd.cli@5")
+        checked_in = load_suite(self.repo / "tests/frozen/specd.cli@6")
         self.assertEqual(manifest["suite_hash"], checked_in.manifest["suite_hash"])
         pack_doc = json.loads((out / "pack.json").read_text())
         self.assertFalse(any("requirements" in b for b in pack_doc["behaviors"]))
@@ -112,6 +114,45 @@ class FrozenSuiteTest(unittest.TestCase):
         self.assertEqual(result.cases, 25)
         self.assertEqual(result.failures, ())
 
+    def test_suite_bundles_every_declared_fixture(self):
+        out, manifest = self.make_suite()
+        self.assertIn(ROOT_MARKER, manifest["requires"])
+        self.assertIn(
+            "corpus/fixtures/url-shortener/specs/system/url-shortener.slf",
+            manifest["requires"],
+        )
+        self.assertNotIn("corpus/fixtures/nope", manifest["requires"])
+        copied = self.root / "copied-suite"
+        shutil.copytree(out, copied)
+        suite = load_suite(copied)
+        result = run_suite(suite, self.source)
+        self.assertEqual(result.failures, ())
+
+    def test_missing_bundled_fixture_is_a_hard_error(self):
+        out, manifest = self.make_suite()
+        copied = self.root / "missing-suite"
+        shutil.copytree(out, copied)
+        victim = copied / "corpus/views/url-shortener.md"
+        victim.unlink()
+        with self.assertRaises(SuiteError) as ctx:
+            load_suite(copied)
+        self.assertIn("missing fixture", str(ctx.exception))
+
+    def test_tampered_bundled_fixture_is_rejected(self):
+        out, manifest = self.make_suite()
+        victim = out / "corpus/views/url-shortener.md"
+        victim.write_text(victim.read_text(encoding="utf-8") + "tamper\n", encoding="utf-8")
+        with self.assertRaises(SuiteError) as ctx:
+            load_suite(out)
+        self.assertIn("fixture hash", str(ctx.exception))
+
+    def test_old_suite_without_requires_still_runs(self):
+        suite = load_suite(self.repo / "tests/frozen/specd.cli@5")
+        self.assertEqual(suite.requires, {})
+        self.assertEqual(suite.resolve_root(self.repo), self.repo)
+        result = run_suite(suite, self.source, root=self.repo)
+        self.assertEqual(result.failures, ())
+
     def test_run_detects_a_regression(self):
         out, _ = self.make_suite()
         suite = load_suite(out)
@@ -129,7 +170,7 @@ class FrozenSuiteTest(unittest.TestCase):
         self.assertEqual(run_main([str(out), "--source", str(self.source), "--root", str(self.repo)]), 0)
 
     def test_checked_in_suites_exist_and_run(self):
-        for version in ("specd.cli@1", "specd.cli@2", "specd.cli@3", "specd.cli@4", "specd.cli@5"):
+        for version in ("specd.cli@1", "specd.cli@2", "specd.cli@3", "specd.cli@4", "specd.cli@5", "specd.cli@6"):
             checked_in = self.repo / "tests/frozen" / version
             if not checked_in.is_dir():
                 self.skipTest(f"{version} not generated yet")

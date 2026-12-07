@@ -20,7 +20,7 @@ clock is real but confined to one normalized JSON field.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `bp check --feature 002-specd-seam` → clean check traces; frozen suite `@5` 25/25 |
+| FR-001 | `bp check --feature 002-specd-seam` → clean check traces; frozen suite `@6` 25/25 |
 | FR-002 | `bp check --feature 002-specd-seam` → block lines match on stderr, exit 1 |
 | FR-003 | `bp check --feature 002-specd-seam` → exit 2 and `--allow-empty` exit 0 |
 | FR-004 | `bp check --feature 002-specd-seam` → sha256 line exact; `TR-0025` proves the same digest over a reordered fixture |
@@ -38,8 +38,8 @@ clock is real but confined to one normalized JSON field.
 | Criterion | Evidence |
 |---|---|
 | SC-001 | `bp check --feature 002-specd-seam` → `25 clean`, exit 0 |
-| SC-002 | `python3 -m engine.frozen run tests/frozen/specd.cli@5 --source legacy/specd/specd.py` → `25/25 case(s) pass` |
-| SC-003 | `ledger/2026-12-05-regen3/eval.json` → both implementations 24/24 at pack@4; `bp diff --suite tests/frozen/specd.cli@5 --impl a=... --impl b=...` → both 25/25, ambiguity 0.000 |
+| SC-002 | `python3 -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py` → `25/25 case(s) pass` |
+| SC-003 | `ledger/2026-12-05-regen3/eval.json` → both implementations 24/24 at pack@4; `bp diff --suite tests/frozen/specd.cli@6 --impl a=... --impl b=...` → both 25/25, ambiguity 0.000 |
 | SC-004 | `bp spec trace 002-specd-seam` → all 12 requirements complete with behavior + trace; 3/3 outcome classes covered |
 
 ## Commands
@@ -48,8 +48,8 @@ clock is real but confined to one normalized JSON field.
 bp spec check 002-specd-seam
 bp spec trace 002-specd-seam
 bp check --feature 002-specd-seam
-bp freeze --feature 002-specd-seam --out tests/frozen/specd.cli@5
-python3 -m engine.frozen run tests/frozen/specd.cli@5 \
+bp freeze --feature 002-specd-seam --out tests/frozen/specd.cli@6
+python3 -m engine.frozen run tests/frozen/specd.cli@6 \
   --source legacy/specd/specd.py
 ```
 

@@ -29,9 +29,14 @@ class RunResult:
         return not self.failures
 
 
-def run_suite(suite: Suite, source: str | Path, root: str | Path = ".") -> RunResult:
+def run_suite(
+    suite: Suite,
+    source: str | Path,
+    root: str | Path | None = None,
+) -> RunResult:
     selected = [suite.trace(case.trace) for case in suite.cases]
-    actuals = run_cli(source, selected, root)
+    base = suite.resolve_root(root)
+    actuals = run_cli(source, selected, base)
     comparators = suite.boundary["comparators"]
     failures: list[Failure] = []
     for case in suite.cases:
@@ -46,7 +51,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a frozen suite against an implementation.")
     parser.add_argument("suite")
     parser.add_argument("--source", required=True)
-    parser.add_argument("--root", default=".", help="repository root for relative corpus paths")
+    parser.add_argument(
+        "--root",
+        default=None,
+        help="directory containing the declared fixtures (default: the suite directory when self-contained)",
+    )
     args = parser.parse_args(argv)
 
     try:

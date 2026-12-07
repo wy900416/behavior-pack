@@ -100,7 +100,7 @@ def cmd_prompt(args) -> int:
 
 
 def cmd_status(args) -> int:
-    set_status(_root(args.root), args.feature, args.status)
+    set_status(_root(args.root), args.feature, args.status, force=args.force)
     return 0
 
 
@@ -154,6 +154,10 @@ def build_parser() -> argparse.ArgumentParser:
     status.add_argument("feature", metavar="FEATURE")
     status.add_argument("status", choices=STATUSES)
     status.add_argument("--root", default=DEFAULT_ROOT)
+    status.add_argument(
+        "--force", action="store_true",
+        help="allow a backwards move or an accepted status with check errors",
+    )
     status.set_defaults(func=cmd_status)
     return parser
 

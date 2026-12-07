@@ -81,8 +81,8 @@ stderr, so that a script can distinguish a usage error from a blocked store.
 | ID | Criterion | How verified |
 |---|---|---|
 | SC-001 | All 25 corpus traces reproduce exactly under the declared comparators. | `python3 -m engine.check` exits 0 with `25 clean` |
-| SC-002 | The frozen suite at `tests/frozen/specd.cli@5` passes 25/25 against the pinned implementation. | `python3 -m engine.frozen run tests/frozen/specd.cli@5 --source legacy/specd/specd.py` |
-| SC-003 | Two independently written implementations agree on all 25 cases (ambiguity 0.000), including the reordered-record hash trace `TR-0025`. | `ledger/2026-12-05-regen3/eval.json` (24 cases at pack@4) and `bp diff --suite tests/frozen/specd.cli@5 --impl a=... --impl b=...` (25 cases at pack@5) |
+| SC-002 | The frozen suite at `tests/frozen/specd.cli@6` passes 25/25 against the pinned implementation. | `python3 -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py` |
+| SC-003 | Two independently written implementations agree on all 25 cases (ambiguity 0.000), including the reordered-record hash trace `TR-0025`. | `ledger/2026-12-05-regen3/eval.json` (24 cases at pack@4) and `bp diff --suite tests/frozen/specd.cli@6 --impl a=... --impl b=...` (25 cases at pack@6) |
 | SC-004 | Every behavior has at least one corpus trace, and every declared outcome class (success, blocked, usage-error) is covered. | `bp spec trace 002-specd-seam` (12/12 complete) and `python3 -m engine.reconcile ...` |
 
 ## Non-goals

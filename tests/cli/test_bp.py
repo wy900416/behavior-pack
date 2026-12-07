@@ -24,7 +24,7 @@ class BpCheckTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         report = json.loads(out)
         self.assertEqual(report["summary"]["clean"], 25)
-        self.assertEqual(report["pack"], "specd/cli@5")
+        self.assertEqual(report["pack"], "specd/cli@6")
 
     def test_known_deviation_uses_default_ledger(self):
         rows = [json.loads(line) for line in (REPO / "specs/002-specd-seam/corpus.jsonl").read_text().splitlines()]
@@ -119,7 +119,7 @@ class BpRegenTest(unittest.TestCase):
         code, out, _ = run("regen")
         self.assertEqual(code, 0)
         self.assertIn("BEH-SPECD-001", out)
-        self.assertIn("tests/frozen/specd.cli@5", out)
+        self.assertIn("tests/frozen/specd.cli@6", out)
         self.assertNotIn("tools/specd.py", out)
 
 
@@ -129,15 +129,15 @@ class BpAcceptTest(unittest.TestCase):
             ledger = Path(tmp) / "accept.md"
             code, out, err = run(
                 "accept",
-                "--old", "tests/frozen/specd.cli@4",
-                "--new", "tests/frozen/specd.cli@5",
-                "--change", "changes/CHG-5.yaml",
+                "--old", "tests/frozen/specd.cli@5",
+                "--new", "tests/frozen/specd.cli@6",
+                "--change", "changes/CHG-6.yaml",
                 "--ledger", str(ledger),
             )
             self.assertEqual(code, 0, err)
             text = ledger.read_text(encoding="utf-8")
-            self.assertIn("Accept CHG-5", text)
-            self.assertIn("specd.cli@5", text)
+            self.assertIn("Accept CHG-6", text)
+            self.assertIn("specd.cli@6", text)
             self.assertIn("audit: 0 errors", text)
 
     def test_accept_rejects_a_proposed_change(self):
@@ -173,7 +173,7 @@ class BpRootTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         report = json.loads(out)
         self.assertEqual(report["summary"]["clean"], 25)
-        self.assertEqual(report["pack"], "specd/cli@5")
+        self.assertEqual(report["pack"], "specd/cli@6")
 
     def test_freeze_another_root(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -183,7 +183,7 @@ class BpRootTest(unittest.TestCase):
             code, stdout, err = run("freeze", "--root", str(root), "--out", str(out_dir))
             self.assertEqual(code, 0, err)
             self.assertTrue((out_dir / "manifest.json").is_file())
-            self.assertIn("specd.cli@5", stdout)
+            self.assertIn("specd.cli@6", stdout)
 
     def test_root_without_the_feature_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -204,7 +204,7 @@ class BpMergeTest(unittest.TestCase):
             code, stdout, err = run("freeze", "--feature", "002-specd-seam", "--out", str(out))
             self.assertEqual(code, 0, err)
             self.assertTrue((out / "manifest.json").is_file())
-            self.assertIn("specd.cli@5", stdout)
+            self.assertIn("specd.cli@6", stdout)
             pack_doc = json.loads((out / "pack.json").read_text())
             boundary_doc = json.loads((out / "boundary.json").read_text())
             self.assertNotIn("source", pack_doc)

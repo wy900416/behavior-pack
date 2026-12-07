@@ -243,7 +243,7 @@ def load_corpus(
         for trace in traces:
             for rel in trace.state_paths:
                 if not (Path(root) / rel).exists():
-                    errors.append(f"trace {trace.id}: state path {rel!r} does not exist under {root}")
+                    errors.append(f"trace {trace.id}: missing fixture: {rel!r} (under {root})")
 
     if errors:
         raise CorpusError(errors)

@@ -1,6 +1,6 @@
 {
   "source": "legacy/specd/specd.py",
-  "suite": "specd.cli@5",
+  "suite": "specd.cli@6",
   "total": 9,
   "killed": 9,
   "survived": 0,

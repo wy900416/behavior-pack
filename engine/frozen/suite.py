@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
@@ -12,6 +12,9 @@ from engine.corpus import CorpusError, Trace, load_corpus
 
 GENERATOR = "engine.frozen.generator@1"
 FILES = ("boundary.json", "pack.json", "cases.json", "corpus.jsonl")
+# A self-contained suite carries a root marker so the implementation's
+# repository-root detection still resolves repo-relative paths from the suite.
+ROOT_MARKER = ".bp-root"
 
 
 class SuiteError(ValueError):
@@ -50,6 +53,8 @@ def suite_hash(manifest: dict) -> str:
         "generator": manifest["generator"],
         "files": manifest["files"],
     }
+    if manifest.get("requires"):
+        body["requires"] = manifest["requires"]
     return sha256_text(canonical_json(body))
 
 
@@ -68,10 +73,29 @@ class Suite:
     pack: dict
     cases: tuple[Case, ...]
     traces: tuple[Trace, ...]
+    requires: dict[str, str] = field(default_factory=dict)
 
     @property
     def suite_id(self) -> str:
         return self.manifest["suite"]
+
+    def resolve_root(self, root: str | Path | None = None) -> Path:
+        """The directory the implementation runs in.
+
+        A self-contained suite defaults to its own directory; an explicit root
+        must contain every declared fixture. Older suites (no `requires`) keep
+        the historical default of the current directory.
+        """
+        if root is None:
+            return self.path if self.requires else Path(".")
+        base = Path(root).resolve()
+        missing = [
+            rel for rel in (self.requires or {})
+            if rel != ROOT_MARKER and not (base / rel).is_file()
+        ]
+        if missing:
+            raise SuiteError([f"missing fixture: {rel} (under {base})" for rel in sorted(missing)])
+        return base
 
     def trace(self, trace_id: str) -> Trace:
         for trace in self.traces:
@@ -121,6 +145,29 @@ def load_suite(path: str | Path) -> Suite:
             errors.append(f"{root}: missing {name}")
         elif sha256_file(file_path) != files[name]:
             errors.append(f"{root}/{name}: sha256 does not match the manifest")
+
+    requires = manifest.get("requires")
+    if requires is None:
+        requires = {}
+    elif not isinstance(requires, dict):
+        errors.append(f"{root}/manifest.json: `requires` must be a mapping")
+        requires = {}
+    else:
+        for relative, digest in sorted(requires.items()):
+            if not isinstance(relative, str) or not relative or not isinstance(digest, str):
+                errors.append(f"{root}/manifest.json: invalid requires entry {relative!r}")
+                continue
+            candidate = Path(relative)
+            if candidate.is_absolute() or ".." in candidate.parts:
+                errors.append(f"{root}/manifest.json: unsafe requires path {relative!r}")
+                continue
+            fixture = root / relative
+            if not fixture.is_file():
+                errors.append(f"{root}: missing fixture: {relative}")
+            elif sha256_file(fixture) != digest:
+                errors.append(f"{root}/{relative}: fixture hash does not match the manifest")
+        if requires and ROOT_MARKER not in requires:
+            errors.append(f"{root}/manifest.json: self-contained suite needs {ROOT_MARKER!r}")
     if errors:
         raise SuiteError(errors)
 
@@ -181,4 +228,4 @@ def load_suite(path: str | Path) -> Suite:
 
     if errors:
         raise SuiteError(errors)
-    return Suite(root, manifest, boundary, pack, tuple(cases), tuple(traces))
+    return Suite(root, manifest, boundary, pack, tuple(cases), tuple(traces), requires)

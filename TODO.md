@@ -160,7 +160,7 @@ temporary `pack@2`.
 - [x] **B-051 Keep frozen suites reproducible** — strip behavior `requirements`
   (SDD metadata) from the frozen pack snapshot, like `source`/`entry`. A fresh
   freeze of the live contract reproduced `specd.cli@4` at the time and now
-  reproduces `specd.cli@5`; `build_kit.py` gained `--suite` so rounds 2 and 3
+  reproduces `specd.cli@6`; `build_kit.py` gained `--suite` so rounds 2 and 3
   can be rebuilt from their snapshots.
   **Done when:** a live freeze hash equals the current suite, and `build_kit.py --suite`
   rebuilds the round-2 (20 training) and round-3 (21 training) kits.
@@ -169,7 +169,7 @@ temporary `pack@2`.
 tasked → implemented → accepted) and its evidence resolves through the same
 feature's behavior contract, corpus, and frozen suite.
 **Achieved:** `bp spec check` → 1 accepted feature, 0 errors; `bp spec trace` →
-12/12 requirements complete; full suite 249 tests.
+12/12 requirements complete; full suite 259 tests.
 
 ## P5 — Review hardening (2026-12-07)
 
@@ -190,7 +190,7 @@ feature's behavior contract, corpus, and frozen suite.
   (25 cases); the `canon` sort-key mutation is now killed. Both independent
   implementations pass 25/25 (`ledger/2026-12-07-accept-CHG-5.md`).
 - [x] **B-057 Mutation runner** — `engine/mutation.py` + `mutations/specd.yaml`:
-  nine declarative mutants, all killed by `specd.cli@5` (score 1.0); the
+  nine declarative mutants, all killed by `specd.cli@6` (score 1.0); the
   `canon` sort-key mutant is killed only by the new `TR-0025`. `bp metrics
   --mutants` reports the score; evidence in `ledger/2026-12-07-mutation-specd.json`.
 - [x] **B-058 Distribution and CI** — `pyproject.toml` exposes the `bp` console
@@ -202,11 +202,30 @@ feature's behavior contract, corpus, and frozen suite.
 - [x] **B-060 Cross-OS determinism** — `.gitattributes` pins LF; frozen/report
   writes use `newline="\n"`; the runner forces UTF-8; the vendored seam renders
   diagnostics with `/`; CI matrix covers Ubuntu/Windows/macOS × Python 3.10/3.13.
-  Linux gates stay 25/25, 9/9, 249 tests; see `ledger/2026-12-07-posix-portability.md`.
+  Linux gates stay 25/25, 9/9, 259 tests; see `ledger/2026-12-07-posix-portability.md`.
 - [x] **B-061 Record the first Windows/macOS CI run** — run
   [47815772858](https://github.com/wy900416/behavior-pack/actions/runs/47815772858)
   passed all six jobs (Ubuntu/Windows/macOS × Python 3.10/3.13), including the LF
   and freeze-reproducibility assertions.
+
+- [x] **B-062 Make the frozen suite self-contained** — `bp freeze` expands
+  every trace's `state.paths`, copies the fixtures into the suite, records
+  `requires` hashes and a `.bp-root` marker, and the runner defaults to the suite
+  directory. A copied `specd.cli@6` runs 25/25; a deleted fixture reports
+  `missing fixture: ...` (exit 2), not a regression. `CHG-6`/pack@6 froze @6;
+  @5 stays as the historical pre-bundle suite. Evidence:
+  `ledger/2026-12-07-oracle-and-gates.md`.
+- [x] **B-063 Gate `accepted` on a clean check** — `bp spec status ... accepted`
+  now runs `bp spec check` for that feature first; errors refuse the move and
+  restore the previous spec/roadmap, while `--force` records
+  `forced: accepted with N error(s)`. Backwards moves also require `--force`.
+  Evidence: `ledger/2026-12-07-oracle-and-gates.md`.
+- [x] **B-064 Reject a feature number in `bp spec new`'s title** — `bp spec new
+  003-demo` now fails with a clear message instead of creating `001-003-demo`.
+  Evidence: `ledger/2026-12-07-oracle-and-gates.md`.
+- [x] **B-065 Document the `requirements` stripping tradeoff** — WORKFLOW and
+  MODEL now state that a frozen suite proves behavior, not FR coverage; use
+  `bp spec trace` for the matrix.
 
 ## Blockers (need a human decision)
 

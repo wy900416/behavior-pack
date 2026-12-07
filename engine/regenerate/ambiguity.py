@@ -104,13 +104,14 @@ class AmbiguityReport:
 def compare_implementations(
     suite: Suite,
     implementations: dict[str, str | Path],
-    root: str | Path = ".",
+    root: str | Path | None = None,
 ) -> AmbiguityReport:
     if len(implementations) < 2:
         raise AmbiguityError("need at least two implementations to measure ambiguity")
+    base = suite.resolve_root(root)
     selected = [suite.trace(case.trace) for case in suite.cases]
     actuals = {
-        name: run_cli(path, selected, root)
+        name: run_cli(path, selected, base)
         for name, path in implementations.items()
     }
     comparators = suite.boundary["comparators"]

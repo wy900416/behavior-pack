@@ -107,7 +107,7 @@ class PromptStatusCliTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        project(self.root)
+        project(self.root, status="draft")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -122,6 +122,35 @@ class PromptStatusCliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("status -> tasked", out)
         self.assertIn("status: tasked", (self.root / "specs/001-demo/spec.md").read_text())
+
+    def test_accepted_refuses_an_incomplete_feature(self):
+        with tempfile.TemporaryDirectory() as other:
+            root = Path(other)
+            run("init", "--root", str(root))
+            run("new", "Demo", "--root", str(root))
+            code, _, err = run("status", "001-demo", "accepted", "--root", str(root))
+            self.assertEqual(code, 2)
+            self.assertIn("refusing accepted", err)
+            self.assertIn("status: draft", (root / "specs/001-demo/spec.md").read_text(encoding="utf-8"))
+
+    def test_accepted_force_records_that_it_was_forced(self):
+        with tempfile.TemporaryDirectory() as other:
+            root = Path(other)
+            run("init", "--root", str(root))
+            run("new", "Demo", "--root", str(root))
+            code, out, _ = run("status", "001-demo", "accepted", "--force", "--root", str(root))
+            self.assertEqual(code, 0)
+            self.assertIn("forced: accepted with", out)
+            self.assertIn("status: accepted", (root / "specs/001-demo/spec.md").read_text(encoding="utf-8"))
+
+    def test_backwards_transition_requires_force(self):
+        code, _, err = run("status", "001-demo", "accepted", "--root", str(self.root))
+        self.assertEqual(code, 0, err)
+        code, _, err = run("status", "001-demo", "specified", "--root", str(self.root))
+        self.assertEqual(code, 2)
+        self.assertIn("backwards", err)
+        code, _, _ = run("status", "001-demo", "specified", "--force", "--root", str(self.root))
+        self.assertEqual(code, 0)
 
 
 class ScaffoldCliTest(unittest.TestCase):

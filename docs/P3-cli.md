@@ -21,7 +21,7 @@ proposed scope without blocking; `--today` pins the known-deviation expiry revie
 
 ```bash
 ./cli/bp diff --impl a=legacy/specd/specd.py --impl b=/tmp/impl-b.py
-./cli/bp diff --suite tests/frozen/specd.cli@5 --format markdown \
+./cli/bp diff --suite tests/frozen/specd.cli@6 --format markdown \
   --impl a=... --impl b=...
 ```
 
@@ -40,8 +40,8 @@ implementer, then use `bp diff` or `engine.frozen run` to evaluate.
 ## 4. `bp accept`
 
 ```bash
-./cli/bp accept --old tests/frozen/specd.cli@4 --new tests/frozen/specd.cli@5 \
-  --change changes/CHG-5.yaml --dry-run
+./cli/bp accept --old tests/frozen/specd.cli@5 --new tests/frozen/specd.cli@6 \
+  --change changes/CHG-6.yaml --dry-run
 ```
 
 Audits the old → new suite change against an accepted `changes/<id>.yaml`. On success writes an

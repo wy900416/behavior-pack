@@ -52,5 +52,5 @@ workflow (after the UTF-8 fixture fix) is the verified one.
 ## Upstream patch
 
 `specs/002-specd-seam/runner.yaml` records the patch and the local file hash
-`87e4baab001d6cf297cb60ae68c321235d41cdffec8b4a9404b86c6351bfde4f`. The frozen
+`f38275823220461b2d6fb48f3f2c38de984f514889644bcf9334c1bd3fadf059`. The frozen
 suite remains the oracle; the corpus and `pack@5` were not changed by this patch.

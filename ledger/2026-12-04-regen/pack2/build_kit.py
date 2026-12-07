@@ -26,7 +26,7 @@ sys.path.insert(0, str(REPO))
 
 from engine.frozen import load_suite  # noqa: E402
 from engine.frozen.generator import generate  # noqa: E402
-from engine.frozen.suite import slug  # noqa: E402
+from engine.frozen.suite import ROOT_MARKER, slug  # noqa: E402
 from engine.regenerate.prompt import build_prompt  # noqa: E402
 
 HELD = ("TR-0011", "TR-0016", "TR-0020")
@@ -106,8 +106,19 @@ def build(target: Path, suite_path: Path | None = None) -> dict:
     target.mkdir(parents=True)
     (target / "corpus").mkdir()
 
-    for sub in ("fixtures", "views", "baselines"):
-        shutil.copytree(REPO / "corpus" / sub, target / "corpus" / sub)
+    if suite_path is not None and suite.requires:
+        # A self-contained suite declares exactly which fixtures the traces
+        # need; copy those instead of relying on a hand-maintained corpus/ copy.
+        for relative in sorted(suite.requires):
+            if relative == ROOT_MARKER:
+                continue
+            source = suite.path / relative
+            destination = target / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+    else:
+        for sub in ("fixtures", "views", "baselines"):
+            shutil.copytree(REPO / "corpus" / sub, target / "corpus" / sub)
     (target / "corpus/snapshots").mkdir(exist_ok=True)
 
     (target / "boundary.yaml").write_text(

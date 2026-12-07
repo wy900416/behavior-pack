@@ -169,7 +169,7 @@ class CorpusLoaderTest(unittest.TestCase):
         (self.root / "fixtures" / "a").rmdir()
         with self.assertRaises(CorpusError) as ctx:
             self.load(check_paths=True, root=self.root)
-        self.assertIn("does not exist", str(ctx.exception))
+        self.assertIn("missing fixture", str(ctx.exception))
 
     def test_paths_need_a_read_only_store(self):
         boundary = make_boundary(state={"db": {"mode": "inside"}})

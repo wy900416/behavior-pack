@@ -1,0 +1,15 @@
+digest/2 sha256:c9a4a4086b957722c3f8a62ccc462b3f6230c970512540ff8215f26929a2b9c6 specs:1
+url-shortener	asm|ASM-001|Links live in memory and are lost on restart|POC simplification\; the cheapest store|low|no|before production
+url-shortener	asm|ASM-002|Only http and https URLs are accepted|The source says link\; these are the common cases|low|no|first user feedback
+url-shortener	asm|ASM-003|Any team member may create a short link|The source names an internal team, not roles|high|agent (POC)|before production
+url-shortener	ctx|The internal team shares long links in chat and docs. A short code is easier to paste and read. The POC covers one team and one deployment.|custom domains;analytics;public signup;link editing;link expiry
+url-shortener	dec|DEC-001|How to generate a short code|random base62, six characters|simple and enough space for the POC|hash of the URL|true|10k links
+url-shortener	dec|DEC-002|What to do with a duplicate URL|create a new code every time|keeps the create path stateless|reuse the existing code|true|first user feedback
+url-shortener	goal|GOAL-001|a teammate can turn a long link into a short one|A teammate pastes a valid URL and shortens it.|The result contains a short code.|REQ-URL-SHORTENER-001
+url-shortener	goal|GOAL-002|a short link opens the original page|A teammate opens a short link in a browser.|The original page opens.|REQ-URL-SHORTENER-002
+url-shortener	req|REQ-URL-SHORTENER-001|Create a short code|must|user|an absolute http or https URL|the team member shortens it|the response contains a short code|
+url-shortener	req|REQ-URL-SHORTENER-002|Resolve a short link|must|user|an existing short code|someone opens it|the browser reaches the original URL|
+url-shortener	schema|specd/1
+url-shortener	spec|url-shortener|system|poc|validated||internal-tools|2026-12-02|URL Shortener|Short links for a small internal team.
+url-shortener	src|2026-12-02|Build a small URL shortener for our internal team: paste a long link, get a short code, and open the short link to reach the original page.
+url-shortener	val|2026-12-02T09:13:45+08:00|pass|checklists/validate.md@c0204bbef373|1:p,2:p,3:p,4:p(1w),5:p,6:p,7:p,8:p,9:p,10:na|

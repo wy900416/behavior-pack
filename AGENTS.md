@@ -72,6 +72,8 @@ bp metrics --mutants mutations/<seam>.yaml --source <impl>
   that writes CRLF. `tests/frozen/**` hashes are byte-level evidence.
 - A `proposed` change is not a pass. Do not add `--allow-proposed` to CI; accept
   the scope or keep the diff blocking.
+- `accepted` is gated by `bp spec check`; do not use `--force` to bypass a real
+  failure, and never edit a suite without its bundled `requires`.
 - Narrow a known deviation with `traces`/`match`; widening `behaviors` to make a
   difference disappear is the same weakening in a different file.
 - If a requirement is ambiguous, stop and ask; do not invent an interpretation.

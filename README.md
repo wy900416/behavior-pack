@@ -66,7 +66,7 @@ bp spec trace 002-specd-seam
 bp check --feature 002-specd-seam
 
 # frozen oracle
-python3 -m engine.frozen run tests/frozen/specd.cli@5 \
+python3 -m engine.frozen run tests/frozen/specd.cli@6 \
   --source legacy/specd/specd.py
 
 # framework tests
@@ -97,7 +97,7 @@ specs/
     validation.md                 evidence rows only
 corpus/
   fixtures/ views/ baselines/     shared fixture inputs (stable paths)
-tests/frozen/specd.cli@5/         immutable frozen suite
+tests/frozen/specd.cli@6/         immutable frozen suite
 changes/CHG-*.yaml                declared change scopes
 ledger/                           evidence, known deviations, experiments
 legacy/specd/                     vendored implementation for the example
@@ -205,6 +205,10 @@ The full walkthrough, formats, and command reference are in
 - **Round 4 (pack@5)** closes the `hash-order-independent` gap: `TR-0025` hashes a
   reordered fixture, `CHG-5` audits @4 → @5, and both independent implementations
   pass 25/25 (`ledger/2026-12-07-accept-CHG-5.md`).
+- **Round 5 (pack@6)** makes the suite self-contained: every declared fixture is
+  copied into `specd.cli@6` with `requires` hashes; a copied suite runs 25/25,
+  and a missing fixture is a distinct error (`CHG-6`,
+  `ledger/2026-12-07-accept-CHG-6.md`).
 - **Mutation check** passed: 9 declarative mutants, 9 killed (`mutation_score`
   1.0); the canonical-sort mutant is killed by `TR-0025`
   (`ledger/2026-12-07-mutation-specd.json`).
