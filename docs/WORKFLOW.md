@@ -80,6 +80,7 @@ export PATH="$PWD/cli:$PATH"   # or run ./cli/bp explicitly
 bp spec check                  # SDD: 0 errors
 bp spec trace 002-specd-seam   # 12/12 requirements complete
 bp check --feature 002-specd-seam
+bp reconcile --feature 002-specd-seam
 bp freeze --feature 002-specd-seam --out /tmp/specd.cli@6-copy   # optional
 python3 -m engine.frozen run tests/frozen/specd.cli@6 \
   --source legacy/specd/specd.py
@@ -222,6 +223,7 @@ evidence; an executable feature should prefer the engine command.
 ```bash
 bp check [--feature 002-specd-seam]        # run the corpus against the implementation
 bp check --actuals actuals.jsonl           # recorded observations instead of --source
+bp reconcile [--feature 002-specd-seam]    # declarations vs source + corpus
 bp diff --impl a=... --impl b=...           # pairwise regeneration divergence
 bp regen                                    # emit the pack-only regeneration prompt
 bp freeze --feature 002-specd-seam          # write tests/frozen/specd.cli@6
@@ -235,6 +237,10 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   `--boundary/--pack/--corpus/--source` override it. Every behavior command
   takes `--root`, so the same checkout can verify another project:
   `bp check --root /path/to/project --feature 001-add-csv-export`.
+- `bp reconcile` complements `bp check`: check compares recorded observations,
+  while reconcile catches declared commands, outcomes, behaviors, and stores
+  that have no implementation or corpus coverage. It scans the source's
+  argparse command choices and exits 1 on inconsistencies.
 - Exit codes: `0` clean or accepted-scope diffs only, `1` regression or an
   unaccepted `declared change` (`--allow-proposed` relaxes the latter for a
   preview), `2` unusable input.
@@ -334,6 +340,7 @@ mechanical verdict.
 - run: bp spec check
 - run: python3 -m unittest discover -s tests -t .
 - run: bp check --feature 002-specd-seam
+- run: bp reconcile --feature 002-specd-seam
 ```
 
 `--strict` promotes warnings (for example a task without a file path) to a

@@ -80,6 +80,30 @@ class BpCheckTest(unittest.TestCase):
         self.assertEqual(report["summary"]["regression"], 1)
 
 
+class BpReconcileTest(unittest.TestCase):
+    def test_reconcile_defaults(self):
+        code, out, err = run("reconcile")
+        self.assertEqual(code, 0, err)
+        self.assertIn("reconciled 25 trace(s): 0 error(s), 0 warning(s)", out)
+
+    def test_reconcile_explicit_feature(self):
+        code, out, err = run("reconcile", "--feature", "002-specd-seam")
+        self.assertEqual(code, 0, err)
+        self.assertIn("reconciled 25 trace(s): 0 error(s), 0 warning(s)", out)
+
+    def test_reconcile_blocks_a_declared_command_missing_from_source(self):
+        source = REPO / "legacy/specd/specd.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            mutant = Path(tmp) / "specd.py"
+            mutant.write_text(
+                source.read_text(encoding="utf-8").replace('"hash", ', ""),
+                encoding="utf-8",
+            )
+            code, _, err = run("reconcile", "--source", str(mutant))
+        self.assertEqual(code, 1, err)
+        self.assertIn("declared command 'hash' is absent", err)
+
+
 class BpDiffTest(unittest.TestCase):
     def setUp(self):
         self.source = REPO / "legacy/specd/specd.py"
@@ -197,6 +221,14 @@ class BpRootTest(unittest.TestCase):
             self.assertEqual(code, 0, err)
             self.assertTrue((out_dir / "manifest.json").is_file())
             self.assertIn("specd.cli@6", stdout)
+
+    def test_reconcile_another_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_project(root)
+            code, out, err = run("reconcile", "--root", str(root))
+        self.assertEqual(code, 0, err)
+        self.assertIn("reconciled 25 trace(s): 0 error(s), 0 warning(s)", out)
 
     def test_root_without_the_feature_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -64,6 +64,7 @@ bp spec trace 002-specd-seam
 
 # behavior: run the corpus against the implementation
 bp check --feature 002-specd-seam
+bp reconcile --feature 002-specd-seam
 
 # frozen oracle
 python3 -m engine.frozen run tests/frozen/specd.cli@6 \
@@ -74,10 +75,11 @@ python3 -m unittest discover -s tests -t .
 ```
 
 Expected: `bp spec check` 0 errors; `bp spec trace` 12/12 requirements
-complete; `bp check` 25 clean; frozen suite 25/25; tests green.
+complete; `bp check` 25 clean; `bp reconcile` 0 errors / 0 warnings; frozen suite
+25/25; tests green.
 
 `bp` is the only user entry point. SDD commands are `bp spec ...`; behavior
-commands are `bp check|diff|regen|freeze|accept|metrics`.
+commands are `bp check|reconcile|diff|regen|freeze|accept|metrics`.
 
 ## One feature, one directory
 
@@ -158,12 +160,14 @@ The full walkthrough, formats, and command reference are in
 | `bp spec next` | Next stage for each unfinished feature |
 | `bp spec prompt <stage> <feature>` | Self-contained agent prompt |
 | `bp check [--feature]` | Run boundary + behaviors + corpus against the source; loads the KD ledger |
+| `bp reconcile [--feature]` | Compare declared commands/outcomes/behaviors/stores with the source and corpus |
 | `bp freeze [--feature]` | Freeze the current contract into `tests/frozen/` |
 | `bp diff --impl a=... --impl b=...` | Pairwise divergence / ambiguity |
 | `bp regen` | Pack-only regeneration prompt |
 | `bp accept` | Audit an old → new suite against a change scope |
 | `bp metrics` | Flaky / ambiguity / diff noise / human minutes / mutation score |
 | `python3 -m engine.check` | Advanced: explicit boundary/pack/corpus paths |
+| `python3 -m engine.reconcile` | Advanced: explicit reconcile inputs |
 
 `sdd` is no longer a separate CLI; `bp spec` is the SDD front-end.
 
@@ -197,7 +201,7 @@ The full walkthrough, formats, and command reference are in
   and distinguishes clean from regression.
 - **P2 (tests, freeze, audit)** passed: frozen suites, change audit, known
   deviations, ambiguity measurement, and the three acceptance scenarios.
-- **P3 CLI** available: `bp check|diff|regen|accept|metrics`.
+- **P3 CLI** available: `bp check|reconcile|diff|regen|accept|metrics`.
 - **P4 SDD** merged into the feature directory: behaviors link requirements
   directly; validation is evidence only; one `bp` entry point.
 - **Round 3 (pack@4)** passed: two independent implementations 24/24, held-out

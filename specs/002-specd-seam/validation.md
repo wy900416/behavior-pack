@@ -1,6 +1,6 @@
 ---
 feature: 002-specd-seam
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 # Validation: specd CLI seam (worked example)
 
@@ -40,7 +40,7 @@ clock is real but confined to one normalized JSON field.
 | SC-001 | `bp check --feature 002-specd-seam` → `25 clean`, exit 0 |
 | SC-002 | `python3 -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py` → `25/25 case(s) pass` |
 | SC-003 | `ledger/2026-12-05-regen3/eval.json` → both implementations 24/24 at pack@4; `bp diff --suite tests/frozen/specd.cli@6 --impl a=... --impl b=...` → both 25/25, ambiguity 0.000 |
-| SC-004 | `bp spec trace 002-specd-seam` → all 12 requirements complete with behavior + trace; 3/3 outcome classes covered |
+| SC-004 | `bp spec trace 002-specd-seam` → all 12 requirements complete with behavior + trace; 3/3 outcome classes covered. `bp reconcile --feature 002-specd-seam` → 25 traces, 0 errors, 0 warnings |
 
 ## Commands
 
@@ -48,10 +48,11 @@ clock is real but confined to one normalized JSON field.
 bp spec check 002-specd-seam
 bp spec trace 002-specd-seam
 bp check --feature 002-specd-seam
+bp reconcile --feature 002-specd-seam
 bp freeze --feature 002-specd-seam --out tests/frozen/specd.cli@6
 python3 -m engine.frozen run tests/frozen/specd.cli@6 \
   --source legacy/specd/specd.py
 ```
 
-Expected: `bp spec check` 0 errors, `bp check` 25 clean, and the frozen suite
-25/25 pass.
+Expected: `bp spec check` 0 errors, `bp check` 25 clean, `bp reconcile` 0
+errors, and the frozen suite 25/25 pass.

@@ -17,7 +17,22 @@ comparators, and the five-class report. Exit codes: `0` clean or accepted-scope 
 regression or an unaccepted `declared change`, `2` unusable input. `--allow-proposed` previews a
 proposed scope without blocking; `--today` pins the known-deviation expiry review date.
 
-## 2. `bp diff`
+## 2. `bp reconcile`
+
+```bash
+./cli/bp reconcile --feature 002-specd-seam
+./cli/bp reconcile --boundary specs/systems/specd.boundary.yaml \
+  --pack specs/002-specd-seam/behaviors.yaml \
+  --corpus specs/002-specd-seam/corpus.jsonl \
+  --source legacy/specd/specd.py --root .
+```
+
+Compares declared commands, outcome classes, behaviors, and stores with the
+implementation's argparse choices and the corpus. This catches a declared
+command that `bp check` cannot see when no trace exercises it. Exit `1` on
+inconsistency, `0` when reconciled.
+
+## 3. `bp diff`
 
 ```bash
 ./cli/bp diff --impl a=legacy/specd/specd.py --impl b=/tmp/impl-b.py
@@ -28,7 +43,7 @@ proposed scope without blocking; `--today` pins the known-deviation expiry revie
 Pairwise comparison of two or more implementations on a frozen suite. Prints divergence cases and the
 ambiguity rate. Exit `1` when there is at least one divergence.
 
-## 3. `bp regen`
+## 4. `bp regen`
 
 ```bash
 ./cli/bp regen > prompt.md
@@ -37,7 +52,7 @@ ambiguity rate. Exit `1` when there is at least one divergence.
 Emits the pack-only regeneration prompt (no old implementation path). Hand it to an isolated
 implementer, then use `bp diff` or `engine.frozen run` to evaluate.
 
-## 4. `bp accept`
+## 5. `bp accept`
 
 ```bash
 ./cli/bp accept --old tests/frozen/specd.cli@5 --new tests/frozen/specd.cli@6 \
@@ -48,7 +63,7 @@ Audits the old → new suite change against an accepted `changes/<id>.yaml`. On 
 evidence record under `ledger/` (or `--ledger PATH`). It does **not** rewrite suites or corpus; it
 records that the change was accepted after a clean audit. A `proposed` change is rejected.
 
-## 5. `bp metrics`
+## 6. `bp metrics`
 
 ```bash
 ./cli/bp metrics --runs 3
@@ -68,15 +83,15 @@ records that the change was accepted after a clean audit. A `proposed` change is
 
 `human-minutes.jsonl` rows: `{"change": "CHG-4", "minutes": 5}`.
 
-## 6. Tests
+## 7. Tests
 
-- `tests/cli/test_bp.py`: 16 tests (check, diff, regen, accept, freeze, spec passthrough, root portability).
+- `tests/cli/test_bp.py`: check, reconcile, diff, regen, accept, freeze, spec passthrough, and root portability.
 - `tests/cli/test_metrics.py`: 8 tests (flaky, diff noise, human minutes, mutation, CLI wiring).
 - `tests/engine/test_mutation.py`: 5 tests (load, kill, neutral survivor, bad count, duplicate ids).
 - Full suite: `python3 -m unittest discover -s tests -t .` (run it; the count grows with the
   review-hardening tests).
 
-## 7. Limits
+## 8. Limits
 
 - The built-in runner executes Python CLIs; other protocols need a runner.
 - `accept` is evidence-only: no automatic corpus/suite rewrite.

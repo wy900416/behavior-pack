@@ -52,6 +52,7 @@ If the feature has `behaviors.yaml`, also run the behavior gate:
 
 ```bash
 bp check --feature <feature>
+bp reconcile --feature <feature>
 python3 -m engine.frozen run tests/frozen/<suite> --source <impl>
 bp metrics --mutants mutations/<seam>.yaml --source <impl>
 ```

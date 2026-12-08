@@ -26,9 +26,9 @@ tests/frozen/specd.cli@1/
 
 ```bash
 python3 -m engine.frozen generate \
-  --boundary pack/systems/specd.boundary.yaml \
-  --pack pack/behaviors/specd.pack.yaml \
-  --corpus corpus/specd.cli.jsonl \
+  --boundary specs/systems/specd.boundary.yaml \
+  --pack specs/002-specd-seam/behaviors.yaml \
+  --corpus specs/002-specd-seam/corpus.jsonl \
   --out tests/frozen/specd.cli@1
 ```
 
@@ -122,9 +122,9 @@ python3 -m engine.regenerate \
 
 ```bash
 python3 -m engine.regenerate.prompt \
-  --boundary pack/systems/specd.boundary.yaml \
-  --pack pack/behaviors/specd.pack.yaml \
-  --corpus corpus/specd.cli.jsonl \
+  --boundary specs/systems/specd.boundary.yaml \
+  --pack specs/002-specd-seam/behaviors.yaml \
+  --corpus specs/002-specd-seam/corpus.jsonl \
   --out /tmp/regen-prompt.md
 ```
 
@@ -143,7 +143,7 @@ python3 -m engine.regenerate.prompt \
 ## 6. 限制
 
 - **没有跨模型再生**：B-023 的两个实现者是同 model、独立上下文；不是跨模型，也不是 3–5 个版本。
-- **suite 不内嵌 fixture 文件**：它内嵌 corpus/boundary/pack 快照，但 trace 的 `state.paths` 仍指向仓库里的
-  `corpus/fixtures/`；换机器要带上这些文件。
+- **suite 已内嵌 fixture 文件**：`@6` 的 `manifest.requires` 记录并校验每个 fixture；
+  runner 会把它们物化到隔离执行根后运行。
 - **comparator 的任何变化都 block**：P2 没有“授权修改 comparator”的通道。
 - **known deviation 尚未接进分类器**：`engine.known` 能加载和查到期，`engine.classify` 仍通过参数接收结构化 KD。

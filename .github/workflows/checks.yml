@@ -29,6 +29,8 @@ jobs:
         run: python -m cli spec trace 002-specd-seam
       - name: Behavior contract against the pinned implementation (QG-06)
         run: python -m cli check --feature 002-specd-seam
+      - name: Declaration/implementation reconciliation (SC-004)
+        run: python -m cli reconcile --feature 002-specd-seam
       - name: Frozen oracle (QG-06)
         run: python -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py
       - name: Framework tests (QG-05)

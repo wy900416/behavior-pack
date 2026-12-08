@@ -127,11 +127,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("pack")
     parser.add_argument("corpus")
     parser.add_argument("--source", help="CLI source file to scan for argparse command choices")
+    parser.add_argument("--root", default=".", help="repository root for relative corpus paths")
     args = parser.parse_args(argv)
 
     boundary = load_yaml(args.boundary)
     pack = load_yaml(args.pack)
-    traces = load_corpus(args.corpus, boundary=boundary, pack=pack, check_paths=True)
+    traces = load_corpus(
+        args.corpus, boundary=boundary, pack=pack,
+        check_paths=True, root=args.root,
+    )
     actual = scan_cli_commands_file(args.source) if args.source else None
     result = reconcile(boundary, pack, traces, actual_commands=actual)
     for warning in result.warnings:

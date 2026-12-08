@@ -131,6 +131,31 @@ def cmd_check(args) -> int:
     return check_main(argv)
 
 
+def cmd_reconcile(args) -> int:
+    from engine.reconcile import main as reconcile_main
+
+    root = _root(args)
+    contract = None
+    if not (args.boundary and args.pack and args.corpus):
+        _, contract = _feature_contract(args.feature, root)
+    boundary = _resolve(args.boundary, root) if args.boundary else contract.boundary_path
+    pack = _resolve(args.pack, root) if args.pack else contract.path / "behaviors.yaml"
+    corpus = _resolve(args.corpus, root) if args.corpus else contract.corpus_path
+    source = args.source or (contract.source if contract else "")
+    if not boundary or not pack or not corpus:
+        raise ValueError("pass --feature or all of --boundary/--pack/--corpus")
+    if not source:
+        raise ValueError("pass --source or add `source:` to runner.yaml")
+    run_root = _resolve(contract.run_root, root) if contract else root
+    return reconcile_main([
+        str(boundary),
+        str(pack),
+        str(corpus),
+        "--source", str(_resolve(source, root)),
+        "--root", str(run_root),
+    ])
+
+
 def cmd_diff(args) -> int:
     from engine.frozen import load_suite
     from engine.regenerate import compare_implementations
@@ -397,6 +422,18 @@ def _add_behavior_commands(sub) -> None:
     check.add_argument("--format", choices=["json", "markdown"], default="json")
     check.add_argument("--out")
     check.set_defaults(func=cmd_check)
+
+    reconcile = sub.add_parser(
+        "reconcile",
+        help="reconcile declared commands/outcomes/behaviors/stores with the implementation and corpus",
+    )
+    reconcile.add_argument("--root", default=".", help="project root (default: current directory)")
+    reconcile.add_argument("--feature")
+    reconcile.add_argument("--boundary")
+    reconcile.add_argument("--pack")
+    reconcile.add_argument("--corpus")
+    reconcile.add_argument("--source")
+    reconcile.set_defaults(func=cmd_reconcile)
 
     diff = sub.add_parser("diff", help="compare N implementations pairwise on a frozen suite")
     diff.add_argument("--root", default=".", help="project root (default: current directory)")

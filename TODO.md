@@ -56,8 +56,9 @@
 - [x] **B-013 Mechanical pack/boundary validation** (structure, references,
   `unknowns`, unclassified stores) — `engine/validate.py` + CLI, 17 tests.
 - [x] **B-014 Reconciliation**: actual routes/pages/topics/stores vs. declared
-  faces — `engine/reconcile.py` + CLI (argparse choices, outcome/behavior/store
-  coverage), 12 tests.
+  faces — `engine/reconcile.py` + `bp reconcile` (argparse choices,
+  outcome/behavior/store coverage), exposed with feature/root overrides and run
+  in CI as SC-004.
 
 **Done when:** one command over a given `pack + corpus` outputs a machine-readable
 diff report and the exit code distinguishes clean from regression.
@@ -129,7 +130,7 @@ temporary `pack@2`.
   gaps) and `sdd/prompt.py` (seven stages, self-contained prompts).
   **Done when:** `002-specd-seam` traces 12/12 requirements to behaviors/traces.
 - [x] **B-045 CLI** — one `bp` entry point: `bp spec ...` for SDD,
-  `bp check|diff|regen|freeze|accept|metrics` for behavior.
+  `bp check|reconcile|diff|regen|freeze|accept|metrics` for behavior.
   **Done when:** all commands return documented exit codes.
 - [x] **B-046 Self-host the workflow** — `specs/002-specd-seam` is accepted and
   the repository's own `bp spec check` is clean.
@@ -174,7 +175,7 @@ feature's behavior contract, corpus, and frozen suite.
 
 ## P5 — Review hardening (2026-12-07)
 
-- [x] **B-052 Make behavior commands root-portable** — `bp check/diff/regen/accept/freeze/metrics`
+- [x] **B-052 Make behavior commands root-portable** — `bp check/reconcile/diff/regen/accept/freeze/metrics`
   take `--root`; feature, suite, source, ledger, and output paths resolve against
   the target project, not this checkout. Tested with a copied fixture project.
 - [x] **B-053 Harden the runner** — per-trace timeout, allowlisted child
@@ -236,6 +237,11 @@ feature's behavior contract, corpus, and frozen suite.
   `.bp-root` to an implementation. The three pack-only implementations from
   regen3 all pass `specd.cli@6` without relying on the reference patch. Evidence:
   `ledger/2026-12-08-suite-execution-root.md`.
+- [x] **B-067 Expose reconciliation on the main CLI** — `bp reconcile` now
+  resolves a feature contract or explicit boundary/pack/corpus/source paths,
+  supports `--root`, blocks undeclared or missing commands, and runs in CI.
+  Operational Chinese engine/P2 docs now use the merged feature paths. Evidence:
+  `tests/cli/test_bp.py` and `.github/workflows/checks.yml`.
 
 ## Decisions (2026-12-07)
 
