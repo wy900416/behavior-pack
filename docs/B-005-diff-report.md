@@ -1,10 +1,15 @@
 # B-005 — 旧版 vs 新版手工 diff 与四分类
 
+> **路径已迁移（2026-12-06）**：本文是 2026-12-04 的历史实验记录，正文中的旧路径不可直接执行。
+> 当前对应位置：
+> `pack/systems/specd.boundary.yaml` → `specs/systems/specd.boundary.yaml`；
+> `pack/behaviors/specd.pack.yaml` → `specs/002-specd-seam/behaviors.yaml`；
+> `corpus/specd.cli.jsonl` → `specs/002-specd-seam/corpus.jsonl`。
+> 当前可执行入口见 [WORKFLOW.md](WORKFLOW.md)。
+
 > 2026-12-04。对象：specd CLI @ `e90eb13`；语料 `corpus/specd.cli.jsonl`（23 条，`specd/cli@1`）。
 > 这一步是手工的：没有 engine，没有 classify 代码；diff 来自逐条重跑后人工看。
 
-
-> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
 
 ## 1. 场景
 

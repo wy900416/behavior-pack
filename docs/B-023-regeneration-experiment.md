@@ -1,5 +1,12 @@
 # B-023 — 真实 N 版本再生实验
 
+> **路径已迁移（2026-12-06）**：本文是 2026-12-04 的历史实验记录，正文中的旧路径不可直接执行。
+> 当前对应位置：
+> `pack/systems/specd.boundary.yaml` → `specs/systems/specd.boundary.yaml`；
+> `pack/behaviors/specd.pack.yaml` → `specs/002-specd-seam/behaviors.yaml`；
+> `corpus/specd.cli.jsonl` → `specs/002-specd-seam/corpus.jsonl`。
+> 当前可执行入口见 [WORKFLOW.md](WORKFLOW.md)。
+
 > 2026-12-04。两个隔离子代理，从同一 pack + 20 条训练语料 + 再生 prompt 独立实现 specd CLI；
 > 3 条用例留出，不进入它们的输入。目标不是“写一个能用的 specd”，而是回答：
 > **行为包是否足以让独立实现收敛？分叉处是不是包的缺口？**
@@ -12,8 +19,6 @@
 > label 表，并加了一条多 map 的 card 用例（`TR-0024`）钉死 maps 分隔符；`CHG-3` 审计通过。
 > 本报告仍保留 pack@1 的原始实验。
 
-
-> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
 
 ## 1. 协议
 

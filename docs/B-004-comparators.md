@@ -1,11 +1,16 @@
 # B-004 — Comparator 表（specd CLI）
 
+> **路径已迁移（2026-12-06）**：本文是 2026-12-04 的历史实验记录，正文中的旧路径不可直接执行。
+> 当前对应位置：
+> `pack/systems/specd.boundary.yaml` → `specs/systems/specd.boundary.yaml`；
+> `pack/behaviors/specd.pack.yaml` → `specs/002-specd-seam/behaviors.yaml`；
+> `corpus/specd.cli.jsonl` → `specs/002-specd-seam/corpus.jsonl`。
+> 当前可执行入口见 [WORKFLOW.md](WORKFLOW.md)。
+
 > 2026-12-04。手写，对应 `pack/systems/specd.boundary.yaml` 的 `comparators`。
 > 规则：默认 exact；每条归一化必须有 rule + reason + owner（`GOAL.md` 不变量 5）。
 > 2026-12-04 修订：v1 把“stdout 里一个字段”写成 `mask-json-field`，不再用路径指向字符串内部。
 
-
-> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
 
 ## 1. 观察量
 

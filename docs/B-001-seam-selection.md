@@ -1,12 +1,17 @@
 # B-001 — 首个 seam 选择
 
+> **路径已迁移（2026-12-06）**：本文是 2026-12-04 的历史实验记录，正文中的旧路径不可直接执行。
+> 当前对应位置：
+> `pack/systems/specd.boundary.yaml` → `specs/systems/specd.boundary.yaml`；
+> `pack/behaviors/specd.pack.yaml` → `specs/002-specd-seam/behaviors.yaml`；
+> `corpus/specd.cli.jsonl` → `specs/002-specd-seam/corpus.jsonl`。
+> 当前可执行入口见 [WORKFLOW.md](WORKFLOW.md)。
+
 > 状态：**已选 A：`specd` CLI**（2026-12-04，用户拍板）
 > 2026-12-04 更新：specd 已 vendored 到 `legacy/specd/specd.py`；下文 `../specd` 是当时的路径。
 > 判据来源：`TODO.md` B-001；补充条件来自 `GOAL.md` 不变量 1–2 与 `MODEL.md` §1 硬规则。
 > 本文件只记录选择依据，不是 boundary 声明；boundary 由 owner 签字后才生效。
 
-
-> (2026-12-06) Historical: paths and commands in this report predate the merged feature layout. Current locations are `specs/systems/<system>.boundary.yaml` and `specs/<feature>/behaviors.yaml` / `specs/<feature>/corpus.jsonl`.
 
 ## 0. 为什么需要这一步
 
