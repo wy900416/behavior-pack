@@ -18,7 +18,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--suite", required=True)
     parser.add_argument("--impl", action="append", default=[], metavar="NAME=PATH",
                         help="implementation to run; repeat for N versions")
-    parser.add_argument("--root", default=".")
+    parser.add_argument(
+        "--root",
+        default=None,
+        help="directory containing declared fixtures (default: the suite directory when self-contained)",
+    )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     args = parser.parse_args(argv)
 

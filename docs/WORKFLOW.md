@@ -244,6 +244,10 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   `manifest.requires` plus a `.bp-root` marker. `engine.frozen run` defaults to
   the suite directory for a self-contained suite, and a missing fixture is
   reported as `missing fixture: ...` (exit 2), never as a regression.
+- `bp diff`, `bp metrics`, and the underlying regenerate/mutation commands run
+  self-contained suites from the suite directory, so they use the bundled
+  fixture bytes even when `--root` names a project without loose fixtures.
+  Historical suites without `requires` still use the project root.
 - `bp diff` compares implementations on a frozen suite; `bp regen` emits the
   pack-only prompt for an isolated implementer.
 - `bp metrics --mutants` applies the declarative mutants in `mutations/<seam>.yaml`

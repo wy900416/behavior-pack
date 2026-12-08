@@ -96,6 +96,19 @@ class BpDiffTest(unittest.TestCase):
         self.assertEqual(report["divergent_cases"], 0)
         self.assertEqual(report["ambiguity_rate"], 0.0)
 
+    def test_self_contained_suite_uses_its_bundled_fixtures(self):
+        suite = self.root / "suite"
+        shutil.copytree(REPO / "tests/frozen/specd.cli@6", suite)
+        code, out, err = run(
+            "diff",
+            "--root", str(self.root),
+            "--suite", str(suite),
+            "--impl", f"a={self.source}",
+            "--impl", f"b={self.source}",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["divergent_cases"], 0)
+
     def test_mutant_diverges(self):
         text = self.source.read_text(encoding="utf-8")
         needle = 'print(f"{category:<6}asm'

@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -69,6 +70,21 @@ class MetricsCliTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         data = json.loads(out)
         self.assertEqual(data["flaky"]["flaky_rate"], 0.0)
+
+    def test_self_contained_suite_uses_its_bundled_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            suite = root / "suite"
+            shutil.copytree(REPO / "tests/frozen/specd.cli@6", suite)
+            code, out, err = run(
+                "metrics",
+                "--root", str(root),
+                "--suite", str(suite),
+                "--runs", "2",
+                "--source", str(REPO / "legacy/specd/specd.py"),
+            )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["flaky"]["flaky_rate"], 0.0)
 
 
     def test_mutants_metric(self):

@@ -63,6 +63,17 @@ def _impl_map(pairs: list[str], root: Path) -> dict[str, Path]:
     return implementations
 
 
+def _suite_execution_root(suite, root: Path) -> Path | None:
+    """Use bundled inputs for a self-contained suite.
+
+    `root` is the project root used to resolve command-line paths. It is also
+    the execution root for historical suites that do not bundle their fixtures.
+    A self-contained suite must instead resolve read-only state from its own
+    directory.
+    """
+    return None if suite.requires else root
+
+
 def _write(text: str, out: str | None, root: Path) -> None:
     if out:
         path = _resolve(out, root)
@@ -134,7 +145,11 @@ def cmd_diff(args) -> int:
         if not suite_path or not suite_path.is_dir():
             raise ValueError(f"no frozen suite at {suite_path}; run `bp freeze --feature {contract.feature_id}`")
     suite = load_suite(suite_path)
-    report = compare_implementations(suite, _impl_map(args.impl, root), root=root)
+    report = compare_implementations(
+        suite,
+        _impl_map(args.impl, root),
+        root=_suite_execution_root(suite, root),
+    )
     if args.format == "json":
         _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out, root)
     else:
@@ -265,7 +280,7 @@ def _metrics_markdown(data: dict) -> str:
             "",
         ]
     else:
-        lines += ["Mutation score: not implemented (pass --mutants).", ""]
+        lines += ["Mutation score: not measured (pass --mutants).", ""]
     return "\n".join(lines)
 
 
@@ -294,9 +309,18 @@ def cmd_metrics(args) -> int:
         source = args.source or (contract.source if contract else "")
         if not source:
             raise ValueError("pass --source or add `source:` to runner.yaml")
-        data["flaky"] = flaky_rate(suite, _resolve(source, root), runs=args.runs, root=root)
+        data["flaky"] = flaky_rate(
+            suite,
+            _resolve(source, root),
+            runs=args.runs,
+            root=_suite_execution_root(suite, root),
+        )
     if args.impl:
-        data["ambiguity"] = compare_implementations(suite, _impl_map(args.impl, root), root=root).to_dict()
+        data["ambiguity"] = compare_implementations(
+            suite,
+            _impl_map(args.impl, root),
+            root=_suite_execution_root(suite, root),
+        ).to_dict()
     if args.report:
         data["diff_noise"] = diff_noise(json.loads(_resolve(args.report, root).read_text(encoding="utf-8")))
     if args.human_minutes:
@@ -308,7 +332,7 @@ def cmd_metrics(args) -> int:
         data["mutation"] = run_mutations(
             _resolve(source, root), suite,
             load_mutations(_resolve(args.mutants, root)),
-            root=root,
+            root=_suite_execution_root(suite, root),
         )
         data["mutation_score"] = data["mutation"]["mutation_score"]
     if "mutation" in data:

@@ -7,8 +7,7 @@ Implemented:
                   change from a false positive)
   - human_minutes: median/total minutes from a JSONL change ledger
   - ambiguity:    delegated to engine.regenerate.compare_implementations
-
-Not implemented: mutation score (needs a mutation runner).
+  - mutation:     delegated to engine.mutation.run_mutations
 """
 
 from __future__ import annotations

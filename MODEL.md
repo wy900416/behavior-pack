@@ -362,7 +362,10 @@ A test record:
   runtime (otherwise expectations can be silently changed).
 - A suite is self-contained: `requires` records every fixture copied into the
   suite (with a hash) and `.bp-root` fixes the repository-root marker. A missing
-  fixture is a harness error, not a behavior diff.
+  fixture or hash mismatch is a harness error, not a behavior diff. Suite
+  consumers execute from the suite directory; `--root` locates project files but
+  does not replace a self-contained suite's bundled inputs. A historical suite
+  without `requires` uses the project root explicitly.
 - Changing a test must be authorized by a behavior-pack diff: the `change` field
   points at `changes/<id>.yaml`. Tests changing while behavior does not =
   weakening the oracle → block.

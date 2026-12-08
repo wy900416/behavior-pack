@@ -99,7 +99,7 @@ def run_mutations(
     source: str | Path,
     suite: Suite,
     mutations: list[Mutation],
-    root: str | Path = ".",
+    root: str | Path | None = None,
 ) -> dict:
     path = Path(source)
     try:
@@ -161,7 +161,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", required=True)
     parser.add_argument("--suite", required=True)
     parser.add_argument("--mutations", required=True)
-    parser.add_argument("--root", default=".")
+    parser.add_argument(
+        "--root",
+        default=None,
+        help="directory containing declared fixtures (default: the suite directory when self-contained)",
+    )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     parser.add_argument("--out")
     args = parser.parse_args(argv)
