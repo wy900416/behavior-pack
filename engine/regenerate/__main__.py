@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--root",
         default=None,
-        help="directory containing declared fixtures (default: the suite directory when self-contained)",
+        help="explicit execution root (default: an isolated root materialized from a self-contained suite)",
     )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     args = parser.parse_args(argv)

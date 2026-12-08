@@ -8,6 +8,7 @@ suite + ambiguity runner then measure whether the pack was unambiguous.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -23,6 +24,7 @@ def build_prompt(boundary: dict, pack: dict, corpus_path: str) -> str:
     for face in (boundary.get("faces") or {}).get("user") or []:
         observables.extend(face.get("observables") or [])
     outcomes = list((boundary.get("outcomes") or {}).keys())
+    env = boundary.get("env") or {}
     suite = slug(pack["pack"], pack["version"])
 
     lines = [
@@ -38,6 +40,16 @@ def build_prompt(boundary: dict, pack: dict, corpus_path: str) -> str:
         f"- upstream operations: {', '.join(f'`{c}`' for c in commands)}",
         f"- user observables: {', '.join(f'`{o}`' for o in observables)}",
         f"- outcome classes: {', '.join(f'`{o}`' for o in outcomes)}",
+        "",
+        "## Execution environment",
+        "",
+        "These boundary inputs are part of the oracle. In particular, the process cwd is the",
+        "repository root and `.git` is present wherever the boundary says `git: present`.",
+        "",
+    ]
+    for key, value in env.items():
+        lines.append(f"- `{key}`: `{json.dumps(value, ensure_ascii=False)}`")
+    lines += [
         "",
         "## Behaviors",
         "",

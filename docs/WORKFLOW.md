@@ -241,15 +241,20 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
 - `bp freeze` writes a content-addressed suite; the generator never reads the
   implementation. It also expands every trace's `state.paths`, copies the
   required fixtures into the suite, and records their hashes in
-  `manifest.requires` plus a `.bp-root` marker. `engine.frozen run` defaults to
-  the suite directory for a self-contained suite, and a missing fixture is
-  reported as `missing fixture: ...` (exit 2), never as a regression.
+  `manifest.requires`. A self-contained suite is loaded from its immutable
+  directory, then its verified fixtures are materialized into an isolated
+  execution root. The implementation runs there with cwd as the declared
+  repository root; `.git` is created when the boundary declares `git: present`.
+  Suite metadata such as the legacy `.bp-root` marker is never exposed. A
+  missing fixture is reported as `missing fixture: ...` (exit 2), never as a
+  regression.
 - `bp diff`, `bp metrics`, and the underlying regenerate/mutation commands run
-  self-contained suites from the suite directory, so they use the bundled
-  fixture bytes even when `--root` names a project without loose fixtures.
-  Historical suites without `requires` still use the project root.
+  through that same isolated execution root, so they use the bundled fixture
+  bytes even when `--root` names a project without loose fixtures. Historical
+  suites without `requires` still use the project root.
 - `bp diff` compares implementations on a frozen suite; `bp regen` emits the
-  pack-only prompt for an isolated implementer.
+  pack-only prompt for an isolated implementer, including the boundary's
+  execution environment.
 - `bp metrics --mutants` applies the declarative mutants in `mutations/<seam>.yaml`
   and reports killed/total; a survivor is an oracle gap (or a documented
   equivalent). The score is advisory evidence, not an automatic gate: the CLI

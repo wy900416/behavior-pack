@@ -24,6 +24,10 @@ class RegenerationPromptTest(unittest.TestCase):
         self.assertIn("tests/frozen/specd.cli@6", prompt)
         self.assertNotIn("tools/specd.py", prompt)
         self.assertIn("Do **not** read", prompt)
+        self.assertIn("## Execution environment", prompt)
+        self.assertIn("repository root", prompt)
+        self.assertIn("`git`: `\"present\"`", prompt)
+        self.assertIn("en_US.UTF-8", prompt)
 
     def test_cli_writes_a_file(self):
         with tempfile.TemporaryDirectory() as tmp:

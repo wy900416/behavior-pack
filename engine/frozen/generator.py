@@ -114,6 +114,8 @@ def capture_fixtures(traces, root: str | Path, out_dir: str | Path) -> dict[str,
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
         requires[relative] = sha256_file(target)
+    # Keep the legacy marker in the frozen bytes. The runner materializes the
+    # execution root from `requires` and deliberately does not expose it.
     marker = out_dir / ROOT_MARKER
     marker.write_text("", encoding="utf-8", newline="\n")
     requires[ROOT_MARKER] = sha256_file(marker)

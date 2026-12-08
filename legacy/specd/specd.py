@@ -565,7 +565,7 @@ def repo_root(path):
     resolved = Path(path).resolve()
     start = resolved.parent if resolved.is_file() else resolved
     for base in (start, *start.parents):
-        if (base / ".git").exists() or (base / ".bp-root").exists():
+        if (base / ".git").exists():
             return base
     for base in (start, *start.parents):
         if (base / "specs").is_dir():

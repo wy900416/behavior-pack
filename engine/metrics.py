@@ -22,15 +22,15 @@ from engine.frozen import Suite, run_suite
 def flaky_rate(suite: Suite, source: str | Path, *, runs: int = 3, root: str | Path | None = None) -> dict:
     if runs < 2:
         raise ValueError("flaky_rate needs at least 2 runs")
-    base = suite.resolve_root(root)
     states: dict[str, set[bool]] = defaultdict(set)
     failures_per_run: list[int] = []
-    for _ in range(runs):
-        result = run_suite(suite, source, root=base)
-        failed = {failure.trace for failure in result.failures}
-        failures_per_run.append(len(failed))
-        for case in suite.cases:
-            states[case.trace].add(case.trace not in failed)
+    with suite.execution_root(root) as base:
+        for _ in range(runs):
+            result = run_suite(suite, source, root=base)
+            failed = {failure.trace for failure in result.failures}
+            failures_per_run.append(len(failed))
+            for case in suite.cases:
+                states[case.trace].add(case.trace not in failed)
     unstable = sorted(trace for trace, seen in states.items() if len(seen) > 1)
     cases = len(suite.cases)
     return {

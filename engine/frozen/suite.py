@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
+import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -12,8 +15,8 @@ from engine.corpus import CorpusError, Trace, load_corpus
 
 GENERATOR = "engine.frozen.generator@1"
 FILES = ("boundary.json", "pack.json", "cases.json", "corpus.jsonl")
-# A self-contained suite carries a root marker so the implementation's
-# repository-root detection still resolves repo-relative paths from the suite.
+# Legacy suite-integrity marker. It is retained in checked-in suites for
+# reproducibility, but is never exposed in the execution root.
 ROOT_MARKER = ".bp-root"
 
 
@@ -80,11 +83,11 @@ class Suite:
         return self.manifest["suite"]
 
     def resolve_root(self, root: str | Path | None = None) -> Path:
-        """The directory the implementation runs in.
+        """Resolve an explicit/historical execution root.
 
-        A self-contained suite defaults to its own directory; an explicit root
-        must contain every declared fixture. Older suites (no `requires`) keep
-        the historical default of the current directory.
+        Prefer `execution_root()` for running an implementation. This method
+        remains for explicit root overrides and compatibility with historical
+        suites that do not bundle fixtures.
         """
         if root is None:
             return self.path if self.requires else Path(".")
@@ -96,6 +99,34 @@ class Suite:
         if missing:
             raise SuiteError([f"missing fixture: {rel} (under {base})" for rel in sorted(missing)])
         return base
+
+    @contextmanager
+    def execution_root(self, root: str | Path | None = None):
+        """Yield the directory an implementation runs in.
+
+        A self-contained suite is materialized into an isolated temporary
+        workspace. The implementation sees the declared fixture layout as its
+        cwd and a `.git` marker when the boundary declares git present; it never
+        sees suite metadata such as `.bp-root`. Historical suites without
+        `requires`, and explicit root overrides, retain the caller's directory.
+        """
+        if root is not None or not self.requires:
+            yield self.resolve_root(root)
+            return
+
+        with tempfile.TemporaryDirectory(prefix="bp-suite-") as tmp:
+            base = Path(tmp)
+            for relative in sorted(self.requires):
+                if relative == ROOT_MARKER:
+                    continue
+                source = self.path / relative
+                target = base / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
+            env = self.boundary.get("env") or {}
+            if str(env.get("git") or "").casefold() == "present":
+                (base / ".git").mkdir()
+            yield base
 
     def trace(self, trace_id: str) -> Trace:
         for trace in self.traces:

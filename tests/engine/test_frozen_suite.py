@@ -128,6 +128,22 @@ class FrozenSuiteTest(unittest.TestCase):
         result = run_suite(suite, self.source)
         self.assertEqual(result.failures, ())
 
+    def test_self_contained_suite_exposes_only_declared_environment(self):
+        out, _ = self.make_suite()
+        suite = load_suite(out)
+        implementations = (
+            self.source,
+            self.repo / "ledger/2026-12-05-regen3/impl-a.py",
+            self.repo / "ledger/2026-12-05-regen3/impl-b.py",
+        )
+        with suite.execution_root() as base:
+            self.assertTrue((base / ".git").is_dir())
+            self.assertFalse((base / ROOT_MARKER).exists())
+        for source in implementations:
+            with self.subTest(source=source.name):
+                result = run_suite(suite, source)
+                self.assertEqual(result.failures, ())
+
     def test_missing_bundled_fixture_is_a_hard_error(self):
         out, manifest = self.make_suite()
         copied = self.root / "missing-suite"

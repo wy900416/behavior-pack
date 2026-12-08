@@ -108,12 +108,12 @@ def compare_implementations(
 ) -> AmbiguityReport:
     if len(implementations) < 2:
         raise AmbiguityError("need at least two implementations to measure ambiguity")
-    base = suite.resolve_root(root)
     selected = [suite.trace(case.trace) for case in suite.cases]
-    actuals = {
-        name: run_cli(path, selected, base)
-        for name, path in implementations.items()
-    }
+    with suite.execution_root(root) as base:
+        actuals = {
+            name: run_cli(path, selected, base)
+            for name, path in implementations.items()
+        }
     comparators = suite.boundary["comparators"]
     names = list(implementations)
     divergences: list[CaseDivergence] = []

@@ -35,8 +35,8 @@ def run_suite(
     root: str | Path | None = None,
 ) -> RunResult:
     selected = [suite.trace(case.trace) for case in suite.cases]
-    base = suite.resolve_root(root)
-    actuals = run_cli(source, selected, base)
+    with suite.execution_root(root) as base:
+        actuals = run_cli(source, selected, base)
     comparators = suite.boundary["comparators"]
     failures: list[Failure] = []
     for case in suite.cases:
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--root",
         default=None,
-        help="directory containing the declared fixtures (default: the suite directory when self-contained)",
+        help="explicit execution root (default: an isolated root materialized from a self-contained suite)",
     )
     args = parser.parse_args(argv)
 

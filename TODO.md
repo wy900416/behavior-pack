@@ -211,8 +211,9 @@ feature's behavior contract, corpus, and frozen suite.
 
 - [x] **B-062 Make the frozen suite self-contained** — `bp freeze` expands
   every trace's `state.paths`, copies the fixtures into the suite, records
-  `requires` hashes and a `.bp-root` marker, and the runner defaults to the suite
-  directory. A copied `specd.cli@6` runs 25/25; a deleted fixture reports
+  `requires` hashes and a `.bp-root` marker. The initial runner defaulted to the
+  suite directory; B-066 replaced that with an isolated materialized root. A
+  copied `specd.cli@6` runs 25/25; a deleted fixture reports
   `missing fixture: ...` (exit 2), not a regression. `CHG-6`/pack@6 froze @6;
   @5 stays as the historical pre-bundle suite. Evidence:
   `ledger/2026-12-07-oracle-and-gates.md`; CI run
@@ -229,6 +230,12 @@ feature's behavior contract, corpus, and frozen suite.
 - [x] **B-065 Document the `requirements` stripping tradeoff** — WORKFLOW and
   MODEL now state that a frozen suite proves behavior, not FR coverage; use
   `bp spec trace` for the matrix.
+- [x] **B-066 Remove the hidden suite-root marker requirement** — self-contained
+  suites now materialize verified fixtures into an isolated execution root,
+  create `.git` from the declared boundary environment, and never expose
+  `.bp-root` to an implementation. The three pack-only implementations from
+  regen3 all pass `specd.cli@6` without relying on the reference patch. Evidence:
+  `ledger/2026-12-08-suite-execution-root.md`.
 
 ## Decisions (2026-12-07)
 

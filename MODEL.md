@@ -361,11 +361,12 @@ A test record:
 - Tests are frozen per `pack@version` and checked in; do not generate them at
   runtime (otherwise expectations can be silently changed).
 - A suite is self-contained: `requires` records every fixture copied into the
-  suite (with a hash) and `.bp-root` fixes the repository-root marker. A missing
-  fixture or hash mismatch is a harness error, not a behavior diff. Suite
-  consumers execute from the suite directory; `--root` locates project files but
-  does not replace a self-contained suite's bundled inputs. A historical suite
-  without `requires` uses the project root explicitly.
+  suite (with a hash). A missing fixture or hash mismatch is a harness error, not
+  a behavior diff. The runner materializes verified fixtures into an isolated
+  temporary root and executes with that root as cwd. Boundary environment inputs
+  are reconstructed there (`git: present` creates `.git`); runner metadata such
+  as the legacy `.bp-root` marker is never exposed to the implementation. A
+  historical suite without `requires` uses the project root explicitly.
 - Changing a test must be authorized by a behavior-pack diff: the `change` field
   points at `changes/<id>.yaml`. Tests changing while behavior does not =
   weakening the oracle → block.
