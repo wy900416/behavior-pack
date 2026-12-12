@@ -154,6 +154,7 @@ The full walkthrough, formats, and command reference are in
 
 | Command | Purpose |
 |---|---|
+| `bp adopt --root . --owner NAME` | Install the SDD workspace and Copilot CLI custom agent in an existing repository |
 | `bp spec init` / `new` / `status` | Initialize, scaffold, move a feature |
 | `bp spec check [feature]` | Structure, traceability, behavior links, evidence |
 | `bp spec trace [feature]` | FR → story/task/BEH/TR matrix and gaps |
@@ -170,6 +171,44 @@ The full walkthrough, formats, and command reference are in
 | `python3 -m engine.reconcile` | Advanced: explicit reconcile inputs |
 
 `sdd` is no longer a separate CLI; `bp spec` is the SDD front-end.
+
+## Adopt an existing repository
+
+Install behavior-pack once, then initialize an existing checkout from its root:
+
+```bash
+python3 -m pip install -e /path/to/behavior-pack
+cd /path/to/existing-repository
+bp adopt --root . --owner your-team
+```
+
+Adoption is additive. It preserves an existing `AGENTS.md` and
+`.github/copilot-instructions.md`, appending only marked behavior-pack blocks.
+It also installs:
+
+```text
+specs/constitution.md
+specs/roadmap.md
+specs/systems/
+.github/agents/behavior-pack.agent.md
+.github/skills/behavior-pack/SKILL.md
+```
+
+The generated custom agent discovers the next unfinished feature with
+`bp spec next`, loads the authoritative stage prompt with `bp spec prompt`, and
+runs the deterministic checks. Start Copilot CLI in the repository, select the
+`behavior-pack` custom agent with `/agent`, and describe the seam to cover. For a
+non-interactive start:
+
+```bash
+copilot --agent=behavior-pack \
+  --prompt "Cover the existing checkout command with behavior-pack"
+```
+
+Use `bp adopt --root . --owner your-team --dry-run` to preview changes. Re-running
+adoption updates only behavior-pack-managed files; an unmanaged file at a
+generated path is preserved and reported. `--force` is required to replace that
+one path explicitly.
 
 ## What is in the box
 

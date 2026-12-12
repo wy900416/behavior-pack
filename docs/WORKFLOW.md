@@ -98,6 +98,34 @@ bp spec new "Add CSV export" --owner me --root /path/to/project
 bp spec next --root /path/to/project
 ```
 
+For an existing repository, install the Copilot CLI integration and the SDD
+workspace in one additive step:
+
+```bash
+cd /path/to/existing/project
+bp adopt --root . --owner NAME --dry-run
+bp adopt --root . --owner NAME
+```
+
+`adopt` preserves existing `AGENTS.md` and
+`.github/copilot-instructions.md` content through marked blocks. It creates the
+constitution and roadmap only when absent, then installs a `behavior-pack`
+custom agent and skill under `.github/`. The agent uses the repository root as
+its working directory, runs `bp spec next`, emits each stage prompt with
+`bp spec prompt`, and executes the deterministic finish commands.
+
+After adoption, start `copilot` in the repository and select `behavior-pack`
+with `/agent`, or start it programmatically:
+
+```bash
+copilot --agent=behavior-pack --prompt "Cover the existing checkout command"
+```
+
+`--dry-run` reports every create, append, update, skip, or mkdir action without
+writing. Re-running adoption is idempotent for managed files. A conflicting
+unmanaged custom agent or skill is preserved; `--force` replaces only the
+generated path selected by the command.
+
 `init` creates `specs/constitution.md`, `specs/roadmap.md`, and an empty
 `specs/systems/`. `new` allocates the next three-digit feature, scaffolds the
 four Markdown artifacts, and appends the roadmap row. A title that starts with a

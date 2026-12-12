@@ -397,6 +397,22 @@ def cmd_freeze(args) -> int:
     return 0
 
 
+def cmd_adopt(args) -> int:
+    from sdd.adopt import adopt, format_text
+
+    result = adopt(
+        _root(args),
+        owner=args.owner,
+        dry_run=args.dry_run,
+        force=args.force,
+    )
+    if args.json:
+        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        sys.stdout.write(format_text(result))
+    return 0
+
+
 def cmd_spec(args) -> int:
     """Delegate `bp spec ...` to the SDD CLI without duplicating its logic."""
     from sdd.cli import main as sdd_main
@@ -481,6 +497,21 @@ def _add_behavior_commands(sub) -> None:
     metrics.add_argument("--format", choices=["json", "markdown"], default="json")
     metrics.add_argument("--out")
     metrics.set_defaults(func=cmd_metrics)
+
+    adopt = sub.add_parser(
+        "adopt",
+        help="install behavior-pack workspace and Copilot CLI guidance in an existing repository",
+    )
+    adopt.add_argument("--root", default=".", help="project root (default: current directory)")
+    adopt.add_argument("--owner", default="unassigned", help="owner recorded in the constitution")
+    adopt.add_argument("--dry-run", action="store_true", help="show changes without writing")
+    adopt.add_argument(
+        "--force",
+        action="store_true",
+        help="replace an unmanaged generated agent or skill at the same path",
+    )
+    adopt.add_argument("--json", action="store_true", help="emit a machine-readable adoption report")
+    adopt.set_defaults(func=cmd_adopt)
 
 
 def build_parser() -> argparse.ArgumentParser:

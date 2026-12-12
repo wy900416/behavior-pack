@@ -242,6 +242,12 @@ feature's behavior contract, corpus, and frozen suite.
   supports `--root`, blocks undeclared or missing commands, and runs in CI.
   Operational Chinese engine/P2 docs now use the merged feature paths. Evidence:
   `tests/cli/test_bp.py` and `.github/workflows/checks.yml`.
+- [x] **B-068 Bootstrap an existing repository for Copilot CLI** — `bp adopt`
+  additively installs the SDD workspace, a managed `AGENTS.md` bridge,
+  Copilot instructions, and the `behavior-pack` custom agent/skill. It preserves
+  existing files, supports `--dry-run`, and updates only generated files on
+  subsequent runs. Evidence: `tests/sdd/test_adopt.py` and
+  `tests/cli/test_bp.py`.
 
 ## Decisions (2026-12-07)
 

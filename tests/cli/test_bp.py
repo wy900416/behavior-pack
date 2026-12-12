@@ -273,5 +273,15 @@ class BpMergeTest(unittest.TestCase):
         self.assertEqual(json.loads(out)["summary"]["clean"], 25)
 
 
+class BpAdoptTest(unittest.TestCase):
+    def test_adopt_dry_run_is_machine_readable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, err = run("adopt", "--root", tmp, "--owner", "team", "--dry-run", "--json")
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["owner"], "team")
+        self.assertTrue(any(change["path"] == "AGENTS.md" for change in report["changes"]))
+
+
 if __name__ == "__main__":
     unittest.main()
