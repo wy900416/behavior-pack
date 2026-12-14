@@ -198,6 +198,15 @@ def cmd_regen(args) -> int:
     return 0
 
 
+def cmd_discover(args) -> int:
+    from sdd.discover import build_prompt
+
+    root = _root(args)
+    prompt = build_prompt(root, args.feature, args.source)
+    _write(prompt, args.out, root)
+    return 0
+
+
 def cmd_accept(args) -> int:
     from engine.classify import load_change
     from engine.frozen import load_suite
@@ -468,6 +477,16 @@ def _add_behavior_commands(sub) -> None:
     regen.add_argument("--corpus")
     regen.add_argument("--out")
     regen.set_defaults(func=cmd_regen)
+
+    discover = sub.add_parser(
+        "discover",
+        help="emit a brownfield prompt that turns an existing implementation into a behavior baseline",
+    )
+    discover.add_argument("--root", default=".", help="project root (default: current directory)")
+    discover.add_argument("--feature", required=True)
+    discover.add_argument("--source", help="existing entrypoint or adapter (default: runner.yaml source)")
+    discover.add_argument("--out")
+    discover.set_defaults(func=cmd_discover)
 
     accept = sub.add_parser("accept", help="audit old->new suite and write an acceptance record")
     accept.add_argument("--root", default=".", help="project root (default: current directory)")

@@ -248,6 +248,12 @@ feature's behavior contract, corpus, and frozen suite.
   existing files, supports `--dry-run`, and updates only generated files on
   subsequent runs. Evidence: `tests/sdd/test_adopt.py` and
   `tests/cli/test_bp.py`.
+- [x] **B-069 Discover behavior from an existing implementation** — `bp
+  discover` emits a brownfield prompt that inventories an existing seam, writes
+  its boundary/behaviors/corpus/runner metadata, verifies the baseline, and stops
+  for human review before acceptance. The generated Copilot agent routes existing
+  code to this workflow. Evidence: `tests/sdd/test_discover.py` and
+  `tests/cli/test_bp.py`.
 
 ## Decisions (2026-12-07)
 

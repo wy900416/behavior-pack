@@ -163,6 +163,7 @@ The full walkthrough, formats, and command reference are in
 | `bp check [--feature]` | Run boundary + behaviors + corpus against the source; loads the KD ledger |
 | `bp reconcile [--feature]` | Compare declared commands/outcomes/behaviors/stores with the source and corpus |
 | `bp freeze [--feature]` | Freeze the current contract into `tests/frozen/` |
+| `bp discover [--feature] --source PATH` | Emit the brownfield discovery prompt for an existing implementation |
 | `bp diff --impl a=... --impl b=...` | Pairwise divergence / ambiguity |
 | `bp regen` | Pack-only regeneration prompt |
 | `bp accept` | Audit an old → new suite against a change scope |
@@ -209,6 +210,21 @@ Use `bp adopt --root . --owner your-team --dry-run` to preview changes. Re-runni
 adoption updates only behavior-pack-managed files; an unmanaged file at a
 generated path is preserved and reported. `--force` is required to replace that
 one path explicitly.
+
+After creating the first feature, generate its current behavior contract from
+an existing implementation with:
+
+```bash
+bp spec new "Cover the checkout command" --owner your-team --root .
+bp discover --feature 001-cover-the-checkout-command \
+  --source src/cli.py --root .
+```
+
+`discover` is the reverse of `regen`: it emits an agent prompt for turning an
+existing implementation into a candidate boundary, behaviors, and corpus. The
+agent must inspect and review the current behavior, record known defects, run
+`bp check` and `bp reconcile`, and freeze the baseline before implementation code
+is changed.
 
 ## What is in the box
 

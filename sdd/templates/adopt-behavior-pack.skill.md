@@ -22,6 +22,18 @@ Use the repository root as the working directory. Pass `--root .` to `bp`.
 7. On failure, return to the stage that owns the failed artifact rather than
    weakening the check.
 
+## Brownfield discovery
+
+To generate behavior for code that already exists, after creating the feature,
+run:
+
+```bash
+bp discover --feature <feature> --source <entrypoint-or-adapter> --root .
+```
+
+Follow the emitted discovery procedure before modifying the implementation.
+Freeze and review the baseline before using it to judge a rewrite or regeneration.
+
 ## Boundaries
 
 - Do not edit frozen suites, accepted contracts/corpora, or the known-deviation

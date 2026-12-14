@@ -283,5 +283,13 @@ class BpAdoptTest(unittest.TestCase):
         self.assertTrue(any(change["path"] == "AGENTS.md" for change in report["changes"]))
 
 
+class BpDiscoverTest(unittest.TestCase):
+    def test_discover_uses_runner_source(self):
+        code, out, err = run("discover", "--feature", "002-specd-seam")
+        self.assertEqual(code, 0, err)
+        self.assertIn("# Brownfield behavior discovery", out)
+        self.assertIn("legacy/specd/specd.py", out)
+
+
 if __name__ == "__main__":
     unittest.main()

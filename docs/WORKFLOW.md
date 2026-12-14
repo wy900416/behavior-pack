@@ -121,6 +121,22 @@ with `/agent`, or start it programmatically:
 copilot --agent=behavior-pack --prompt "Cover the existing checkout command"
 ```
 
+For a codebase that already has an implementation, create one feature and emit
+the brownfield discovery prompt:
+
+```bash
+bp spec new "Cover the checkout command" --owner NAME --root .
+bp discover --feature 001-cover-the-checkout-command \
+  --source src/cli.py --root .
+```
+
+The discovery prompt tells the agent to inspect the current entrypoint, tests,
+state, environment, outputs, and failure classes; write the boundary, behaviors,
+corpus, and runner metadata; verify them against the existing code; and freeze
+the reviewed baseline. The existing source is evidence, not automatically the
+specification: current bugs and uncertain behavior remain explicit exclusions or
+known deviations.
+
 `--dry-run` reports every create, append, update, skip, or mkdir action without
 writing. Re-running adoption is idempotent for managed files. A conflicting
 unmanaged custom agent or skill is preserved; `--force` replaces only the

@@ -1,0 +1,231 @@
+"""Build a brownfield behavior-discovery prompt for an existing repository."""
+
+from __future__ import annotations
+
+import json
+import platform
+from pathlib import Path
+
+import yaml
+
+from sdd.model import ArtifactError, read_text
+from sdd.workspace import resolve_feature
+
+STATUS_ORDER = ("draft", "specified", "planned", "tasked", "implemented", "accepted")
+
+
+def _source_path(root: Path, feature_dir: Path, value: str | None) -> tuple[str, Path]:
+    runner_path = feature_dir / "runner.yaml"
+    runner = {}
+    if runner_path.is_file():
+        try:
+            runner = yaml.safe_load(read_text(runner_path)) or {}
+        except (OSError, ArtifactError, yaml.YAMLError) as exc:
+            raise ArtifactError(f"{runner_path}: {exc}") from exc
+        if not isinstance(runner, dict):
+            raise ArtifactError(f"{runner_path}: document must be a mapping")
+
+    source = value or runner.get("source")
+    if not source:
+        raise ArtifactError("pass --source or add `source:` to runner.yaml")
+    source = str(source)
+    path = Path(source).expanduser()
+    if not path.is_absolute():
+        path = root / path
+    if not path.exists():
+        raise ArtifactError(f"source does not exist: {path}")
+    try:
+        shown = path.resolve().relative_to(root).as_posix()
+    except ValueError:
+        shown = str(path.resolve())
+    return shown, path
+
+
+def build_prompt(
+    root: str | Path,
+    feature_value: str,
+    source: str | None = None,
+) -> str:
+    root = Path(root).resolve()
+    feature = resolve_feature(root, feature_value)
+    source, source_path = _source_path(root, feature.directory, source)
+    spec = (feature.directory / "spec.md")
+    spec_text = read_text(spec) if spec.is_file() else "_spec.md is missing._"
+    constitution_path = root / "specs" / "constitution.md"
+    constitution = read_text(constitution_path) if constitution_path.is_file() else "_missing_"
+    current_status = feature.status or "unknown"
+    if current_status in STATUS_ORDER:
+        current_index = STATUS_ORDER.index(current_status)
+        status_targets = [
+            status
+            for status in ("specified", "planned", "tasked", "implemented")
+            if STATUS_ORDER.index(status) > current_index
+        ]
+    else:
+        status_targets = ["specified", "planned", "tasked", "implemented"]
+
+    lines = [
+        f"# Brownfield behavior discovery: {feature.feature_id}",
+        "",
+        f"You are working in `{root}` on feature `{feature.feature_id}`.",
+        f"Current status: `{current_status}`.",
+        f"Existing implementation or adapter: `{source}`.",
+        f"Source exists: `{source_path.is_file()}`.",
+        "",
+        "## Mission",
+        "",
+        "Infer and declare the current externally observable behavior of one seam before",
+        "changing its implementation. Produce an executable baseline that another",
+        "implementation can be compared against. Do not refactor the source during",
+        "discovery.",
+        "",
+        "The existing implementation is evidence, not automatically the specification.",
+        "Review surprising outputs. Record accepted defects as known deviations rather",
+        "than silently making them part of correctness.",
+        "",
+        "Never move a feature backwards. If its baseline is already `implemented` or",
+        "`accepted`, do not regenerate that baseline in place; use a new feature or a",
+        "declared change scope.",
+        "",
+        "## Discovery method",
+        "",
+        "1. Read the feature spec, the source entrypoint, nearby tests, configuration,",
+        "   fixtures, and user-facing documentation.",
+        "2. Inventory the upstream operations, user-visible outputs, exit codes or status",
+        "   codes, downstream calls, persistent state, and relevant environment inputs.",
+        "3. Identify every outcome class: success, each expected rejection, and each",
+        "   operational failure that the boundary protects.",
+        "4. Write or update `spec.md` so requirements are observable and testable. Stable",
+        "   FR/SC/US ids must be used; do not infer requirements from prose that is absent",
+        "   from the feature. Set each status milestone below only when the feature is",
+        "   still before that milestone.",
+        "5. Write `plan.md` with technical context and a Constitution check row for every",
+        "   principle. Create one shared boundary at",
+        "   `specs/systems/<system>.boundary.yaml` and candidate `behaviors.yaml`; move",
+        "   the feature to `planned` after the check passes.",
+        "6. Write `tasks.md` with exact file paths and FR ids. Create `corpus.jsonl` and",
+        "   `runner.yaml`; every behavior links its requirements and trace examples.",
+        "   Move the feature to `tasked` after the check passes.",
+        "7. Run each behavior against the existing implementation and compare the observed",
+        "   output with the reviewed expectation. Record evidence in `validation.md` and",
+        "   move the feature to `implemented` after the check passes.",
+        "8. Run the remaining gates below. Stop before acceptance and ask the developer to",
+        "   review the baseline and known deviations.",
+        "",
+        "## Required artifacts",
+        "",
+        "### `specs/systems/<system>.boundary.yaml`",
+        "",
+        "Declare the owner, upstream operations, user observables, downstream contracts,",
+        "outcome classes, state modes, environment, comparators, exclusions, and",
+        "`unknowns`. Use exact comparison by default. A normalization needs a rule, a",
+        "reason, and an owner. A non-empty `unknowns` list blocks any equivalence claim.",
+        "",
+        "### `behaviors.yaml`",
+        "",
+        "Every behavior has a stable `BEH-*` id, `requirements: [FR-*]`, a non-empty",
+        "`examples` list, comparators, invariants, and `since`.",
+        "",
+        "### `corpus.jsonl`",
+        "",
+        "Record at least 20 complete traces when the seam has enough surface to justify",
+        "them. Every line declares `id`, `behavior`, `boundary`, `outcome`, `inbound`,",
+        "`state`, `env`, `outbound`, and `source`. Include a non-empty `state` and an",
+        "`env` with `clock`. Use sanitized, reproducible fixtures; never include real",
+        "credentials or personal data.",
+        "",
+        "### `runner.yaml`",
+        "",
+        "Point at the existing entrypoint without putting implementation metadata into the",
+        "behavior contract:",
+        "",
+        "```yaml",
+        f"source: {json.dumps(source)}",
+        "root: .",
+        f"python: {json.dumps(platform.python_version())}",
+        "```",
+        "",
+        "The built-in runner executes a Python CLI. If the real seam is HTTP, a message",
+        "consumer, or a non-Python process, create a thin Python adapter that accepts the",
+        "corpus `argv` and emits the declared observables.",
+        "",
+        "### `plan.md`, `tasks.md`, and `validation.md`",
+        "",
+        "Replace every template TODO. The plan checks every Constitution principle, the",
+        "tasks cite requirements and exact file paths, and validation records one",
+        "re-runnable evidence row per requirement and success criterion.",
+        "",
+        "## Review rules",
+        "",
+        "- Do not modify the implementation while discovering its baseline.",
+        "- Do not derive expected output from an unreviewed mutation or an unstable clock.",
+        "- Cover every declared outcome and ensure every behavior has at least one trace.",
+        "- Preserve input files byte-for-byte; declare them under read-only state.",
+        "- Put current bugs and unprotected behavior in explicit exclusions or the",
+        "  known-deviation ledger.",
+        "- Stop for developer input when behavior is ambiguous or the current result may",
+        "  be unsafe to preserve.",
+        "",
+        "## Gates",
+        "",
+        "```bash",
+        *[
+            f"bp spec status {feature.feature_id} {status} --root ."
+            for status in status_targets
+        ],
+        f"bp spec check {feature.feature_id} --root .",
+        f"bp spec trace {feature.feature_id} --root .",
+        f"bp check --feature {feature.feature_id} --root .",
+        f"bp reconcile --feature {feature.feature_id} --root .",
+        f"bp freeze --feature {feature.feature_id} --root .",
+        "```",
+        "",
+        "Repair the owning artifact when a gate fails. Do not weaken a comparator, remove",
+        "a trace, or edit a frozen suite to make the gate pass.",
+        "",
+        "## Finish",
+        "",
+        "Report the operations discovered, outcome coverage, trace count, commands run,",
+        "and any exclusions or known deviations. Do not mark the feature `accepted`;",
+        "request developer review of the frozen baseline first.",
+        "",
+        "## Current feature spec",
+        "",
+        spec_text.strip(),
+        "",
+        "## Constitution",
+        "",
+        constitution.strip(),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(
+        description="Emit a brownfield behavior-discovery prompt for one feature.",
+    )
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--feature", required=True)
+    parser.add_argument("--source")
+    parser.add_argument("--out")
+    args = parser.parse_args(argv)
+    try:
+        prompt = build_prompt(args.root, args.feature, args.source)
+    except (ArtifactError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        path = Path(args.out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(prompt, encoding="utf-8", newline="\n")
+        print(f"wrote {path}")
+    else:
+        sys.stdout.write(prompt)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

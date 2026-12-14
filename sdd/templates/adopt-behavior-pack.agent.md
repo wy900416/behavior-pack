@@ -33,6 +33,17 @@ work.
 5. Do not advance status or the stage when a check fails; fix the artifact and
    rerun the check.
 
+## Existing implementation discovery
+
+When the developer wants to cover behavior that already exists:
+
+1. Identify one seam and its existing entrypoint or adapter.
+2. Create the feature with `bp spec new` if it does not exist.
+3. Run
+   `bp discover --feature <feature> --source <entrypoint> --root .`.
+4. Follow the generated discovery prompt before changing implementation code.
+5. Produce and review the baseline contract, then freeze it.
+
 For an existing implementation, capture and review its external behavior before
 changing it. Freeze a baseline before refactoring. Record known bugs as known
 deviations instead of silently treating every current output as correct.
