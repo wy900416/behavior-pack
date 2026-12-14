@@ -94,7 +94,10 @@ ambiguity > clean > declared change > known deviation > regression
 
 - **runner 只支持 Python CLI**：`python3 <source> <argv...>`。HTTP/MCP seam 需要另一个 runner；
   这不是模型问题，是 P1 的实现边界。
-- **命令扫描依赖 argparse 形状**：`add_argument("cmd", choices=[...])`。别的 CLI 框架要换扫描器。
+- **命令扫描覆盖常见静态 argparse 形状**：
+  `add_argument("cmd", choices=[...])` 和 `add_subparsers().add_parser(...)`
+  （含 `name=` 与 `aliases=`）。动态生成命令或使用别的 CLI 框架时，仍应
+  显式提供实际命令集合。
 - **known deviation 还没有全自动**：分类器接受结构化输入，但不解析 ledger 的 Markdown。
 - **`index.generated_at` 仍是归一化债**：见 `docs/B-004-comparators.md` C-02。
 - **再生是外部的**：`bp regen` 只生成 pack-only prompt；等价由 `bp diff` 和

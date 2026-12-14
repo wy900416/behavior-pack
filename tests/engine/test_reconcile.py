@@ -20,8 +20,35 @@ class ScanTest(unittest.TestCase):
         source = 'ap.add_argument("cmd", choices=["check", "hash", "index"])\n'
         self.assertEqual(scan_cli_commands(source), {"check", "hash", "index"})
 
+    def test_scan_argparse_subparsers(self):
+        source = """
+def build_parser():
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers.add_parser("list", help="list objects")
+    subparsers.add_parser(name="show")
+    subparsers.add_parser("get", aliases=("view", "read"))
+    return parser
+"""
+        self.assertEqual(
+            scan_cli_commands(source),
+            {"list", "show", "get", "view", "read"},
+        )
+
+    def test_scan_ignores_add_parser_outside_subparsers(self):
+        source = 'factory.add_parser("not-a-cli-command")\n'
+        self.assertEqual(scan_cli_commands(source), set())
+
+    def test_scan_ignores_option_value_choices(self):
+        source = 'parser.add_argument("--command", choices=["not-a-command"])\n'
+        self.assertEqual(scan_cli_commands(source), set())
+
     def test_scan_returns_empty_without_argparse_choices(self):
         self.assertEqual(scan_cli_commands("print('hello')\n"), set())
+
+    def test_scan_rejects_invalid_python(self):
+        with self.assertRaises(ValueError):
+            scan_cli_commands("def broken(:\n")
 
     def test_declared_commands(self):
         boundary = load_yaml("specs/systems/specd.boundary.yaml")
@@ -47,6 +74,20 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(result.errors, [])
         self.assertEqual(result.warnings, [])
         self.assertTrue(result.ok())
+
+    def test_subparser_source_reconciles_against_declared_commands(self):
+        source = """
+subparsers = parser.add_subparsers(dest="command")
+subparsers.add_parser("check")
+subparsers.add_parser("hash")
+subparsers.add_parser("ctx")
+subparsers.add_parser("render")
+subparsers.add_parser("index")
+subparsers.add_parser("digest")
+"""
+        actual = scan_cli_commands(source)
+        result = reconcile(self.boundary, self.pack, self.traces, actual_commands=actual)
+        self.assertFalse(any("declared command" in error for error in result.errors), result.errors)
 
     def test_missing_implementation_command(self):
         actual = self.actual - {"hash"}

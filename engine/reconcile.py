@@ -8,15 +8,19 @@ corpus actually expose:
   behaviors  pack behaviors vs trace behaviors
   stores     declared stores vs trace state usage
 
-The source scan is deliberately small: it reads `add_argument("cmd", choices=[...])`,
-which is how the specd CLI declares its six commands. A seam that cannot be scanned
-must pass `actual_commands` explicitly.
+The source scan handles the two common static argparse shapes:
+
+  add_argument("cmd", choices=["..."])
+  subparsers.add_parser("...")
+
+A seam whose commands are assembled dynamically must pass `actual_commands`
+explicitly.
 """
 
 from __future__ import annotations
 
 import argparse
-import re
+import ast
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,17 +52,102 @@ def declared_commands(boundary: dict) -> set[str]:
     return commands
 
 
-COMMAND_SCAN = re.compile(
-    r"add_argument\(\s*[\"']cmd[\"']\s*,\s*choices\s*=\s*\[([^\]]*)\]",
-    re.S,
-)
+COMMAND_ARG_NAMES = {"cmd", "command", "action", "subcommand"}
+
+
+def _string_values(node: ast.AST | None) -> list[str]:
+    if not isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return []
+    return [
+        item.value
+        for item in node.elts
+        if isinstance(item, ast.Constant) and isinstance(item.value, str)
+    ]
+
+
+def _call_name(node: ast.AST | None) -> str | None:
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        return node.func.attr
+    return None
+
+
+def _assigned_names(node: ast.Assign | ast.AnnAssign) -> set[str]:
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+    return {
+        target.id
+        for target in targets
+        if isinstance(target, ast.Name)
+    }
+
+
+def _add_parser_name(call: ast.Call) -> str | None:
+    if call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
+        return call.args[0].value
+    for keyword in call.keywords:
+        if (
+            keyword.arg == "name"
+            and isinstance(keyword.value, ast.Constant)
+            and isinstance(keyword.value.value, str)
+        ):
+            return keyword.value.value
+    return None
+
+
+def _add_parser_aliases(call: ast.Call) -> list[str]:
+    for keyword in call.keywords:
+        if keyword.arg == "aliases":
+            return _string_values(keyword.value)
+    return []
 
 
 def scan_cli_commands(source_text: str) -> set[str]:
-    match = COMMAND_SCAN.search(source_text)
-    if match is None:
-        return set()
-    return set(re.findall(r"[\"']([^\"']+)[\"']", match.group(1)))
+    """Return statically declared command names from Python source.
+
+    Supports both legacy positional `choices` declarations and argparse
+    subparsers. Dynamic names (variables, loops, computed strings) require the
+    caller to provide `actual_commands`.
+    """
+    try:
+        tree = ast.parse(source_text)
+    except SyntaxError as exc:
+        raise ValueError(f"cannot parse CLI source: {exc.msg}") from exc
+
+    commands: set[str] = set()
+    subparser_names: set[str] = set()
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and _call_name(node.value) == "add_subparsers":
+            subparser_names.update(_assigned_names(node))
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr == "add_argument":
+            destination = node.args[0] if node.args else None
+            if (
+                isinstance(destination, ast.Constant)
+                and isinstance(destination.value, str)
+                and not destination.value.startswith("-")
+                and destination.value in COMMAND_ARG_NAMES
+            ):
+                choices = next(
+                    (keyword.value for keyword in node.keywords if keyword.arg == "choices"),
+                    None,
+                )
+                commands.update(_string_values(choices))
+        elif node.func.attr == "add_parser":
+            receiver = node.func.value
+            is_subparser = (
+                isinstance(receiver, ast.Name) and receiver.id in subparser_names
+            ) or _call_name(receiver) == "add_subparsers"
+            if not is_subparser:
+                continue
+            name = _add_parser_name(node)
+            if name:
+                commands.add(name)
+            commands.update(_add_parser_aliases(node))
+
+    return commands
 
 
 def scan_cli_commands_file(path: str | Path) -> set[str]:
