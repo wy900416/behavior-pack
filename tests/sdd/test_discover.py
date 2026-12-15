@@ -35,6 +35,8 @@ class DiscoverPromptTest(unittest.TestCase):
         self.assertIn("plan.md", prompt)
         self.assertIn("validation.md", prompt)
         self.assertIn("Do not mark the feature `accepted`", prompt)
+        self.assertIn("`boundary.exclude`", prompt)
+        self.assertIn("warning rather than error", prompt)
         self.assertIn("print('ok')", (self.root / "app.py").read_text())
         self.assertNotIn("print('ok')", prompt)
 

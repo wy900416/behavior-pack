@@ -161,8 +161,10 @@ env:
 - **Outcome classes**: every class in `outcomes` must be covered by the corpus;
   a corpus outcome that is not declared → block. Error shapes not listed in
   `outcomes` are unprotected and a risk the owner signs.
-- Reconcile declarations with the real surface: exists but undeclared (and not in
-  `exclude`) → block; declared but no traffic → warn.
+- Reconcile declarations with the real surface: exists but undeclared and not
+  matched by `exclude` → block; matched by `exclude` → warn with the exclusion's
+  owner; declared but no traffic → warn. A command cannot be both declared and
+  excluded.
 - Changing an ownership, an exclusion, or an outcome class is a behavior-pack
   change and goes through an explicit diff.
 

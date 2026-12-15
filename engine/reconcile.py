@@ -23,6 +23,7 @@ import argparse
 import ast
 import sys
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from engine.corpus import Trace, load_corpus
@@ -50,6 +51,27 @@ def declared_commands(boundary: dict) -> set[str]:
             if token:
                 commands.add(token)
     return commands
+
+
+def command_exclusions(boundary: dict) -> list[dict]:
+    """Return exclusions whose `what` names a command or command pattern."""
+    exclusions = []
+    for item in boundary.get("exclude") or []:
+        if not isinstance(item, dict):
+            continue
+        what = str(item.get("what") or "").strip()
+        if not what:
+            continue
+        pattern = what.split(maxsplit=1)[0].strip("`'\"(),[]")
+        if not pattern:
+            continue
+        exclusions.append({
+            "pattern": pattern,
+            "what": what,
+            "why": str(item.get("why") or "").strip(),
+            "risk_owner": str(item.get("risk_owner") or "").strip(),
+        })
+    return exclusions
 
 
 COMMAND_ARG_NAMES = {"cmd", "command", "action", "subcommand"}
@@ -166,10 +188,36 @@ def reconcile(
 
     declared = declared_commands(boundary)
     if actual_commands is not None:
+        exclusions = command_exclusions(boundary)
+        for command in sorted(declared):
+            overlaps = [
+                exclusion for exclusion in exclusions
+                if fnmatchcase(command, exclusion["pattern"])
+            ]
+            if overlaps:
+                result.errors.append(
+                    f"declared command {command!r} is also excluded by boundary.exclude "
+                    f"({overlaps[0]['what']!r})"
+                )
         for command in sorted(declared - actual_commands):
             result.errors.append(f"declared command {command!r} is absent from the implementation")
         for command in sorted(actual_commands - declared):
-            result.errors.append(f"implementation command {command!r} is not declared")
+            matches = [
+                exclusion for exclusion in exclusions
+                if fnmatchcase(command, exclusion["pattern"])
+            ]
+            if matches:
+                exclusion = matches[0]
+                owner = exclusion["risk_owner"] or "unknown"
+                detail = f"risk owner: {owner}"
+                if exclusion["why"]:
+                    detail += f"; why: {exclusion['why']}"
+                result.warnings.append(
+                    f"implementation command {command!r} is excluded by boundary.exclude: "
+                    f"{exclusion['what']!r} ({detail})"
+                )
+            else:
+                result.errors.append(f"implementation command {command!r} is not declared")
 
     declared_outcomes = set(boundary.get("outcomes") or {})
     seen_outcomes = {trace.outcome for trace in traces}

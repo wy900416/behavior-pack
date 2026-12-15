@@ -98,6 +98,10 @@ ambiguity > clean > declared change > known deviation > regression
   `add_argument("cmd", choices=[...])` 和 `add_subparsers().add_parser(...)`
   （含 `name=` 与 `aliases=`）。动态生成命令或使用别的 CLI 框架时，仍应
   显式提供实际命令集合。
+- **增量接入尊重 boundary exclusion**：实现中存在、但
+  `faces.upstream.operations` 未声明的命令，如果其名称命中
+  `boundary.exclude[].what` 的首个命令标记或 glob，会被报告为 warning，并
+  带出 risk owner，而不是 error。未命中 exclusion 的额外命令仍为 error。
 - **known deviation 还没有全自动**：分类器接受结构化输入，但不解析 ledger 的 Markdown。
 - **`index.generated_at` 仍是归一化债**：见 `docs/B-004-comparators.md` C-02。
 - **再生是外部的**：`bp regen` 只生成 pack-only prompt；等价由 `bp diff` 和

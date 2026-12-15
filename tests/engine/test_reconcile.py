@@ -6,6 +6,7 @@ from pathlib import Path
 
 from engine.corpus import Trace, load_corpus
 from engine.reconcile import (
+    command_exclusions,
     declared_commands,
     main,
     reconcile,
@@ -98,6 +99,66 @@ subparsers.add_parser("digest")
         actual = self.actual | {"import"}
         result = reconcile(self.boundary, self.pack, self.traces, actual_commands=actual)
         self.assertTrue(any("'import'" in error for error in result.errors), result.errors)
+
+    def test_excluded_implementation_command_is_a_warning(self):
+        self.boundary["exclude"].append({
+            "what": "write commands",
+            "why": "this adoption covers the read face only",
+            "risk_owner": "platform-team",
+        })
+        actual = self.actual | {"write"}
+        result = reconcile(self.boundary, self.pack, self.traces, actual_commands=actual)
+        self.assertFalse(any("'write'" in error for error in result.errors), result.errors)
+        self.assertTrue(
+            any("'write'" in warning and "platform-team" in warning for warning in result.warnings),
+            result.warnings,
+        )
+
+    def test_excluded_command_pattern_is_honored(self):
+        self.boundary["exclude"].append({
+            "what": "write*",
+            "why": "mutating commands are outside this read-only adoption",
+            "risk_owner": "platform-team",
+        })
+        actual = self.actual | {"write-all"}
+        result = reconcile(self.boundary, self.pack, self.traces, actual_commands=actual)
+        self.assertFalse(any("'write-all'" in error for error in result.errors), result.errors)
+        self.assertTrue(any("'write-all'" in warning for warning in result.warnings), result.warnings)
+
+    def test_exclusion_does_not_hide_undeclared_unmatched_command(self):
+        self.boundary["exclude"].append({
+            "what": "write",
+            "why": "not adopted",
+            "risk_owner": "platform-team",
+        })
+        actual = self.actual | {"import"}
+        result = reconcile(self.boundary, self.pack, self.traces, actual_commands=actual)
+        self.assertTrue(any("'import'" in error for error in result.errors), result.errors)
+
+    def test_declared_command_cannot_also_be_excluded(self):
+        self.boundary["exclude"].append({
+            "what": "hash",
+            "why": "contradictory declaration",
+            "risk_owner": "platform-team",
+        })
+        result = reconcile(self.boundary, self.pack, self.traces, actual_commands=self.actual)
+        self.assertTrue(
+            any("'hash' is also excluded" in error for error in result.errors),
+            result.errors,
+        )
+
+    def test_command_exclusions_extracts_exact_and_pattern_entries(self):
+        boundary = {
+            "exclude": [
+                {"what": "write commands", "why": "read-only adoption", "risk_owner": "team"},
+                {"what": "`delete*`", "why": "not adopted", "risk_owner": "team"},
+                {"what": "/admin/**", "why": "route", "risk_owner": "team"},
+            ],
+        }
+        self.assertEqual(
+            [entry["pattern"] for entry in command_exclusions(boundary)],
+            ["write", "delete*", "/admin/**"],
+        )
 
     def test_declared_outcome_without_trace(self):
         self.boundary["outcomes"]["timeout"] = "no response"

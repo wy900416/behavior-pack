@@ -103,6 +103,42 @@ class BpReconcileTest(unittest.TestCase):
         self.assertEqual(code, 1, err)
         self.assertIn("declared command 'hash' is absent", err)
 
+    def test_reconcile_accepts_a_signed_command_exclusion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            for name in ("specs", "corpus", "legacy"):
+                shutil.copytree(REPO / name, root / name)
+            boundary = root / "specs/systems/specd.boundary.yaml"
+            text = boundary.read_text(encoding="utf-8")
+            text = text.replace(
+                "\nstate:\n",
+                '  - what: "write*"\n'
+                '    why: "read-only adoption"\n'
+                '    risk_owner: test-owner\n\n'
+                "state:\n",
+                1,
+            )
+            boundary.write_text(text, encoding="utf-8")
+
+            source = root / "legacy/specd/specd.py"
+            source.write_text(
+                source.read_text(encoding="utf-8").replace(
+                    '"hash", ',
+                    '"hash", "write-all", ',
+                ),
+                encoding="utf-8",
+            )
+            code, out, err = run(
+                "reconcile",
+                "--root", str(root),
+                "--feature", "002-specd-seam",
+            )
+        self.assertEqual(code, 0, err)
+        self.assertIn("implementation command 'write-all' is excluded", out)
+        self.assertIn("test-owner", out)
+        self.assertIn("read-only adoption", out)
+
 
 class BpDiffTest(unittest.TestCase):
     def setUp(self):
