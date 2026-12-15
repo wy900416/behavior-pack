@@ -51,7 +51,7 @@ SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 FR_ID_RE = re.compile(r"\bFR-(\d{3,})\b")
 SC_ID_RE = re.compile(r"\bSC-(\d{3,})\b")
 US_ID_RE = re.compile(r"\bUS-(\d{3,})\b")
-PRINCIPLE_RE = re.compile(r"^###\s+(P\d{1,2})\b[^\n]*$", re.M)
+PRINCIPLE_RE = re.compile(r"^###\s+(P\d{1,2})\b(?:[ \t]*[—:-])?[ \t]*(.*?)\s*$", re.M)
 QUALITY_GATE_RE = re.compile(r"^\s*[-*]\s+(QG-\d{1,3})\s*[:—-]\s*(.+?)\s*$", re.M)
 STORY_RE = re.compile(r"^###\s+(US-\d{3,})\b[^\n]*$", re.M)
 PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME|NEEDS CLARIFICATION)\b")
@@ -234,9 +234,7 @@ def declared_principles(constitution_body: str) -> list[dict]:
     section = find_section(constitution_body, "Principles") or ""
     principles = []
     for match in PRINCIPLE_RE.finditer(section):
-        line_end = section.find("\n", match.end())
-        title = section[match.end(): line_end if line_end != -1 else None].strip(" -—:")
-        principles.append({"id": match.group(1), "title": title})
+        principles.append({"id": match.group(1), "title": match.group(2).strip()})
     return principles
 
 

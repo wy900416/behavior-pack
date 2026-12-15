@@ -172,7 +172,7 @@ Moving to `accepted` is gated: `bp spec status <feature> accepted` first runs
 spec/roadmap. `--force` is the explicit escape hatch and prints
 `forced: accepted with N error(s)`. Backwards moves also need `--force`.
 
-Per stage, use a self-contained prompt with any coding agent:
+Per stage, load the brief prompt into an agent that can read the repository:
 
 ```bash
 bp spec prompt specify 002-specd-seam > /tmp/prompt.md
@@ -181,6 +181,14 @@ bp spec prompt tasks 002-specd-seam
 bp spec prompt implement 002-specd-seam
 bp spec prompt validate 002-specd-seam
 bp spec prompt accept 002-specd-seam
+```
+
+The brief prompt contains the stage rules, hard constraints, an artifact index,
+and the actionable excerpt for that stage. Add `--full` when the prompt must be
+self-contained because the receiving model cannot read repository files:
+
+```bash
+bp spec prompt plan 002-specd-seam --full
 ```
 
 ## 5. Move a feature through the stages
@@ -373,9 +381,12 @@ For a specific stage, prefer:
 bp spec prompt <stage> <feature> > /tmp/prompt.md
 ```
 
-The prompt embeds the constitution, the current artifacts, the stage rules, and
-the finish commands. The agent edits the repository; `bp spec check` is the
-mechanical verdict.
+With `--full`, the prompt embeds the constitution, the current artifacts, the
+stage rules, and the finish commands. The default brief prompt includes the
+stage rules, hard constraints, an artifact index, and only the actionable
+excerpt for the current stage, so the agent can read the referenced files as
+needed. The agent edits the repository; `bp spec check` is the mechanical
+verdict.
 
 ## 10. CI
 

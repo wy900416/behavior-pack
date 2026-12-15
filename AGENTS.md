@@ -7,11 +7,13 @@ other.
 
 ## Start here
 
-1. Read [`specs/constitution.md`](specs/constitution.md) and
-   [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
-2. Find the current work: `bp spec next`.
-3. For a new feature: `bp spec new "Title" --owner NAME`.
-4. For the current stage: `bp spec prompt <stage> <feature>` and follow it.
+1. Find the current work: `bp spec next`.
+2. For a new feature: `bp spec new "Title" --owner NAME`.
+3. For the current stage: `bp spec prompt <stage> <feature>` and follow it.
+4. Read [`specs/constitution.md`](specs/constitution.md) when a stage or check
+   needs it, and open the relevant section of
+   [`docs/WORKFLOW.md`](docs/WORKFLOW.md) only when you need a format or command
+   detail.
 
 Stages: `specify` → `clarify` → `plan` → `tasks` → `implement` → `validate` →
 `accept`. Status lives in `specs/<feature>/spec.md`; move it with
@@ -103,17 +105,17 @@ root is the repository root; all `bp` commands use `--root .`.
 
 Before changing a covered seam:
 
-1. Read `specs/constitution.md`.
-2. Run `bp spec next --root .`.
-3. If no matching covered feature exists, run `bp spec new`.
-4. Generate the current-stage prompt with `bp spec prompt`.
-5. Follow that prompt, then run its finish commands.
-6. Never edit `tests/frozen/**`, an accepted corpus, or the known-deviation
+1. Run `bp spec next --root .`.
+2. If no matching covered feature exists, run `bp spec new`.
+3. Generate the current-stage prompt with `bp spec prompt`.
+4. Follow that prompt, then run its finish commands.
+5. Never edit `tests/frozen/**`, an accepted corpus, or the known-deviation
    ledger to make a check pass.
-7. A behavior change needs a declared `changes/CHG-*` scope.
-8. Stop and ask when requirements conflict or behavior is ambiguous.
+6. A behavior change needs a declared `changes/CHG-*` scope.
+7. Stop and ask when requirements conflict or behavior is ambiguous.
 
-If `bp` is unavailable, stop and ask the developer to install behavior-pack.
-Do not reproduce its checks by hand.
+Read `specs/constitution.md` only when a stage prompt or check needs it. If `bp`
+is unavailable, stop and ask the developer to install behavior-pack. Do not
+reproduce its checks by hand.
 
 <!-- END behavior-pack:managed -->

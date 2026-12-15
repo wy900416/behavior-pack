@@ -1,10 +1,8 @@
 <!-- BEGIN behavior-pack:managed -->
 ## Behavior-pack
 
-For work on a behavior-pack feature, select the `behavior-pack` custom agent.
-Use `bp spec next --root .` to identify the next stage and
-`bp spec prompt <stage> <feature> --root .` to load the authoritative stage
-instructions. Commands and checks are mandatory; frozen suites and accepted
-contracts are read-only unless a declared change scope authorizes the edit.
+For work on a behavior-pack feature, select the `behavior-pack` custom agent
+and load the `behavior-pack` skill. The managed behavior-pack section in
+`AGENTS.md` is the repository operating contract.
 
 <!-- END behavior-pack:managed -->

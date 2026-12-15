@@ -159,7 +159,7 @@ The full walkthrough, formats, and command reference are in
 | `bp spec check [feature]` | Structure, traceability, behavior links, evidence |
 | `bp spec trace [feature]` | FR → story/task/BEH/TR matrix and gaps |
 | `bp spec next` | Next stage for each unfinished feature |
-| `bp spec prompt <stage> <feature>` | Self-contained agent prompt |
+| `bp spec prompt <stage> <feature>` | Brief stage prompt; `--full` embeds the constitution and artifacts |
 | `bp check [--feature]` | Run boundary + behaviors + corpus against the source; loads the KD ledger |
 | `bp reconcile [--feature]` | Compare declared commands/outcomes/behaviors/stores with the source and corpus |
 | `bp freeze [--feature]` | Freeze the current contract into `tests/frozen/` |

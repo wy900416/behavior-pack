@@ -34,6 +34,24 @@ class AdoptTest(unittest.TestCase):
         self.assertIn('owner: "team"', (self.root / "specs/constitution.md").read_text())
         self.assertTrue(any(change.action == "create" for change in result.changes))
 
+    def test_generated_entrypoints_do_not_preload_or_duplicate_context(self):
+        adopt(self.root, owner="team")
+        agent = (self.root / ".github/agents/behavior-pack.agent.md").read_text(encoding="utf-8")
+        skill = (self.root / ".github/skills/behavior-pack/SKILL.md").read_text(encoding="utf-8")
+        agents = (self.root / "AGENTS.md").read_text(encoding="utf-8")
+        copilot = (self.root / ".github/copilot-instructions.md").read_text(encoding="utf-8")
+
+        self.assertNotIn("\nskills:", agent)
+        self.assertNotIn("Read `AGENTS.md`", agent)
+        self.assertIn("`behavior-pack` skill", agent)
+        self.assertNotIn("Read `AGENTS.md`", skill)
+        self.assertNotIn("whenToUse:", skill)
+        self.assertIn("Use when asked", skill)
+        self.assertNotIn("1. Read `specs/constitution.md`.", agents)
+        self.assertIn("Read `specs/constitution.md` only when", agents)
+        self.assertNotIn("bp spec prompt", copilot)
+        self.assertIn("AGENTS.md", copilot)
+
     def test_preserves_existing_instructions_and_is_idempotent(self):
         agents = self.root / "AGENTS.md"
         agents.write_text("# Existing rules\n\nKeep this line.\n", encoding="utf-8")

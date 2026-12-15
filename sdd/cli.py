@@ -95,7 +95,10 @@ def cmd_next(args) -> int:
 
 
 def cmd_prompt(args) -> int:
-    sys.stdout.write(build_prompt(_root(args.root), args.feature, args.stage) + "\n")
+    mode = "full" if args.full else "brief"
+    sys.stdout.write(
+        build_prompt(_root(args.root), args.feature, args.stage, mode=mode) + "\n"
+    )
     return 0
 
 
@@ -148,6 +151,11 @@ def build_parser() -> argparse.ArgumentParser:
     prompt.add_argument("stage", choices=STAGES)
     prompt.add_argument("feature", metavar="FEATURE")
     prompt.add_argument("--root", default=DEFAULT_ROOT)
+    prompt.add_argument(
+        "--full",
+        action="store_true",
+        help="embed the full constitution and artifact bodies",
+    )
     prompt.set_defaults(func=cmd_prompt)
 
     status = sub.add_parser("status", help="move a feature along the status ladder")

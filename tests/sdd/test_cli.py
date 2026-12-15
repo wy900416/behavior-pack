@@ -116,6 +116,16 @@ class PromptStatusCliTest(unittest.TestCase):
         code, out, _ = run("prompt", "plan", "001-demo", "--root", str(self.root))
         self.assertEqual(code, 0)
         self.assertIn("# SDD plan: 001-demo", out)
+        self.assertIn("Prompt mode: `brief`", out)
+        self.assertNotIn("P1 body.", out)
+
+    def test_prompt_full(self):
+        code, out, _ = run(
+            "prompt", "plan", "001-demo", "--root", str(self.root), "--full"
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("P1 body.", out)
+        self.assertIn("### `specs/001-demo/spec.md`", out)
 
     def test_status_transition(self):
         code, out, _ = run("status", "001-demo", "tasked", "--root", str(self.root))
