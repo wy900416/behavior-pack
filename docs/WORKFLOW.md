@@ -453,7 +453,9 @@ failure. The default keeps authoring usable while a feature is still `draft`.
 Repository controls (CODEOWNERS, CI commands) must be paired with host
 configuration: protected branches/rulesets, required status checks, mandatory
 CODEOWNERS review, restricted workflow/gate edits, and protected release
-environments. See [`ACCEPTANCE.md`](ACCEPTANCE.md) §7.
+environments. Exact GitHub UI/API payloads, rollout order, rollback, and
+troubleshooting are in [`GITHUB_PROTECTION.md`](GITHUB_PROTECTION.md); verify
+the live state read-only with `bp hostcheck --repo OWNER/REPO --json`.
 
 ## 11. Limits
 

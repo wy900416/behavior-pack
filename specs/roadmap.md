@@ -10,3 +10,4 @@ updated: 2026-12-05
 |---|---|---|
 | 1 | 002-specd-seam | accepted |
 | 1 | 003-acceptance-policy | accepted |
+| 1 | 004-github-host-protection | accepted |

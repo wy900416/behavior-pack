@@ -207,7 +207,9 @@ local file.
 ### Requires host configuration
 
 These cannot be enforced by repository files alone and must be configured on
-the Git/GitHub host:
+the Git/GitHub host. The exact UI/API procedure, payloads, rollout order,
+rollback, and troubleshooting are in
+[`GITHUB_PROTECTION.md`](GITHUB_PROTECTION.md):
 
 1. Protect the default branch (or equivalent ruleset) against direct pushes and
    force pushes.
@@ -226,6 +228,16 @@ the Git/GitHub host:
    exception record must not gain trusted status.
 7. Issue trusted acceptance records from CI or a protected-branch workflow, not
    from an implementation candidate checkout.
+
+After configuring the host, verify the live state read-only:
+
+```bash
+python3 -m cli hostcheck --repo wy900416/behavior-pack --branch master --json
+```
+
+`bp hostcheck` requires a token with read access to rulesets/Actions/environments
+and never changes GitHub settings. See
+[`GITHUB_PROTECTION.md`](GITHUB_PROTECTION.md) §7.
 
 Without these host controls, local commands can prove verification freshness,
 but cannot prove who approved the merge or release.

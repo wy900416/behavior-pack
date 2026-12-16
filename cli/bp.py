@@ -503,6 +503,23 @@ def cmd_protect(args) -> int:
     return protection_main(argv)
 
 
+def cmd_hostcheck(args) -> int:
+    from engine.hostprotection import main as host_main
+
+    argv = ["--root", str(_root(args))]
+    if args.repo:
+        argv += ["--repo", args.repo]
+    if args.branch:
+        argv += ["--branch", args.branch]
+    if args.environment:
+        argv += ["--environment", args.environment]
+    if args.state:
+        argv += ["--state", str(_resolve(args.state, _root(args)))]
+    if args.json:
+        argv += ["--json"]
+    return host_main(argv)
+
+
 def cmd_freeze(args) -> int:
     from engine.frozen import generate
     from engine.validate import load_yaml
@@ -742,6 +759,25 @@ def _add_behavior_commands(sub) -> None:
     protect.add_argument("--head", default="HEAD", help="candidate git ref")
     protect.add_argument("--format", choices=["json", "markdown"], default="json")
     protect.set_defaults(func=cmd_protect)
+
+    hostcheck = sub.add_parser(
+        "hostcheck",
+        help="read-only audit of GitHub branch, review, Actions, and environment protection",
+    )
+    hostcheck.add_argument("--root", default=".", help="repository root")
+    hostcheck.add_argument("--repo", help="OWNER/REPO (default: infer from origin)")
+    hostcheck.add_argument("--branch", help="protected branch (default: repo default)")
+    hostcheck.add_argument(
+        "--environment",
+        default="release",
+        help="protected release environment (default: release)",
+    )
+    hostcheck.add_argument(
+        "--state",
+        help="offline normalized host-state JSON instead of calling GitHub",
+    )
+    hostcheck.add_argument("--json", action="store_true")
+    hostcheck.set_defaults(func=cmd_hostcheck)
 
     adopt = sub.add_parser(
         "adopt",

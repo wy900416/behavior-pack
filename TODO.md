@@ -288,6 +288,15 @@ feature's behavior contract, corpus, and frozen suite.
   base branch, block suite deletion/mutation, deviation widening, self-accepted
   scopes, and candidate edits to approval records. Host-required protections are
   documented in `docs/ACCEPTANCE.md`. Evidence: `tests/engine/test_protection.py`.
+- [x] **B-075 Provision and audit GitHub host protection** — `docs/GITHUB_PROTECTION.md`
+  gives ordered GitHub UI and `gh api`/REST steps for default-branch rulesets,
+  required matrix status checks, CODEOWNERS review, read-only Actions tokens,
+  protected `release` environments, rollout, rollback, and troubleshooting.
+  `bp hostcheck` audits live GitHub settings (read-only) or an offline state
+  snapshot, derives required check names from `.github/workflows/checks.yml`,
+  and rejects missing/weakened protection. Evidence:
+  `tests/engine/test_hostprotection.py` and the accepted
+  `specs/004-github-host-protection/spec.md`.
 
 ## Decisions (2026-12-07)
 

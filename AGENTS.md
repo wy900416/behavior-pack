@@ -63,7 +63,9 @@ bp metrics --mutants mutations/<seam>.yaml --source <impl>
 ```
 
 The full policy, actor matrix, and host controls are in
-[`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
+[`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md); the ordered GitHub settings and
+read-only audit command are in
+[`docs/GITHUB_PROTECTION.md`](docs/GITHUB_PROTECTION.md).
 
 ## Hard rules
 

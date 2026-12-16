@@ -173,6 +173,7 @@ The full walkthrough, formats, and command reference are in
 | `bp accept` | Audit an old → new suite against a change scope |
 | `bp metrics` | Flaky / ambiguity / diff noise / human minutes / mutation score |
 | `bp protect --base REF --head REF` | CI guard for suite changes, deviation widening, accepted scopes, and approval records |
+| `bp hostcheck [--repo OWNER/REPO] [--state PATH]` | Read-only audit of GitHub rulesets, CODEOWNERS review, Actions permissions, and release environment protection |
 | `python3 -m engine.check` | Advanced: explicit boundary/pack/corpus paths and trace filters |
 | `python3 -m engine.frozen run` | Run a frozen suite against an implementation; accepts trace/behavior filters |
 | `python3 -m engine.reconcile` | Advanced: explicit reconcile inputs |
@@ -250,6 +251,7 @@ is changed.
 | `engine/acceptance.py` | Feature-kind acceptance policy (ordinary vs exception outcomes) |
 | `engine/exceptions.py` | Scoped, attributable, expiring check-waiver ledger |
 | `engine/protection.py` | Base→candidate CI protection for the oracle and approval records |
+| `engine/hostprotection.py` | Read-only GitHub host-protection audit and workflow check-name derivation |
 | `engine/mutation.py` | Declarative mutation runner and mutation score |
 | `mutations/` | Mutation definitions for the bundled seam |
 | `cli/bp.py` | The single `bp` CLI: `spec` + behavior commands |
@@ -276,6 +278,12 @@ is changed.
   frozen oracle; overrides and waivers never become ordinary passes;
   `bp protect` + CODEOWNERS + CI protect suites and approval records. The
   governance feature is accepted at `specs/003-acceptance-policy/`.
+- **GitHub host protection (B-075)** — `docs/GITHUB_PROTECTION.md` gives exact
+  UI/API setup, ordering, rollback, and troubleshooting for rulesets, required
+  matrix checks, CODEOWNERS review, read-only Actions tokens, and the protected
+  `release` environment. `bp hostcheck` verifies the live or captured host
+  state read-only. The governance feature is accepted at
+  `specs/004-github-host-protection/`.
 - **Round 3 (pack@4)** passed: two independent implementations 24/24, held-out
   3/3 each, ambiguity 0.000 (`ledger/2026-12-05-regen3/`).
 - **Round 4 (pack@5)** closes the `hash-order-independent` gap: `TR-0025` hashes a
