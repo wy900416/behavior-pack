@@ -61,8 +61,9 @@ reproducibility. The consequence is deliberate: a frozen suite proves behavior,
 not requirement coverage. Use `bp spec trace` and the live `behaviors.yaml` for
 the FR → BEH → TR matrix; do not reconstruct requirement coverage from a suite.
 
-Implementation metadata (`source`, upstream commit, interpreter) belongs in
-`runner.yaml`, not in `behaviors.yaml` or the boundary. `bp check` reads it to
+Implementation metadata (`source`, upstream commit, interpreter prefix, declared
+commands) belongs in `runner.yaml`, not in `behaviors.yaml` or the boundary.
+`bp check` reads it to
 find the executable; `bp freeze` never copies it into a suite. The generator
 strips top-level `source`/`implementation`/`runner`, upstream `entry`, and each
 behavior's `requirements` from the frozen snapshots. None of these are behavior:
@@ -311,6 +312,21 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   `--boundary/--pack/--corpus/--source` override it. Every behavior command
   takes `--root`, so the same checkout can verify another project:
   `bp check --root /path/to/project --feature 001-add-csv-export`.
+- The runner defaults to `sys.executable <source> <argv...>`. A non-Python CLI
+  declares:
+
+  ```yaml
+  source: dist/cli.js
+  root: .
+  interpreter: [node]
+  commands: [run, check]
+  ```
+
+  `interpreter: []` executes the source directly; omitting `interpreter` keeps
+  the Python default. Explicit `commands` supply the implemented top-level
+  commands so reconciliation does not parse a non-Python source as Python. A
+  non-Python runner without `commands` is rejected during reconciliation and
+  therefore cannot pass acceptance.
 - `--trace`, `--behavior`, and `--limit` narrow what `bp check` or
   `python3 -m engine.frozen run` executes for fast inner-loop feedback.
   Repeated trace/behavior values are ORed, trace and behavior filters are
@@ -477,8 +493,11 @@ the live state read-only with `bp hostcheck --repo OWNER/REPO --json`.
 - `bp spec check` is structural; it cannot judge whether a requirement is useful.
 - A green local check or `status: accepted` field is not merge/release
   authorization; that requires CI evidence verification plus host review.
-- The built-in runner executes Python CLIs. For another protocol, run your own
-  harness and pass `--actuals` (one `{"id": ..., "actual": ...}` per line).
+- The runner defaults to Python but accepts `interpreter` and explicit
+  `commands` for non-Python CLIs. Non-CLI protocols still need an adapter or a
+  custom harness with `--actuals` (one `{"id": ..., "actual": ...}` per line).
+  `bp diff` and mutation metrics still assume Python implementation paths;
+  non-Python comparisons need an adapter or a dedicated runner mapping.
 - Equivalence is under the declared comparators, not byte identity.
 - Known deviations are explicit, not fixed.
 - The example seam (`legacy/specd/`) is vendored test data; its upstream license

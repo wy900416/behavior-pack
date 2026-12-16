@@ -17,12 +17,13 @@ import hashlib
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from engine.corpus import Trace
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
-RUNNER_VERSION = "engine.runner@1"
+RUNNER_VERSION = "engine.runner@2"
 
 # Variables the child may legitimately need: executable lookup, temporary
 # storage, locale, and Python's own knobs. Everything else is dropped.
@@ -93,16 +94,36 @@ def _changed_state(before: tuple, after: tuple) -> list[str]:
     return changed
 
 
+def is_python_runner(
+    source: str | Path | None,
+    interpreter: Sequence[str] | None,
+) -> bool:
+    """Whether the default Python AST/source assumptions safely apply."""
+    if source is None or Path(source).suffix.lower() != ".py":
+        return False
+    if interpreter is None:
+        return True
+    if not interpreter:
+        return False
+    name = Path(str(interpreter[0])).name.lower()
+    return name == "py" or name.startswith("python")
+
+
 def run_cli(
     source: str | Path,
     traces,
     root: str | Path = ".",
     *,
+    command_prefix: Sequence[str] | None = None,
     timeout: float | None = DEFAULT_TIMEOUT_SECONDS,
     env: dict[str, str] | None = None,
     verify_state: bool = True,
 ) -> dict[str, dict]:
-    """Run `python3 <source> <argv...>` for every trace, cwd = root.
+    """Run `[prefix...] <source> <argv...>` for every trace, cwd = root.
+
+    `command_prefix=None` preserves the historical Python default
+    (`sys.executable`). An explicit list such as `["node"]` selects another
+    interpreter; an empty list executes the source path directly.
 
     Returns `{trace_id: {"exit_code", "stdout", "stderr"}}`.
     """
@@ -110,6 +131,9 @@ def run_cli(
         raise RunnerError("timeout must be positive or None")
     base = Path(root).resolve()
     source = Path(source).resolve()
+    prefix = [sys.executable] if command_prefix is None else [str(item) for item in command_prefix]
+    if command_prefix is not None and any(not item for item in prefix):
+        raise RunnerError("command_prefix entries must be non-empty strings")
     environment = build_env(env)
     actuals: dict[str, dict] = {}
     for trace in traces:
@@ -124,7 +148,7 @@ def run_cli(
             ) from exc
         try:
             proc = subprocess.run(
-                [sys.executable, str(source), *argv],
+                [*prefix, str(source), *argv],
                 cwd=base,
                 env=environment,
                 capture_output=True,
@@ -138,7 +162,10 @@ def run_cli(
                 f"trace {trace.id}: timed out after {timeout:g}s"
             ) from exc
         except OSError as exc:
-            raise RunnerError(f"trace {trace.id}: could not start {source}: {exc}") from exc
+            executable = prefix[0] if prefix else str(source)
+            raise RunnerError(
+                f"trace {trace.id}: could not start {executable}: {exc}"
+            ) from exc
         if verify_state and before is not None:
             try:
                 after = state_fingerprint(trace, base)

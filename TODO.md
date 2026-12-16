@@ -315,6 +315,14 @@ feature's behavior contract, corpus, and frozen suite.
   verifies, and uploads the record as an artifact; host review/storage remains
   the authority. Evidence: `tests/engine/test_continuous_acceptance.py` and the
   accepted `specs/006-acceptance-records/spec.md`.
+- [x] **B-078 Support configurable non-Python runners** — `runner.yaml` accepts
+  optional `interpreter` (argv prefix, default `sys.executable`, empty list for
+  direct execution) and explicit `commands` for non-Python reconciliation.
+  `bp check`, frozen-suite execution, evidence, and acceptance use the
+  configured prefix with existing timeout/environment/read-only protections;
+  non-Python without commands fails reconciliation and acceptance. Evidence:
+  `tests/engine/test_nonpython_runner.py`, `tests/engine/test_runner.py`, and
+  the accepted `specs/007-configurable-runners/spec.md`.
 
 ## Decisions (2026-12-07)
 

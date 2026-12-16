@@ -108,8 +108,9 @@ legacy/specd/                     vendored implementation for the example
 
 A docs-only feature has no `behaviors.yaml`/`corpus.jsonl`; its validation
 evidence is a test reference or a command. An executable feature owns both and
-links them into the spec. Its `runner.yaml` (source, commit, interpreter) is
-runner metadata: `bp check` uses it, but `bp freeze` never copies it into a
+links them into the spec. Its `runner.yaml` (source, interpreter prefix,
+declared commands, commit) is runner metadata: `bp check`, reconcile, the
+frozen runner, and evidence use it, but `bp freeze` never copies it into a
 suite. The behavior links itself to the spec:
 
 ```yaml
@@ -323,8 +324,12 @@ and the done-when criteria.
 
 - Regeneration is performed by an external agent or model; this repository
   provides the contract, the freeze, and the verification, not the generator.
-- The built-in runner executes Python CLIs. Other protocols need a runner or
-  `--actuals`.
+- The runner defaults to Python (`sys.executable <source> <argv...>`). A
+  non-Python CLI can set `interpreter` (argv prefix) and `commands` in
+  `runner.yaml`; non-CLI protocols still need an adapter or `--actuals`.
+  Configured non-Python interpreters currently apply to check, reconcile,
+  frozen-suite, evidence, and acceptance; `bp diff` and mutation metrics still
+  treat implementation paths as Python sources.
 - "Equivalent" means "equal under the declared comparators", not "correct".
   Known deviations are explicit, not fixed.
 - The framework protects declared faces. Undeclared behavior is an accepted risk

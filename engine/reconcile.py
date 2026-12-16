@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import json
 import sys
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
@@ -264,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("pack")
     parser.add_argument("corpus")
     parser.add_argument("--source", help="CLI source file to scan for argparse command choices")
+    parser.add_argument(
+        "--actual-commands-json",
+        help="JSON list of implemented command names (for non-Python runners)",
+    )
     parser.add_argument("--root", default=".", help="repository root for relative corpus paths")
     args = parser.parse_args(argv)
 
@@ -273,7 +278,21 @@ def main(argv: list[str] | None = None) -> int:
         args.corpus, boundary=boundary, pack=pack,
         check_paths=True, root=args.root,
     )
-    actual = scan_cli_commands_file(args.source) if args.source else None
+    actual = None
+    if args.actual_commands_json is not None:
+        try:
+            actual = json.loads(args.actual_commands_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"--actual-commands-json is invalid JSON: {exc}") from exc
+        if not isinstance(actual, list) or not all(
+            isinstance(item, str) and item for item in actual
+        ):
+            raise ValueError(
+                "--actual-commands-json must be a JSON list of non-empty strings"
+            )
+        actual = set(actual)
+    elif args.source:
+        actual = scan_cli_commands_file(args.source)
     result = reconcile(boundary, pack, traces, actual_commands=actual)
     for warning in result.warnings:
         print(f"warning: {warning}")

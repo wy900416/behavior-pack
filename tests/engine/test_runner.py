@@ -1,4 +1,5 @@
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,6 +92,27 @@ class RunnerHardeningTest(unittest.TestCase):
         self.assertIn("PATH", env)
         self.assertEqual(env["TZ"], "UTC")
         self.assertEqual(env["PYTHONHASHSEED"], "0")
+
+    def test_explicit_command_prefix_runs_non_python_style_source(self):
+        script = self.root / "impl.tool"
+        script.write_text("import sys\nprint(sys.argv[1])\n", encoding="utf-8")
+        actuals = run_cli(
+            script,
+            [trace("hello")],
+            self.root,
+            command_prefix=[sys.executable],
+        )
+        self.assertEqual(actuals["T1"]["stdout"], "hello\n")
+
+    def test_empty_command_prefix_executes_source_directly(self):
+        actuals = run_cli(
+            sys.executable,
+            [trace("--version")],
+            self.root,
+            command_prefix=[],
+        )
+        self.assertEqual(actuals["T1"]["exit_code"], 0)
+        self.assertIn("Python", actuals["T1"]["stdout"])
 
 
 if __name__ == "__main__":

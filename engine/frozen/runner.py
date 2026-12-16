@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,6 +41,7 @@ def run_suite(
     source: str | Path,
     root: str | Path | None = None,
     *,
+    interpreter: Sequence[str] | None = None,
     trace_ids: Iterable[str] | str | None = None,
     behaviors: Iterable[str] | str | None = None,
     limit: int | None = None,
@@ -56,7 +58,7 @@ def run_suite(
     cases = [case for case in suite.cases if case.trace in selected_ids]
     by_id = {trace.id: trace for trace in selected}
     with suite.execution_root(root) as base:
-        actuals = run_cli(source, selected, base)
+        actuals = run_cli(source, selected, base, command_prefix=interpreter)
     comparators = suite.boundary["comparators"]
     failures: list[Failure] = []
     for case in cases:
@@ -90,6 +92,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("suite")
     parser.add_argument("--source", required=True)
     parser.add_argument(
+        "--interpreter-json",
+        help="JSON argv prefix placed before --source (default: sys.executable)",
+    )
+    parser.add_argument(
         "--root",
         default=None,
         help="explicit execution root (default: an isolated root materialized from a self-contained suite)",
@@ -110,10 +116,20 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         suite = load_suite(args.suite)
+        interpreter = None
+        if args.interpreter_json is not None:
+            interpreter = json.loads(args.interpreter_json)
+            if not isinstance(interpreter, list) or not all(
+                isinstance(item, str) and item for item in interpreter
+            ):
+                raise ValueError(
+                    "--interpreter-json must be a JSON list of non-empty strings"
+                )
         result = run_suite(
             suite,
             args.source,
             args.root,
+            interpreter=interpreter,
             trace_ids=args.trace,
             behaviors=args.behavior,
             limit=args.limit,
@@ -122,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         for error in exc.errors:
             print(f"error: {error}", file=sys.stderr)
         return 2
-    except (RunnerError, SelectionError) as exc:
+    except (RunnerError, SelectionError, ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     for failure in result.failures:

@@ -24,6 +24,7 @@ import json
 import platform
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -62,7 +63,7 @@ from engine.frozen.suite import (
 )
 from engine.known import DeviationError, load_deviations
 from engine.reconcile import reconcile, scan_cli_commands_file
-from engine.runner import RUNNER_VERSION, RunnerError, build_env
+from engine.runner import RUNNER_VERSION, RunnerError, build_env, is_python_runner
 from engine.selection import SelectionError, select_traces
 from engine.validate import ValidationError, boundary_id, load_yaml, validate
 from sdd.check import check_root
@@ -729,6 +730,28 @@ def _violations_from_report(report) -> list[dict]:
     ]
 
 
+def _reconcile_implementation(
+    boundary: dict,
+    pack: dict,
+    traces: list[Trace],
+    *,
+    source: Path | None,
+    interpreter: Sequence[str] | None,
+    declared_commands: Sequence[str] | None,
+):
+    if source is None or not source.is_file():
+        raise RunnerError("missing runner: configure `source` in runner.yaml or pass --source")
+    if declared_commands is not None:
+        actual = set(declared_commands)
+    elif is_python_runner(source, interpreter):
+        actual = scan_cli_commands_file(source)
+    else:
+        raise RunnerError(
+            "non-Python runner must declare `commands` in runner.yaml for reconciliation"
+        )
+    return reconcile(boundary, pack, traces, actual_commands=actual)
+
+
 def _behavior_check(
     boundary: dict,
     pack: dict,
@@ -736,6 +759,7 @@ def _behavior_check(
     root: Path,
     *,
     source: Path | None,
+    interpreter: Sequence[str] | None,
     change_path: Path | None,
     known_deviations_path: Path | None,
     trace_ids: list[str],
@@ -760,6 +784,7 @@ def _behavior_check(
             pack,
             contract.corpus_path,
             source=source,
+            interpreter=interpreter,
             root=_resolve(contract.run_root, root),
             change_path=change_path,
             known_deviations_path=known_deviations_path,
@@ -854,6 +879,8 @@ def _reconcile_check(
     traces: list[Trace],
     *,
     source: Path | None,
+    interpreter: Sequence[str] | None,
+    declared_commands: Sequence[str] | None,
 ) -> dict:
     if source is None or not source.is_file():
         return {
@@ -866,8 +893,14 @@ def _reconcile_check(
             "violations": [],
         }
     try:
-        actual_commands = scan_cli_commands_file(source)
-        result = reconcile(boundary, pack, traces, actual_commands=actual_commands)
+        result = _reconcile_implementation(
+            boundary,
+            pack,
+            traces,
+            source=source,
+            interpreter=interpreter,
+            declared_commands=declared_commands,
+        )
     except (OSError, ValueError) as exc:
         return {
             "name": "reconcile",
@@ -899,6 +932,7 @@ def _frozen_check(
     suite_error: str | None,
     *,
     source: Path | None,
+    interpreter: Sequence[str] | None,
     root: Path,
     run_root: Path,
     trace_ids: list[str],
@@ -933,6 +967,7 @@ def _frozen_check(
             suite,
             source,
             execution_root,
+            interpreter=interpreter,
             trace_ids=trace_ids,
             behaviors=behaviors,
             limit=limit,
@@ -1250,6 +1285,8 @@ def collect_evidence(
     suite_trace_ids: list[str] | None = None
     intended_selected: list[str] = []
     source: Path | None = None
+    interpreter: list[str] | None = None
+    implementation_commands: list[str] | None = None
     run_root = root
     change_file = _resolve(change_path, root) if change_path else None
     kd_path = (
@@ -1308,6 +1345,8 @@ def collect_evidence(
         else:
             suite_error = f"missing frozen suite: {suite_path}"
         source = _resolve(contract.source, root) if contract.source else None
+        interpreter = contract.interpreter
+        implementation_commands = contract.implementation_commands
 
         checks.append(_coverage_check(feature, contract, kind))
         checks.append(_oracle_reconciliation(
@@ -1319,6 +1358,7 @@ def collect_evidence(
             contract,
             root,
             source=source,
+            interpreter=interpreter,
             change_path=change_file,
             known_deviations_path=kd_file,
             trace_ids=list(trace_ids),
@@ -1327,11 +1367,19 @@ def collect_evidence(
             allow_proposed=allow_proposed,
             today=day,
         ))
-        checks.append(_reconcile_check(boundary, pack, all_traces, source=source))
+        checks.append(_reconcile_check(
+            boundary,
+            pack,
+            all_traces,
+            source=source,
+            interpreter=interpreter,
+            declared_commands=implementation_commands,
+        ))
         checks.append(_frozen_check(
             suite,
             suite_error,
             source=source,
+            interpreter=interpreter,
             root=root,
             run_root=run_root,
             trace_ids=list(trace_ids),
@@ -1422,6 +1470,8 @@ def collect_evidence(
     runner_snapshot = {
         "version": RUNNER_VERSION,
         "source": inputs.get("source"),
+        "interpreter": interpreter,
+        "implementation_commands": implementation_commands,
         "run_root": _relative(run_root, root) if kind == "executable" else None,
         "config": inputs.get("runner"),
     }
@@ -1484,6 +1534,7 @@ def _verify_observation_results(
                 pack,
                 contract.corpus_path,
                 actuals=_observations_map(behavior),
+                interpreter=contract.interpreter,
                 root=_resolve(contract.run_root, root),
                 change_path=change_path,
                 known_deviations_path=known_deviations_path,
@@ -1527,13 +1578,25 @@ def _verify_observation_results(
             root=_resolve(contract.run_root, root),
         )
         if source_path and source_path.is_file():
-            actual = scan_cli_commands_file(source_path)
-            result = reconcile(boundary, pack, traces, actual_commands=actual)
-            expected_status = "pass" if result.ok() else "fail"
-            if reconcile_check.get("underlying_status", reconcile_check.get("status")) != expected_status:
-                errors.append("reconcile status does not match the current declaration and source")
-            if reconcile_check.get("summary", {}).get("errors") != len(result.errors):
-                errors.append("reconcile error count does not match the current inputs")
+            try:
+                result = _reconcile_implementation(
+                    boundary,
+                    pack,
+                    traces,
+                    source=source_path,
+                    interpreter=contract.interpreter,
+                    declared_commands=contract.implementation_commands,
+                )
+                expected_status = "pass" if result.ok() else "fail"
+                if reconcile_check.get("underlying_status", reconcile_check.get("status")) != expected_status:
+                    errors.append(
+                        "reconcile status does not match the current declaration and source"
+                    )
+                if reconcile_check.get("summary", {}).get("errors") != len(result.errors):
+                    errors.append("reconcile error count does not match the current inputs")
+            except (OSError, ValueError, RunnerError) as exc:
+                if reconcile_check.get("underlying_status", reconcile_check.get("status")) != "fail":
+                    errors.append(f"reconcile claims success despite a runner error: {exc}")
         elif reconcile_check.get("underlying_status", reconcile_check.get("status")) != "fail":
             errors.append("reconcile claims success without a runner")
     except (CorpusError, OSError, ValueError, KeyError) as exc:
@@ -1683,6 +1746,12 @@ def verify_evidence_record(
             f"runner version changed: evidence has {(record.get('runner') or {}).get('version')!r}, "
             f"current is {RUNNER_VERSION!r}"
         )
+    if kind == "executable" and contract is not None:
+        recorded_runner = record.get("runner") or {}
+        if recorded_runner.get("interpreter") != contract.interpreter:
+            stale.append("runner interpreter changed since evidence was recorded")
+        if recorded_runner.get("implementation_commands") != contract.implementation_commands:
+            stale.append("runner implementation commands changed since evidence was recorded")
 
     boundary = pack = suite = None
     if kind == "executable":

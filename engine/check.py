@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -127,6 +127,7 @@ def evaluate_check(
     corpus: str | Path,
     *,
     source: str | Path | None = None,
+    interpreter: Sequence[str] | None = None,
     actuals: Mapping[str, dict] | None = None,
     root: str | Path = ".",
     change_path: str | Path | None = None,
@@ -165,7 +166,7 @@ def evaluate_check(
         else:
             observations = dict(actuals)
     elif source:
-        observations = run_cli(source, traces, root)
+        observations = run_cli(source, traces, root, command_prefix=interpreter)
     else:
         raise ValueError("one of --source or --actuals is required")
 
@@ -210,6 +211,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("pack")
     parser.add_argument("corpus")
     parser.add_argument("--source", help="CLI implementation to run (python3 <source> <argv...>)")
+    parser.add_argument(
+        "--interpreter-json",
+        help="JSON argv prefix placed before --source (default: sys.executable)",
+    )
     parser.add_argument("--actuals", help="recorded actuals JSONL instead of running --source")
     parser.add_argument("--change", help="change scope YAML (changes/<id>.yaml)")
     parser.add_argument(
@@ -258,11 +263,24 @@ def main(argv: list[str] | None = None) -> int:
             print("error: one of --source or --actuals is required", file=sys.stderr)
             return 2
         today = date.fromisoformat(args.today) if args.today else date.today()
+        interpreter = None
+        if args.interpreter_json is not None:
+            try:
+                interpreter = json.loads(args.interpreter_json)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"--interpreter-json is invalid JSON: {exc}") from exc
+            if not isinstance(interpreter, list) or not all(
+                isinstance(item, str) and item for item in interpreter
+            ):
+                raise ValueError(
+                    "--interpreter-json must be a JSON list of non-empty strings"
+                )
         outcome = evaluate_check(
             boundary,
             pack,
             args.corpus,
             source=args.source,
+            interpreter=interpreter,
             actuals=observations,
             root=args.root,
             change_path=args.change,

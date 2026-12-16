@@ -70,6 +70,24 @@ class Contract:
         return str(self.runner.get("root") or ".")
 
     @property
+    def interpreter(self) -> list[str] | None:
+        """Optional argv prefix before source; None preserves Python default."""
+        if "interpreter" not in self.runner:
+            return None
+        raw = self.runner.get("interpreter")
+        if isinstance(raw, list):
+            return [str(value) for value in raw]
+        return None
+
+    @property
+    def implementation_commands(self) -> list[str] | None:
+        """Optional declared CLI command names for non-Python reconciliation."""
+        raw = self.runner.get("commands")
+        if isinstance(raw, list):
+            return [str(value) for value in raw]
+        return None
+
+    @property
     def suite_name(self) -> str:
         if not self.pack_id or self.version is None:
             return ""
@@ -96,6 +114,8 @@ class Contract:
             "behaviors": sorted(self.behaviors),
             "traces": len(self.corpus),
             "source": self.source or None,
+            "interpreter": self.interpreter,
+            "commands": self.implementation_commands,
             "run_root": self.run_root,
             "runner": str(self.runner_path) if self.runner_path else None,
             "suite": self.suite_name or None,
@@ -287,6 +307,25 @@ def load_contract(root: Path, feature: Feature) -> Contract | None:
             else:
                 contract.runner_path = runner_path
                 contract.runner = runner
+                if "interpreter" in runner:
+                    interpreter = runner.get("interpreter")
+                    if not isinstance(interpreter, list) or not all(
+                        isinstance(value, str) and value for value in interpreter
+                    ):
+                        contract.errors.append(
+                            f"{runner_path}: interpreter must be a list of non-empty argv strings"
+                        )
+                if "commands" in runner:
+                    commands = runner.get("commands")
+                    if (
+                        not isinstance(commands, list)
+                        or not commands
+                        or not all(isinstance(value, str) and value for value in commands)
+                        or len(set(commands)) != len(commands)
+                    ):
+                        contract.errors.append(
+                            f"{runner_path}: commands must be a non-empty list of unique command names"
+                        )
     return contract
 
 

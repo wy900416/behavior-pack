@@ -40,6 +40,8 @@ class DiscoverPromptTest(unittest.TestCase):
         self.assertIn("Discrimination rule", prompt)
         self.assertIn("plausible naive implementation", prompt)
         self.assertIn("discriminating example", prompt)
+        self.assertIn("interpreter", prompt)
+        self.assertIn("commands", prompt)
         self.assertIn("print('ok')", (self.root / "app.py").read_text())
         self.assertNotIn("print('ok')", prompt)
 

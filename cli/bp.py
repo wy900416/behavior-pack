@@ -107,6 +107,8 @@ def cmd_check(args) -> int:
             )
     run_root = _resolve(contract.run_root, root) if contract else root
     argv = [str(boundary), str(pack), str(corpus), "--root", str(run_root), "--format", args.format]
+    if contract and contract.interpreter is not None:
+        argv += ["--interpreter-json", json.dumps(contract.interpreter)]
     if args.actuals:
         argv += ["--actuals", str(_resolve(args.actuals, root))]
     elif source:
@@ -139,6 +141,7 @@ def cmd_check(args) -> int:
 
 def cmd_reconcile(args) -> int:
     from engine.reconcile import main as reconcile_main
+    from engine.runner import is_python_runner
 
     root = _root(args)
     contract = None
@@ -153,13 +156,27 @@ def cmd_reconcile(args) -> int:
     if not source:
         raise ValueError("pass --source or add `source:` to runner.yaml")
     run_root = _resolve(contract.run_root, root) if contract else root
-    return reconcile_main([
+    reconcile_argv = [
         str(boundary),
         str(pack),
         str(corpus),
-        "--source", str(_resolve(source, root)),
         "--root", str(run_root),
-    ])
+    ]
+    if contract and contract.implementation_commands is not None:
+        reconcile_argv += [
+            "--actual-commands-json",
+            json.dumps(contract.implementation_commands),
+        ]
+    elif contract and not is_python_runner(
+        _resolve(source, root),
+        contract.interpreter,
+    ):
+        raise ValueError(
+            "non-Python runner must declare `commands` in runner.yaml for reconciliation"
+        )
+    else:
+        reconcile_argv += ["--source", str(_resolve(source, root))]
+    return reconcile_main(reconcile_argv)
 
 
 def cmd_diff(args) -> int:
