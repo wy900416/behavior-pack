@@ -336,9 +336,9 @@ and the done-when criteria.
 - The runner defaults to Python (`sys.executable <source> <argv...>`). A
   non-Python CLI can set `interpreter` (argv prefix) and `commands` in
   `runner.yaml`; non-CLI protocols still need an adapter or `--actuals`.
-  Configured non-Python interpreters currently apply to check, reconcile,
-  frozen-suite, evidence, and acceptance; `bp diff` and mutation metrics still
-  treat implementation paths as Python sources.
+  Configured non-Python interpreters apply to check, reconcile, frozen-suite,
+  evidence, acceptance, and mutation metrics; `bp diff` still treats
+  implementation paths as Python sources.
 - "Equivalent" means "equal under the declared comparators", not "correct".
   Known deviations are explicit, not fixed.
 - The framework protects declared faces. Undeclared behavior is an accepted risk

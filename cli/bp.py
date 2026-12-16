@@ -390,6 +390,8 @@ def cmd_metrics(args) -> int:
             _resolve(source, root), suite,
             load_mutations(_resolve(args.mutants, root)),
             root=_suite_execution_root(suite, root),
+            project_root=root,
+            interpreter=contract.interpreter if contract else None,
         )
         data["mutation_score"] = data["mutation"]["mutation_score"]
     if "mutation" in data:

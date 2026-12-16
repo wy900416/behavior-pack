@@ -332,6 +332,14 @@ feature's behavior contract, corpus, and frozen suite.
   worked example includes `mutations/specd.yaml`, and runner metadata is
   review-protected. Evidence: `tests/engine/test_mutation_evidence.py` and the
   accepted `specs/008-mutation-evidence/spec.md`.
+- [x] **B-080 Support multi-file mutation targets** — each mutation's `file` is
+  resolved and validated inside the project root; the runner copies the project
+  tree to an isolated mirror, applies/restores the target per mutant, runs the
+  frozen suite from the mirrored entrypoint, and preserves relative imports.
+  `bp metrics --mutants`, evidence mutation-check, and the standalone mutation
+  CLI pass project root/interpreter correctly; the checkout is never mutated.
+  Evidence: `tests/engine/test_multi_file_mutations.py` and the accepted
+  `specs/009-multi-file-mutations/spec.md`.
 
 ## Decisions (2026-12-07)
 

@@ -368,6 +368,12 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   and reports killed/total; a survivor is an oracle gap (or a documented
   equivalent). The score is advisory evidence, not an automatic gate: the CLI
   highlights it and a human reviews it before accepting a change.
+- Mutation `file` paths resolve against the project root (`--project-root` for
+  the standalone mutation CLI). The runner copies the implementation tree to an
+  isolated mirror, applies and restores one mutation at a time on its declared
+  file, and runs from the mirrored entrypoint so relative imports in multi-file
+  implementations still resolve. Absolute/escaping/missing targets are errors;
+  the checkout itself is never modified.
 - When `runner.yaml` declares `mutants`, `bp evidence record` runs the
   declarative mutations against the frozen suite and records a bound
   `mutation-check`: counts, score, survivor IDs, and `review_required`.
@@ -503,8 +509,8 @@ the live state read-only with `bp hostcheck --repo OWNER/REPO --json`.
 - The runner defaults to Python but accepts `interpreter` and explicit
   `commands` for non-Python CLIs. Non-CLI protocols still need an adapter or a
   custom harness with `--actuals` (one `{"id": ..., "actual": ...}` per line).
-  `bp diff` and mutation metrics still assume Python implementation paths;
-  non-Python comparisons need an adapter or a dedicated runner mapping.
+  `bp diff` still assumes Python implementation paths; mutation metrics and
+  evidence accept configured interpreters and project roots.
 - Equivalence is under the declared comparators, not byte identity.
 - Known deviations are explicit, not fixed.
 - The example seam (`legacy/specd/`) is vendored test data; its upstream license

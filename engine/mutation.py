@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -102,30 +103,93 @@ def run_mutations(
     mutations: list[Mutation],
     root: str | Path | None = None,
     *,
+    project_root: str | Path | None = None,
     interpreter: Sequence[str] | None = None,
 ) -> dict:
-    path = Path(source)
+    path = Path(source).resolve()
     try:
-        original = path.read_text(encoding="utf-8")
+        if not path.is_file():
+            raise MutationError(f"{path}: source file not found")
     except OSError as exc:
         raise MutationError(f"{path}: {exc}") from exc
+    project = (
+        Path(project_root).resolve()
+        if project_root is not None
+        else Path(root).resolve()
+        if root is not None
+        else Path.cwd().resolve()
+    )
+    if not project.is_dir():
+        raise MutationError(f"{project}: project root is not a directory")
+    if project == Path(project.anchor):
+        raise MutationError("project root must not be a filesystem root")
+    try:
+        source_rel = path.relative_to(project)
+    except ValueError as exc:
+        raise MutationError(f"{path}: source is outside project root {project}") from exc
+
+    targets: dict[str, Path] = {}
+    for mutation in mutations:
+        relative = Path(mutation.file)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise MutationError(
+                f"{mutation.id}: mutation file must stay inside the project root: {mutation.file!r}"
+            )
+        target = (project / relative).resolve()
+        try:
+            target.relative_to(project)
+        except ValueError as exc:
+            raise MutationError(
+                f"{mutation.id}: mutation file escapes project root: {mutation.file!r}"
+            ) from exc
+        if not target.is_file():
+            raise MutationError(
+                f"{mutation.id}: mutation target file not found: {mutation.file!r}"
+            )
+        targets[mutation.id] = target
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        ignored: set[str] = set()
+        for name in names:
+            if name in {
+                ".git", "__pycache__", ".venv", "node_modules",
+                ".pytest_cache", ".mypy_cache", ".ruff_cache",
+            }:
+                ignored.add(name)
+        rel = Path(directory).resolve().relative_to(project).as_posix()
+        if rel == "tests" and "frozen" in names:
+            ignored.add("frozen")
+        if rel == "ledger":
+            ignored.update(name for name in ("evidence", "acceptance") if name in names)
+        return ignored
+
     results: list[MutationResult] = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix="bp-mutants-") as tmp:
+        mirror = Path(tmp) / "tree"
+        shutil.copytree(project, mirror, ignore=ignore)
+        copied_source = mirror / source_rel
         for mutation in mutations:
-            mutant = Path(tmp) / f"{mutation.id}{path.suffix or '.txt'}"
-            mutant.write_text(apply_mutation(original, mutation), encoding="utf-8", newline="\n")
+            target_rel = targets[mutation.id].relative_to(project)
+            target = mirror / target_rel
+            original = targets[mutation.id].read_text(encoding="utf-8")
+            mutated = apply_mutation(original, mutation)
             try:
-                run = run_suite(
-                    suite,
-                    mutant,
-                    root=root,
-                    interpreter=interpreter,
-                )
-            except RunnerError as exc:
-                results.append(MutationResult(mutation, True, (), str(exc)))
-                continue
-            failing = tuple(failure.trace for failure in run.failures)
-            results.append(MutationResult(mutation, bool(run.failures), failing))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(mutated, encoding="utf-8", newline="\n")
+                try:
+                    run = run_suite(
+                        suite,
+                        copied_source,
+                        root=root,
+                        interpreter=interpreter,
+                    )
+                except RunnerError as exc:
+                    results.append(MutationResult(mutation, True, (), str(exc)))
+                    continue
+                failing = tuple(failure.trace for failure in run.failures)
+                results.append(MutationResult(mutation, bool(run.failures), failing))
+            finally:
+                target.write_text(original, encoding="utf-8", newline="\n")
     killed = sum(1 for result in results if result.killed)
     total = len(results)
     return {
@@ -170,6 +234,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--suite", required=True)
     parser.add_argument("--mutations", required=True)
     parser.add_argument(
+        "--project-root",
+        default=".",
+        help="project root used to resolve mutation file paths (default: .)",
+    )
+    parser.add_argument(
         "--root",
         default=None,
         help="explicit execution root (default: an isolated root materialized from a self-contained suite)",
@@ -198,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
             suite,
             mutations,
             root=args.root,
+            project_root=args.project_root,
             interpreter=interpreter,
         )
     except (MutationError, SuiteError, RunnerError, ComparatorError, ValueError) as exc:

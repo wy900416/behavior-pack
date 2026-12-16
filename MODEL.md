@@ -377,6 +377,9 @@ A test record:
   survivor IDs, and `review_required`; `bp metrics --mutants` remains available
   as a standalone report. A high score does not by itself authorize a test
   change, and a low score is a review question, not a numeric fail.
+- Mutation targets are project-root-relative files; each mutant runs against an
+  isolated copy of the implementation tree so multi-file relative imports stay
+  resolvable and the checkout is never modified.
 - The change class determines what old tests should do:
 
 | Change | Old tests | New tests | Corpus |

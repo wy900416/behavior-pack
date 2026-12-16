@@ -1133,6 +1133,7 @@ def _mutation_check(
             suite,
             mutations,
             root=execution_root,
+            project_root=root,
             interpreter=interpreter,
         )
     except (
