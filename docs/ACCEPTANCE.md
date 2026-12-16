@@ -1,6 +1,6 @@
 # Acceptance policy and trust boundary
 
-> Governing decisions for TODO B-070 through B-074. The machine-readable
+> Governing decisions for TODO B-070 through B-077. The machine-readable
 > implementations are `engine/evidence.py`, `engine/acceptance.py`,
 > `engine/exceptions.py`, `engine/protection.py`, and the `bp evidence`,
 > `bp spec gate`, and `bp protect` commands.
@@ -114,6 +114,28 @@ produces the same evidence ID. Raw observations remain in the record for audit;
 for an explicitly normalized clock field, the observation value may differ
 while the input identity and verdict remain comparable.
 
+### Acceptance records
+
+`bp spec gate --all --record PATH` converts an all-feature gate result into a
+`behavior-pack.acceptance-record/v1` record. The record contains:
+
+- a deterministic `record_id` (hash of the record without that field);
+- candidate commit/content digest, policy, evidence directory, and overall
+  decision/summary;
+- each accepted feature's kind, decision, evidence ID, required checks,
+  exceptions, and compact check statuses;
+- `issuer` metadata (`local` or `ci`, plus GitHub repository/workflow/run/actor
+  fields when available);
+- an explicit statement that this is a verification attestation, not
+  merge/release authority.
+
+`bp spec gate --all --verify-record PATH` recomputes the record ID, candidate
+identity, and fresh accepted-set gate. Edited records, stale candidates,
+evidence-directory mismatches, omitted/extra features, changed decisions, and
+failed gates are rejected. The issuer fields are audit context, not
+cryptographic identity: trusted storage and reviewer identity remain
+host-controlled.
+
 ## 4. Overrides, exceptions, and non-ordinary outcomes
 
 | Mechanism | Ordinary acceptance? | Behavior |
@@ -182,7 +204,7 @@ local file.
 | `tests/frozen/**` | **Trusted oracle** | Immutable checked-in suite; changes require new suite version + accepted base change |
 | `ledger/known-deviations.yaml` | **Trusted exception record** | Narrowing/closing can be reviewed; widening cannot be self-approved |
 | `ledger/exceptions.yaml` | **Trusted approval record** | Must be merged separately; candidate edits are rejected |
-| `ledger/acceptance/**` | **Trusted acceptance record** | CI/host-issued; candidate edits are rejected |
+| `ledger/acceptance/**` | **Trusted acceptance record** | CI/host-issued content-addressed record; candidate edits are rejected |
 | `engine/**`, `sdd/**`, `cli/**`, `.github/workflows/**`, `.github/CODEOWNERS` | **Protected checks** | Must be reviewed as gate code; requires host CODEOWNERS/ruleset enforcement |
 | `ledger/evidence/<feature>.json` | Untrusted candidate evidence | Recomputable input; never accepted as approval |
 
@@ -260,7 +282,9 @@ bp spec status <feature> accepted
 
 # CI / repository-wide accepted set:
 bp evidence record --all --out-dir ledger/evidence
-bp spec gate --all --evidence-dir ledger/evidence --json
+bp spec gate --all --evidence-dir ledger/evidence \
+  --record ledger/acceptance/acceptance.json --json
+bp spec gate --all --verify-record ledger/acceptance/acceptance.json --json
 
 # CI protection (base is trusted):
 bp protect --base origin/main --head HEAD

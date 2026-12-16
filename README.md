@@ -161,7 +161,7 @@ The full walkthrough, formats, and command reference are in
 | `bp spec trace [feature]` | FR → story/task/BEH/TR matrix and gaps |
 | `bp spec next` | Next stage for each unfinished feature |
 | `bp spec prompt <stage> <feature>` | Brief stage prompt; `--full` embeds the constitution and artifacts |
-| `bp spec gate <feature>` / `--all --evidence-dir DIR` | Evaluate one feature or every accepted feature against its policy |
+| `bp spec gate <feature>` / `--all --evidence-dir DIR [--record PATH]` | Evaluate the accepted set and emit or verify a content-addressed acceptance record (`--verify-record PATH`) |
 | `bp check [--feature] [--trace ID] [--behavior ID] [--limit N]` | Run boundary + behaviors + corpus against the source; filters shorten execution, not validation |
 | `bp reconcile [--feature]` | Compare declared commands/outcomes/behaviors/stores with the source and corpus |
 | `bp evidence record [--feature]` / `--all --out-dir DIR` | Record full bound evidence for one feature or every accepted feature |
@@ -289,6 +289,13 @@ is changed.
   directory, and `bp spec gate --all` applies the docs-only/executable policy
   to that whole accepted set. CI no longer hard-codes feature IDs; accepted
   governance feature: `specs/005-continuous-acceptance-ci/`.
+- **Acceptance records (B-077)** — `bp spec gate --all --record PATH` emits a
+  deterministic `behavior-pack.acceptance-record/v1` attestation tying the
+  accepted set to candidate identity and evidence IDs;
+  `--verify-record PATH` rejects tampered, stale, or disagrees-with-fresh-gate
+  records. CI issues, verifies, and uploads the record while host review
+  remains authoritative. Accepted governance feature:
+  `specs/006-acceptance-records/`.
 - **Round 3 (pack@4)** passed: two independent implementations 24/24, held-out
   3/3 each, ambiguity 0.000 (`ledger/2026-12-05-regen3/`).
 - **Round 4 (pack@5)** closes the `hash-order-independent` gap: `TR-0025` hashes a

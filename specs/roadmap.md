@@ -12,3 +12,4 @@ updated: 2026-12-05
 | 1 | 003-acceptance-policy | accepted |
 | 1 | 004-github-host-protection | accepted |
 | 1 | 005-continuous-acceptance-ci | accepted |
+| 1 | 006-acceptance-records | accepted |

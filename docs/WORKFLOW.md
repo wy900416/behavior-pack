@@ -294,7 +294,9 @@ bp evidence record --feature 002-specd-seam
 bp evidence verify --feature 002-specd-seam
 bp spec gate 002-specd-seam                # evaluate the acceptance policy
 bp evidence record --all --out-dir ledger/evidence
-bp spec gate --all --evidence-dir ledger/evidence --json
+bp spec gate --all --evidence-dir ledger/evidence \
+  --record ledger/acceptance/acceptance.json --json
+bp spec gate --all --verify-record ledger/acceptance/acceptance.json --json
 bp protect --base origin/main --head HEAD  # CI oracle/approval-record guard
 bp diff --impl a=... --impl b=...           # pairwise regeneration divergence
 bp regen                                    # emit the pack-only regeneration prompt
@@ -367,6 +369,11 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   candidate identity; `bp spec gate --all --evidence-dir DIR` evaluates the
   same discovered set. Filter and preview flags are rejected with `--all`, and
   one rejected feature makes the aggregate exit nonzero.
+- `bp spec gate --all --record PATH` writes a content-addressed
+  `behavior-pack.acceptance-record/v1` attestation; `--verify-record PATH`
+  recomputes its ID, candidate identity, evidence directory, and fresh gate.
+  Issuer metadata (`local` or `ci`) is audit context, not merge/release
+  authority.
 - `bp protect` compares trusted base and candidate Git objects, runs the
   existing suite-change audit against accepted change scopes that already exist
   on the base branch, blocks suite deletion/mutation and deviation widening,
@@ -451,7 +458,8 @@ verdict.
 - run: bp check --feature 002-specd-seam
 - run: bp reconcile --feature 002-specd-seam
 - run: bp evidence record --all --out-dir ledger/evidence
-- run: bp spec gate --all --evidence-dir ledger/evidence --json
+- run: bp spec gate --all --evidence-dir ledger/evidence --record ledger/acceptance/acceptance.json --json
+- run: bp spec gate --all --verify-record ledger/acceptance/acceptance.json --json
 ```
 
 `--strict` promotes warnings (for example a task without a file path) to a

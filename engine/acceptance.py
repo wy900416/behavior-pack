@@ -17,6 +17,7 @@ checks, CODEOWNERS review, and release environment controls).
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -27,13 +28,16 @@ from engine.evidence import (
     EvidenceError,
     EvidenceVerification,
     accepted_features,
+    candidate_identity,
     collect_evidence,
     verify_evidence_record,
 )
+from engine.frozen.suite import canonical_json, sha256_text
 from sdd.model import ArtifactError
 from sdd.workspace import load_contract, resolve_feature
 
 ACCEPTANCE_POLICY = "behavior-pack.acceptance/v1"
+ACCEPTANCE_RECORD_SCHEMA = "behavior-pack.acceptance-record/v1"
 
 
 @dataclass
@@ -251,6 +255,7 @@ def evaluate_all_acceptance(
     evidence_dir: str | Path = "ledger/evidence",
     exceptions_path: str | Path | None = None,
     trusted_exceptions=None,
+    exclude_paths=(),
     today: date | None = None,
 ) -> dict:
     """Evaluate the acceptance policy for every feature claiming `accepted`."""
@@ -274,7 +279,7 @@ def evaluate_all_acceptance(
                 evidence_path=supplied,
                 exceptions_path=exceptions_path,
                 trusted_exceptions=trusted_exceptions,
-                exclude_paths=[evidence_root],
+                exclude_paths=[evidence_root, *exclude_paths],
                 today=today,
             )
             decisions.append(_compact_decision(decision))
@@ -315,3 +320,332 @@ def evaluate_all_acceptance(
         "features": decisions,
         "authority": "local verification only; merge/release requires host approval",
     }
+
+
+def issuer_from_env(env: dict | None = None) -> dict:
+    """Describe the issuing context without claiming cryptographic identity."""
+    values = dict(os.environ if env is None else env)
+    kind = "ci" if values.get("GITHUB_ACTIONS") == "true" else "local"
+    fields = (
+        ("repository", "GITHUB_REPOSITORY"),
+        ("workflow", "GITHUB_WORKFLOW"),
+        ("workflow_ref", "GITHUB_WORKFLOW_REF"),
+        ("run_id", "GITHUB_RUN_ID"),
+        ("run_attempt", "GITHUB_RUN_ATTEMPT"),
+        ("actor", "GITHUB_ACTOR"),
+        ("event", "GITHUB_EVENT_NAME"),
+        ("ref", "GITHUB_REF"),
+        ("sha", "GITHUB_SHA"),
+        ("server_url", "GITHUB_SERVER_URL"),
+    )
+    issuer = {"kind": kind}
+    for target, source in fields:
+        value = values.get(source)
+        issuer[target] = str(value) if value else None
+    return issuer
+
+
+def acceptance_record_id(record: dict) -> str:
+    """Return the deterministic content ID of an acceptance record."""
+    body = {
+        key: value
+        for key, value in record.items()
+        if key != "record_id"
+    }
+    return sha256_text(canonical_json(body))
+
+
+_RECORD_FEATURE_KEYS = (
+    "feature",
+    "kind",
+    "decision",
+    "ok",
+    "ordinary",
+    "evidence_id",
+    "required_checks",
+    "exceptions",
+    "errors",
+    "stale_reasons",
+    "checks",
+)
+
+
+def build_acceptance_record(
+    root: str | Path,
+    gate_report: dict,
+    *,
+    evidence_dir: str | Path = "ledger/evidence",
+    record_path: str | Path | None = None,
+    env: dict | None = None,
+) -> dict:
+    """Build a content-addressed acceptance record from an all-feature gate."""
+    root = Path(root).resolve()
+    evidence_root = Path(evidence_dir)
+    if not evidence_root.is_absolute():
+        evidence_root = root / evidence_root
+    evidence_root = evidence_root.resolve()
+    excludes = [evidence_root]
+    if record_path:
+        path = Path(record_path)
+        if not path.is_absolute():
+            path = root / path
+        excludes.append(path)
+    candidate = candidate_identity(root, excludes)
+    features = [
+        {
+            key: item.get(key)
+            for key in _RECORD_FEATURE_KEYS
+            if key in item
+        }
+        for item in gate_report.get("features") or []
+        if isinstance(item, dict)
+    ]
+    record = {
+        "schema": ACCEPTANCE_RECORD_SCHEMA,
+        "policy": gate_report.get("policy", ACCEPTANCE_POLICY),
+        "scope": gate_report.get("scope", "accepted features"),
+        "candidate": {
+            "commit": candidate.get("commit"),
+            "content_sha256": candidate.get("content_sha256"),
+        },
+        "evidence_dir": evidence_root.relative_to(root).as_posix()
+        if evidence_root.is_relative_to(root)
+        else evidence_root.as_posix(),
+        "decision": {
+            "ok": bool(gate_report.get("ok")),
+            "ordinary": bool(gate_report.get("ordinary")),
+            "summary": dict(gate_report.get("summary") or {}),
+        },
+        "features": features,
+        "issuer": issuer_from_env(env),
+        "authority": (
+            "verification attestation only; merge/release requires host "
+            "approval and a trusted artifact/record store"
+        ),
+    }
+    record["record_id"] = acceptance_record_id(record)
+    return record
+
+
+def write_acceptance_record(record: dict, path: str | Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return path
+
+
+@dataclass
+class AcceptanceRecordVerification:
+    ok: bool
+    ordinary: bool
+    decision: str
+    record_id: str | None
+    issuer_kind: str | None
+    summary: dict = field(default_factory=dict)
+    errors: list[str] = field(default_factory=list)
+    stale_reasons: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "ok": self.ok,
+            "ordinary": self.ordinary,
+            "decision": self.decision,
+            "record_id": self.record_id,
+            "issuer_kind": self.issuer_kind,
+            "summary": self.summary,
+            "errors": self.errors,
+            "stale_reasons": self.stale_reasons,
+            "authority": (
+                "local verification only; issuer identity and storage trust "
+                "must be enforced by the repository host"
+            ),
+        }
+
+
+def _exception_signature(item: dict) -> tuple:
+    return (
+        str(item.get("kind") or ""),
+        str(item.get("id") or ""),
+        str(item.get("check") or ""),
+        str(item.get("trace") or ""),
+        str(item.get("behavior") or ""),
+        str(item.get("expires") or ""),
+    )
+
+
+def _check_signature(item: dict) -> tuple:
+    return tuple(
+        (
+            str(check.get("name") or ""),
+            str(check.get("status") or ""),
+            str(check.get("underlying_status") or ""),
+        )
+        for check in item.get("checks") or []
+        if isinstance(check, dict)
+    )
+
+
+def _feature_signature(item: dict) -> tuple:
+    return (
+        str(item.get("kind") or ""),
+        str(item.get("decision") or ""),
+        bool(item.get("ok")),
+        bool(item.get("ordinary")),
+        str(item.get("evidence_id") or ""),
+        tuple(str(value) for value in item.get("required_checks") or []),
+        tuple(sorted(_exception_signature(value) for value in item.get("exceptions") or [])),
+        _check_signature(item),
+    )
+
+
+def verify_acceptance_record(
+    record: dict,
+    root: str | Path,
+    *,
+    evidence_dir: str | Path | None = None,
+    exceptions_path: str | Path | None = None,
+    trusted_exceptions=None,
+    record_path: str | Path | None = None,
+    today: date | None = None,
+) -> AcceptanceRecordVerification:
+    """Verify a record's content ID, candidate identity, and fresh decisions."""
+    root = Path(root).resolve()
+    errors: list[str] = []
+    stale: list[str] = []
+    if not isinstance(record, dict):
+        return AcceptanceRecordVerification(
+            False, False, "rejected", None, None,
+            errors=["acceptance record must be a JSON object"],
+        )
+    record_id = record.get("record_id")
+    if record.get("schema") != ACCEPTANCE_RECORD_SCHEMA:
+        errors.append(
+            f"unsupported acceptance record schema {record.get('schema')!r}"
+        )
+    expected_id = acceptance_record_id(record)
+    if record_id != expected_id:
+        errors.append("record_id does not match the acceptance record contents")
+
+    recorded_evidence = record.get("evidence_dir") or "ledger/evidence"
+    recorded_evidence_path = Path(recorded_evidence)
+    if not recorded_evidence_path.is_absolute():
+        recorded_evidence_path = root / recorded_evidence_path
+    recorded_evidence_path = recorded_evidence_path.resolve()
+    evidence_root = recorded_evidence_path
+    if evidence_dir is not None:
+        evidence_root = Path(evidence_dir)
+        if not evidence_root.is_absolute():
+            evidence_root = root / evidence_root
+        evidence_root = evidence_root.resolve()
+        if evidence_root != recorded_evidence_path:
+            errors.append(
+                f"evidence directory {evidence_root} does not match the record's "
+                f"{recorded_evidence_path}"
+            )
+
+    record_file = None
+    if record_path:
+        record_file = Path(record_path)
+        if not record_file.is_absolute():
+            record_file = root / record_file
+        record_file = record_file.resolve()
+    excludes = [evidence_root]
+    if record_file:
+        excludes.append(record_file)
+    current_candidate = candidate_identity(root, excludes)
+    recorded_candidate = record.get("candidate") or {}
+    if recorded_candidate.get("commit") != current_candidate.get("commit"):
+        stale.append(
+            f"candidate commit changed: record has {recorded_candidate.get('commit')!r}, "
+            f"current is {current_candidate.get('commit')!r}"
+        )
+    if recorded_candidate.get("content_sha256") != current_candidate.get("content_sha256"):
+        stale.append("candidate content changed since the acceptance record was issued")
+
+    issuer = record.get("issuer") or {}
+    issuer_kind = issuer.get("kind")
+    if issuer_kind not in {"local", "ci"}:
+        errors.append("acceptance record has no valid issuer.kind")
+
+    try:
+        fresh = evaluate_all_acceptance(
+            root,
+            evidence_dir=evidence_root,
+            exceptions_path=exceptions_path,
+            trusted_exceptions=trusted_exceptions,
+            exclude_paths=[record_file] if record_file else (),
+            today=today,
+        )
+    except (ArtifactError, EvidenceError, OSError, ValueError) as exc:
+        return AcceptanceRecordVerification(
+            False,
+            False,
+            "rejected",
+            str(record_id) if record_id else None,
+            str(issuer_kind) if issuer_kind else None,
+            errors=errors + [f"cannot recompute acceptance gate: {exc}"],
+            stale_reasons=stale,
+        )
+
+    recorded_decision = record.get("decision") or {}
+    fresh_decision = {
+        "ok": bool(fresh.get("ok")),
+        "ordinary": bool(fresh.get("ordinary")),
+        "summary": dict(fresh.get("summary") or {}),
+    }
+    if recorded_decision != fresh_decision:
+        errors.append("recorded decision does not match the fresh accepted-set gate")
+    if not fresh.get("ok"):
+        errors.append("fresh accepted-set gate did not pass")
+
+    recorded_features = record.get("features") or []
+    if not isinstance(recorded_features, list):
+        errors.append("record features must be a list")
+        recorded_features = []
+    recorded_by_feature: dict[str, dict] = {}
+    for item in recorded_features:
+        if not isinstance(item, dict) or not item.get("feature"):
+            errors.append("record contains an invalid feature entry")
+            continue
+        name = str(item["feature"])
+        if name in recorded_by_feature:
+            errors.append(f"record contains duplicate feature {name}")
+        recorded_by_feature[name] = item
+    fresh_by_feature = {
+        str(item.get("feature")): item
+        for item in fresh.get("features") or []
+        if isinstance(item, dict) and item.get("feature")
+    }
+    for missing in sorted(set(fresh_by_feature) - set(recorded_by_feature)):
+        errors.append(f"record omits accepted feature {missing}")
+    for extra in sorted(set(recorded_by_feature) - set(fresh_by_feature)):
+        errors.append(f"record lists non-accepted feature {extra}")
+    for feature in sorted(set(recorded_by_feature) & set(fresh_by_feature)):
+        if _feature_signature(recorded_by_feature[feature]) != _feature_signature(fresh_by_feature[feature]):
+            errors.append(
+                f"{feature}: recorded acceptance decision does not match the fresh gate"
+            )
+
+    all_stale = list(dict.fromkeys(stale))
+    all_errors = list(dict.fromkeys([*all_stale, *errors]))
+    ok = not all_errors
+    ordinary = ok and bool(fresh.get("ordinary"))
+    decision = (
+        "accepted" if ordinary
+        else "accepted_with_exceptions" if ok
+        else "rejected"
+    )
+    return AcceptanceRecordVerification(
+        ok=ok,
+        ordinary=ordinary,
+        decision=decision,
+        record_id=str(record_id) if record_id else None,
+        issuer_kind=str(issuer_kind) if issuer_kind else None,
+        summary=dict(fresh.get("summary") or {}),
+        errors=all_errors,
+        stale_reasons=all_stale,
+    )

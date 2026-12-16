@@ -118,7 +118,13 @@ def cmd_status(args) -> int:
 
 
 def cmd_gate(args) -> int:
-    from engine.acceptance import evaluate_acceptance, evaluate_all_acceptance
+    from engine.acceptance import (
+        build_acceptance_record,
+        evaluate_acceptance,
+        evaluate_all_acceptance,
+        verify_acceptance_record,
+        write_acceptance_record,
+    )
 
     try:
         today = date.fromisoformat(args.today) if args.today else None
@@ -132,9 +138,56 @@ def cmd_gate(args) -> int:
                 file=sys.stderr,
             )
             return 2
+        if args.record and args.verify_record:
+            print(
+                "bp spec: error: --record and --verify-record cannot be combined",
+                file=sys.stderr,
+            )
+            return 2
+        root = _root(args.root)
+        if args.verify_record:
+            record_path = Path(args.verify_record)
+            if not record_path.is_absolute():
+                record_path = root / record_path
+            try:
+                record = json.loads(record_path.read_text(encoding="utf-8"))
+                verification = verify_acceptance_record(
+                    record,
+                    root,
+                    evidence_dir=args.evidence_dir,
+                    exceptions_path=args.exceptions,
+                    record_path=record_path,
+                    today=today,
+                )
+            except (ArtifactError, CheckError, OSError, ValueError, json.JSONDecodeError) as exc:
+                print(f"bp spec: error: {exc}", file=sys.stderr)
+                return 2
+            if args.json:
+                sys.stdout.write(
+                    json.dumps(
+                        verification.to_dict(),
+                        ensure_ascii=False,
+                        indent=2,
+                        sort_keys=True,
+                    ) + "\n"
+                )
+            else:
+                print(
+                    f"acceptance record: "
+                    f"{'accepted (ordinary)' if verification.ordinary else 'accepted with exceptions' if verification.ok else 'rejected'}"
+                )
+                print(f"record id: {verification.record_id or '-'}")
+                print(f"issuer: {verification.issuer_kind or '-'}")
+                for error in verification.errors:
+                    print(f"error: {error}", file=sys.stderr)
+                print(
+                    "authority: local verification only; issuer identity and "
+                    "storage trust must be enforced by the repository host"
+                )
+            return 0 if verification.ok else 1
         try:
             report = evaluate_all_acceptance(
-                _root(args.root),
+                root,
                 evidence_dir=args.evidence_dir or "ledger/evidence",
                 exceptions_path=args.exceptions,
                 today=today,
@@ -142,6 +195,26 @@ def cmd_gate(args) -> int:
         except (ArtifactError, CheckError, ValueError) as exc:
             print(f"bp spec: error: {exc}", file=sys.stderr)
             return 2
+        if args.record:
+            record_path = Path(args.record)
+            if not record_path.is_absolute():
+                record_path = root / record_path
+            record = build_acceptance_record(
+                root,
+                report,
+                evidence_dir=args.evidence_dir or "ledger/evidence",
+                record_path=record_path,
+            )
+            write_acceptance_record(record, record_path)
+            try:
+                display = record_path.resolve().relative_to(root).as_posix()
+            except ValueError:
+                display = str(record_path)
+            report["acceptance_record"] = {
+                "path": display,
+                "record_id": record["record_id"],
+                "issuer_kind": record["issuer"]["kind"],
+            }
         if args.json:
             sys.stdout.write(
                 json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
@@ -167,6 +240,12 @@ def cmd_gate(args) -> int:
                 for error in item.get("errors") or []:
                     print(f"error: {item['feature']}: {error}", file=sys.stderr)
             print(f"evidence dir: {report['evidence_dir']}")
+            if report.get("acceptance_record"):
+                record = report["acceptance_record"]
+                print(
+                    f"acceptance record: {record['path']} "
+                    f"({record['record_id']}; issuer={record['issuer_kind']})"
+                )
             print(f"authority: {report['authority']}")
         return 0 if report["ok"] else 1
     if not args.feature:
@@ -175,6 +254,12 @@ def cmd_gate(args) -> int:
     if args.evidence_dir:
         print(
             "bp spec: error: --evidence-dir is only valid with --all",
+            file=sys.stderr,
+        )
+        return 2
+    if args.record or args.verify_record:
+        print(
+            "bp spec: error: --record/--verify-record are only valid with --all",
             file=sys.stderr,
         )
         return 2
@@ -300,6 +385,16 @@ def build_parser() -> argparse.ArgumentParser:
     gate.add_argument(
         "--evidence-dir",
         help="per-feature evidence directory for --all (default: ledger/evidence)",
+    )
+    gate.add_argument(
+        "--record",
+        metavar="PATH",
+        help="with --all, write a content-addressed acceptance record JSON",
+    )
+    gate.add_argument(
+        "--verify-record",
+        metavar="PATH",
+        help="with --all, verify a previously issued acceptance record JSON",
     )
     gate.add_argument(
         "--exceptions",

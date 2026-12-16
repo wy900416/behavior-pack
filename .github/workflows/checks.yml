@@ -62,8 +62,26 @@ jobs:
         run: python -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py
       - name: Record bound acceptance evidence for every accepted feature (B-076)
         run: python -m cli evidence record --all --out-dir ledger/evidence
-      - name: Gate every accepted feature (B-076)
-        run: python -m cli spec gate --all --evidence-dir ledger/evidence --json
+      - name: Gate every accepted feature and issue record (B-077)
+        run: >-
+          python -m cli spec gate --all
+          --evidence-dir ledger/evidence
+          --record ledger/acceptance/acceptance.json
+          --json
+      - name: Verify acceptance record (B-077)
+        run: >-
+          python -m cli spec gate --all
+          --verify-record ledger/acceptance/acceptance.json
+          --json
+      - name: Upload acceptance evidence and record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-${{ matrix.os }}-${{ matrix.python-version }}
+          path: |
+            ledger/acceptance/acceptance.json
+            ledger/evidence
+          if-no-files-found: ignore
       - name: Framework tests (QG-05)
         run: python -m unittest discover -s tests -t .
       - name: Frozen snapshots are LF on this OS

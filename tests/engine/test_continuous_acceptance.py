@@ -6,7 +6,12 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from cli.bp import main as bp_main
-from engine.acceptance import evaluate_all_acceptance
+from engine.acceptance import (
+    ACCEPTANCE_RECORD_SCHEMA,
+    acceptance_record_id,
+    evaluate_all_acceptance,
+    issuer_from_env,
+)
 from engine.evidence import collect_all_evidence, verify_evidence_record
 from tests.sdd.helpers import write
 from tests.trust_helpers import executable_project
@@ -293,8 +298,147 @@ updated: 2026-01-01
         workflow = (REPO / ".github/workflows/checks.yml").read_text(encoding="utf-8")
         self.assertIn("evidence record --all", workflow)
         self.assertIn("spec gate --all", workflow)
+        self.assertIn("--record ledger/acceptance/acceptance.json", workflow)
+        self.assertIn("--verify-record ledger/acceptance/acceptance.json", workflow)
+        self.assertIn("upload-artifact", workflow)
         self.assertNotIn("spec gate 002-specd-seam", workflow)
         self.assertNotIn("spec gate 003-acceptance-policy", workflow)
+
+    def test_acceptance_record_roundtrip_and_verification(self):
+        evidence_dir = self.root / "ledger/evidence"
+        record_path = self.root / "ledger/acceptance/acceptance.json"
+        self.assertTrue(collect_all_evidence(self.root, out_dir=evidence_dir)["ok"])
+        code, out, err = run_bp(
+            "spec", "gate", "--all",
+            "--root", str(self.root),
+            "--evidence-dir", str(evidence_dir),
+            "--record", str(record_path),
+            "--json",
+        )
+        self.assertEqual(code, 0, err)
+        gate = json.loads(out)
+        self.assertTrue(gate["ok"])
+        self.assertEqual(gate["acceptance_record"]["path"], "ledger/acceptance/acceptance.json")
+        self.assertTrue(record_path.is_file())
+
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(record["schema"], ACCEPTANCE_RECORD_SCHEMA)
+        self.assertEqual(record["record_id"], acceptance_record_id(record))
+        self.assertEqual(record["issuer"]["kind"], "local")
+        self.assertTrue(record["decision"]["ok"])
+        self.assertTrue(record["decision"]["ordinary"])
+        self.assertEqual(record["decision"]["summary"]["features"], 2)
+        self.assertEqual(len(record["features"]), 2)
+        self.assertIn("host approval", record["authority"])
+
+        code, out, err = run_bp(
+            "spec", "gate", "--all",
+            "--root", str(self.root),
+            "--verify-record", str(record_path),
+            "--json",
+        )
+        self.assertEqual(code, 0, err)
+        verified = json.loads(out)
+        self.assertTrue(verified["ok"])
+        self.assertTrue(verified["ordinary"])
+        self.assertEqual(verified["record_id"], record["record_id"])
+
+    def test_acceptance_record_detects_tampering_and_staleness(self):
+        evidence_dir = self.root / "ledger/evidence"
+        record_path = self.root / "ledger/acceptance/acceptance.json"
+        self.assertTrue(collect_all_evidence(self.root, out_dir=evidence_dir)["ok"])
+        code, _, err = run_bp(
+            "spec", "gate", "--all",
+            "--root", str(self.root),
+            "--evidence-dir", str(evidence_dir),
+            "--record", str(record_path),
+            "--json",
+        )
+        self.assertEqual(code, 0, err)
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        record["decision"]["summary"]["accepted"] = 99
+        tampered = self.root / "ledger/acceptance/tampered.json"
+        write(tampered, json.dumps(record, indent=2, sort_keys=True) + "\n")
+        code, out, _ = run_bp(
+            "spec", "gate", "--all",
+            "--root", str(self.root),
+            "--verify-record", str(tampered),
+            "--json",
+        )
+        self.assertEqual(code, 1)
+        self.assertTrue(
+            any("record_id" in error for error in json.loads(out)["errors"]),
+            out,
+        )
+
+        # A valid record becomes stale when the candidate changes.
+        code, _, err = run_bp(
+            "spec", "gate", "--all",
+            "--root", str(self.root),
+            "--evidence-dir", str(evidence_dir),
+            "--record", str(record_path),
+            "--json",
+        )
+        self.assertEqual(code, 0, err)
+        write(self.root / "legacy/demo.py", "raise SystemExit(9)\n")
+        code, out, _ = run_bp(
+            "spec", "gate", "--all",
+            "--root", str(self.root),
+            "--verify-record", str(record_path),
+            "--json",
+        )
+        self.assertEqual(code, 1)
+        data = json.loads(out)
+        self.assertFalse(data["ok"])
+        self.assertTrue(
+            any("candidate" in reason or "fresh" in reason for reason in data["errors"]),
+            data,
+        )
+
+    def test_failed_gate_record_is_explicitly_rejected(self):
+        evidence_dir = self.root / "ledger/evidence"
+        record_path = self.root / "ledger/acceptance/rejected.json"
+        write(self.root / "legacy/demo.py", "raise SystemExit(9)\n")
+        collect_all_evidence(self.root, out_dir=evidence_dir)
+        code, out, _ = run_bp(
+            "spec", "gate", "--all",
+            "--root", str(self.root),
+            "--evidence-dir", str(evidence_dir),
+            "--record", str(record_path),
+            "--json",
+        )
+        self.assertEqual(code, 1)
+        gate = json.loads(out)
+        self.assertFalse(gate["ok"])
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertFalse(record["decision"]["ok"])
+        self.assertGreaterEqual(record["decision"]["summary"]["rejected"], 1)
+        code, out, _ = run_bp(
+            "spec", "gate", "--all",
+            "--root", str(self.root),
+            "--verify-record", str(record_path),
+            "--json",
+        )
+        self.assertEqual(code, 1)
+        self.assertFalse(json.loads(out)["ok"])
+
+    def test_ci_issuer_metadata_is_recorded_without_claiming_trust(self):
+        local = issuer_from_env({})
+        self.assertEqual(local["kind"], "local")
+        ci = issuer_from_env({
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_REPOSITORY": "wy900416/behavior-pack",
+            "GITHUB_WORKFLOW": "checks",
+            "GITHUB_RUN_ID": "12345",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_ACTOR": "wy900416",
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_REF": "refs/heads/master",
+            "GITHUB_SHA": "a" * 40,
+        })
+        self.assertEqual(ci["kind"], "ci")
+        self.assertEqual(ci["run_id"], "12345")
+        self.assertEqual(ci["repository"], "wy900416/behavior-pack")
 
 
 if __name__ == "__main__":

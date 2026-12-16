@@ -305,6 +305,16 @@ feature's behavior contract, corpus, and frozen suite.
   previews. CI no longer hard-codes accepted feature IDs. Evidence:
   `tests/engine/test_continuous_acceptance.py` and the accepted
   `specs/005-continuous-acceptance-ci/spec.md`.
+- [x] **B-077 Emit and verify content-addressed acceptance records** —
+  `bp spec gate --all --record PATH` writes a
+  `behavior-pack.acceptance-record/v1` record binding candidate
+  commit/content, policy, evidence IDs, per-feature decisions/exceptions, and
+  issuer context with a deterministic `record_id`;
+  `--verify-record PATH` rejects tampering, stale candidates, evidence-dir
+  mismatch, and disagreement with a fresh accepted-set gate. CI issues,
+  verifies, and uploads the record as an artifact; host review/storage remains
+  the authority. Evidence: `tests/engine/test_continuous_acceptance.py` and the
+  accepted `specs/006-acceptance-records/spec.md`.
 
 ## Decisions (2026-12-07)
 
