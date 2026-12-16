@@ -37,6 +37,9 @@ class DiscoverPromptTest(unittest.TestCase):
         self.assertIn("Do not mark the feature `accepted`", prompt)
         self.assertIn("`boundary.exclude`", prompt)
         self.assertIn("warning rather than error", prompt)
+        self.assertIn("Discrimination rule", prompt)
+        self.assertIn("plausible naive implementation", prompt)
+        self.assertIn("discriminating example", prompt)
         self.assertIn("print('ok')", (self.root / "app.py").read_text())
         self.assertNotIn("print('ok')", prompt)
 

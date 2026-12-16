@@ -19,3 +19,5 @@ contract, or the known-deviation ledger to make something pass.
 ## Finish
 
 Report the feature id, current status, commands run, and their exact results.
+For behavior work, report each behavior's discriminating trace and the naive
+implementation it rules out.

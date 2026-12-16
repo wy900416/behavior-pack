@@ -73,6 +73,24 @@ class AdoptTest(unittest.TestCase):
             )
         )
 
+    def test_generated_guidance_requires_discriminating_traces(self):
+        adopt(self.root, owner="team")
+        agents = (self.root / "AGENTS.md").read_text(encoding="utf-8")
+        skill = (self.root / ".github/skills/behavior-pack/SKILL.md").read_text(
+            encoding="utf-8",
+        )
+        agent = (self.root / ".github/agents/behavior-pack.agent.md").read_text(
+            encoding="utf-8",
+        )
+
+        self.assertIn("discriminating trace", agents)
+        self.assertIn("plausible naive implementation", agents)
+        self.assertIn("second happy path", agents)
+        self.assertIn("discriminating trace", skill)
+        self.assertIn("plausible naive implementation", skill)
+        self.assertIn("discriminating trace", agent)
+        self.assertIn("naive implementation it rules out", " ".join(agent.split()))
+
     def test_does_not_overwrite_existing_workspace_artifacts(self):
         specs = self.root / "specs"
         specs.mkdir()

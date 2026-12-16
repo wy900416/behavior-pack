@@ -35,6 +35,10 @@ bp discover --feature <feature> --source <entrypoint-or-adapter> --root .
 
 Follow the emitted discovery procedure before modifying the implementation.
 Freeze and review the baseline before using it to judge a rewrite or regeneration.
+Every behavior needs at least one discriminating trace whose expected
+observation would fail a plausible naive implementation. Name the wrong
+implementation before choosing the case; a second happy path or an unrelated
+boundary input is not discrimination.
 
 ## Boundaries
 

@@ -12,8 +12,12 @@ Before changing a covered seam:
 4. Follow that prompt, then run its finish commands.
 5. Never edit `tests/frozen/**`, an accepted corpus, or the known-deviation
    ledger to make a check pass.
-6. A behavior change needs a declared `changes/CHG-*` scope.
-7. Stop and ask when requirements conflict or behavior is ambiguous.
+6. Give every behavior at least one discriminating trace whose expected
+   observation would fail a plausible naive implementation. Name the wrong
+   implementation before choosing the trace; a second happy path or vacuous
+   edge case is not discrimination.
+7. A behavior change needs a declared `changes/CHG-*` scope.
+8. Stop and ask when requirements conflict or behavior is ambiguous.
 
 Read `specs/constitution.md` only when a stage prompt or check needs it. If `bp`
 is unavailable, stop and ask the developer to install behavior-pack. Do not

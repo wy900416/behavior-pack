@@ -65,6 +65,13 @@ bp metrics --mutants mutations/<seam>.yaml --source <impl>
   `spec.md`. If one is missing, update the spec first.
 - Tests come from the behavior contract, never from the implementation being
   judged.
+- Every behavior's `examples` must include at least one discriminating trace:
+  an input whose expected observation would fail a plausible naive
+  implementation of that behavior. Name the tempting wrong implementation
+  before choosing the trace; a second happy path is not discrimination. Add
+  reversed, empty, boundary, duplicate, or partial-failure inputs only when
+  they actually distinguish the behavior, and record an open question or
+  exclusion when no discriminating case is possible.
 - Do not edit a frozen suite, an accepted contract/corpus, or
   `ledger/known-deviations.yaml` to make something pass. A behavior change needs
   `changes/<id>.yaml` and an accepted change scope.
