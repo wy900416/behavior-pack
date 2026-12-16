@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import asdict, dataclass
-from typing import Mapping, Sequence
+from typing import Iterable, Mapping, Sequence
 
 from engine.compare import Difference, compare
 from engine.corpus import Trace
@@ -61,6 +61,7 @@ class Report:
     change_status: str | None
     results: tuple[TraceResult, ...]
     require_accepted: bool = True
+    available_traces: int | None = None
 
     def summary(self) -> dict[str, int]:
         counts = Counter(result.klass for result in self.results)
@@ -87,7 +88,7 @@ class Report:
         return 0
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             "boundary": self.boundary,
             "pack": self.pack,
             "change": self.change,
@@ -106,8 +107,19 @@ class Report:
                 "differences": [asdict(diff) for diff in result.differences],
             } for result in self.results],
         }
+        if self.available_traces is not None:
+            data["selection"] = {
+                "selected": len(self.results),
+                "total": self.available_traces,
+            }
+        return data
 
     def to_markdown(self) -> str:
+        traces = len(self.results)
+        if self.available_traces is not None and self.available_traces != traces:
+            trace_count = f"{traces}/{self.available_traces} (filtered)"
+        else:
+            trace_count = str(traces)
         lines = [
             "# Diff report",
             "",
@@ -116,7 +128,7 @@ class Report:
             f"| boundary | `{self.boundary}` |",
             f"| pack | `{self.pack or '-'}` |",
             f"| change | `{self.change or '-'}` ({self.change_status or '-'}) |",
-            f"| traces | {len(self.results)} |",
+            f"| traces | {trace_count} |",
             f"| unapproved change | {'yes' if self.has_unapproved_changes else 'no'} |",
             f"| exit code | {self.exit_code} |",
             "",
@@ -217,6 +229,8 @@ def classify(
     known_deviations: Sequence[dict] = (),
     pack: str | None = None,
     require_accepted: bool = True,
+    known_behaviors: Iterable[str] | None = None,
+    total_traces: int | None = None,
 ) -> Report:
     if not traces:
         raise ClassificationError("no traces to classify")
@@ -241,7 +255,11 @@ def classify(
             raise ClassificationError(
                 f"change {change.change}: boundary {change.boundary!r} does not match {boundary!r}"
             )
-        behaviors = {trace.behavior for trace in traces}
+        behaviors = (
+            {str(behavior) for behavior in known_behaviors}
+            if known_behaviors is not None
+            else {trace.behavior for trace in traces}
+        )
         unknown = change.behaviors - behaviors
         if unknown:
             raise ClassificationError(
@@ -289,4 +307,5 @@ def classify(
         change_status=change.status if change else None,
         results=tuple(results),
         require_accepted=require_accepted,
+        available_traces=total_traces,
     )

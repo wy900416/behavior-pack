@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from engine.classify import Change, ChangeError, load_change
-from engine.frozen.suite import Suite, SuiteError, canonical_json, load_suite
+from engine.frozen.suite import Suite, SuiteError, canonical_json, load_suite, slug
 
 
 @dataclass
@@ -56,10 +56,55 @@ def _behavior_map(suite: Suite) -> dict[str, str]:
     }
 
 
+def _pack_suite_name(pack_ref: str) -> str:
+    pack, separator, version = str(pack_ref).rpartition("@")
+    if not separator or not pack or not version:
+        return ""
+    return slug(pack, version)
+
+
+def _is_standard_suite_path(suite: Suite) -> bool:
+    return suite.path.parent.name == "frozen" and suite.path.parent.parent.name == "tests"
+
+
+def _version_alignment_errors(
+    old: Suite,
+    new: Suite,
+    change: Change | None,
+) -> list[str]:
+    errors: list[str] = []
+    if _is_standard_suite_path(new) and new.path.name != new.suite_id:
+        errors.append(
+            f"new suite at {new.path} is named {new.path.name!r}, but its manifest suite is "
+            f"{new.suite_id!r}; freeze to the directory derived from behaviors.yaml version"
+        )
+    if change is not None and change.pack != new.manifest["pack"]:
+        expected_name = _pack_suite_name(change.pack)
+        expected = (
+            f"expected suite directory {new.path.parent / expected_name}"
+            if expected_name
+            else "re-freeze to the target pack"
+        )
+        if old.manifest["pack"] == new.manifest["pack"]:
+            state = (
+                f"old and new suites both declare {new.manifest['pack']}; "
+                "the new suite was not re-frozen after the version change"
+            )
+        else:
+            state = f"old suite is {old.manifest['pack']}, new suite is {new.manifest['pack']}"
+        errors.append(
+            f"change {change.change} targets pack {change.pack}, but the new suite is "
+            f"{new.manifest['pack']} ({new.path.name}); {state}; {expected}. "
+            "Align `version` in behaviors.yaml, re-freeze, and update the change's `pack`."
+        )
+    return errors
+
+
 def audit_suite_change(old_dir: str | Path, new_dir: str | Path, change: Change | None = None) -> AuditResult:
     old = load_suite(old_dir)
     new = load_suite(new_dir)
     result = AuditResult()
+    result.errors.extend(_version_alignment_errors(old, new, change))
 
     if old.manifest["pack"] != new.manifest["pack"]:
         if change is None or not change.approved or change.pack != new.manifest["pack"]:
@@ -73,11 +118,6 @@ def audit_suite_change(old_dir: str | Path, new_dir: str | Path, change: Change 
                 f"boundary changed from {old.manifest['boundary']} to {new.manifest['boundary']} "
                 "without an accepted change for the new boundary"
             )
-    if change is not None and change.pack != new.manifest["pack"]:
-        result.errors.append(
-            f"change {change.change} targets pack {change.pack}, but the new suite is {new.manifest['pack']}"
-        )
-
     old_cases, new_cases = _case_map(old), _case_map(new)
     removed = set(old_cases) - set(new_cases)
     added = set(new_cases) - set(old_cases)

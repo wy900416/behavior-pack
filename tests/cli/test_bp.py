@@ -25,6 +25,27 @@ class BpCheckTest(unittest.TestCase):
         report = json.loads(out)
         self.assertEqual(report["summary"]["clean"], 25)
         self.assertEqual(report["pack"], "specd/cli@6")
+        self.assertEqual(report["selection"], {"selected": 25, "total": 25})
+
+    def test_check_trace_filter(self):
+        code, out, err = run("check", "--trace", "TR-0021")
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["selection"], {"selected": 1, "total": 25})
+        self.assertEqual(report["summary"]["clean"], 1)
+        self.assertEqual(report["results"][0]["trace"], "TR-0021")
+
+    def test_check_behavior_and_limit_filters(self):
+        code, out, err = run("check", "--behavior", "BEH-SPECD-005", "--limit", "1")
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["selection"], {"selected": 1, "total": 25})
+        self.assertEqual(report["results"][0]["behavior"], "BEH-SPECD-005")
+
+    def test_check_unknown_trace_is_a_usage_error(self):
+        code, _, err = run("check", "--trace", "TR-NOPE")
+        self.assertEqual(code, 2)
+        self.assertIn("unknown trace(s): TR-NOPE", err)
 
     def test_known_deviation_uses_default_ledger(self):
         rows = [json.loads(line) for line in (REPO / "specs/002-specd-seam/corpus.jsonl").read_text().splitlines()]
@@ -227,6 +248,24 @@ class BpAcceptTest(unittest.TestCase):
             self.assertFalse(ledger.exists())
             self.assertIn("not accepted", err)
 
+    def test_accept_reports_version_alignment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "accept.md"
+            code, _, err = run(
+                "accept",
+                "--old", "tests/frozen/specd.cli@5",
+                "--new", "tests/frozen/specd.cli@6",
+                "--change", "changes/CHG-5.yaml",
+                "--ledger", str(ledger),
+            )
+            self.assertEqual(code, 1)
+            self.assertFalse(ledger.exists())
+            self.assertIn(
+                "change CHG-5 targets pack specd/cli@5, but the new suite is specd/cli@6",
+                err,
+            )
+            self.assertIn("expected suite directory", err)
+
 
 class BpRootTest(unittest.TestCase):
     """The behavior commands must operate on --root, not on the tool checkout."""
@@ -235,7 +274,7 @@ class BpRootTest(unittest.TestCase):
         # The vendored CLI treats the nearest `.git` ancestor as the repository
         # root, exactly as it does in this checkout.
         (root / ".git").mkdir()
-        for name in ("specs", "legacy", "corpus", "ledger"):
+        for name in ("specs", "legacy", "corpus", "ledger", "changes"):
             shutil.copytree(REPO / name, root / name)
 
     def test_check_another_root(self):
@@ -255,8 +294,39 @@ class BpRootTest(unittest.TestCase):
             out_dir = root / "suite"
             code, stdout, err = run("freeze", "--root", str(root), "--out", str(out_dir))
             self.assertEqual(code, 0, err)
+            self.assertEqual(err, "")
             self.assertTrue((out_dir / "manifest.json").is_file())
             self.assertIn("specd.cli@6", stdout)
+
+    def test_freeze_warns_when_change_version_does_not_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_project(root)
+            behaviors = root / "specs/002-specd-seam/behaviors.yaml"
+            behaviors.write_text(
+                behaviors.read_text(encoding="utf-8").replace("version: 6", "version: 7", 1),
+                encoding="utf-8",
+            )
+            code, _, err = run(
+                "freeze",
+                "--root", str(root),
+                "--out", str(root / "suite"),
+            )
+            self.assertEqual(code, 0, err)
+            self.assertIn("pack specd/cli@7 has no matching change scope", err)
+            self.assertIn("CHG-6->specd/cli@6", err)
+
+    def test_freeze_rejects_a_mismatched_suite_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_project(root)
+            code, _, err = run(
+                "freeze",
+                "--root", str(root),
+                "--out", str(root / "tests/frozen/specd.cli@5"),
+            )
+            self.assertEqual(code, 2)
+            self.assertIn("does not match behaviors.yaml suite", err)
 
     def test_reconcile_another_root(self):
         with tempfile.TemporaryDirectory() as tmp:

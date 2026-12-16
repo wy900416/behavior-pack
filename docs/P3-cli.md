@@ -10,12 +10,24 @@
 ./cli/bp check --format markdown
 ./cli/bp check --actuals actuals.jsonl
 ./cli/bp check --change changes/CHG-5.yaml
+./cli/bp check --trace TR-0021
+./cli/bp check --behavior BEH-SPECD-011 --behavior BEH-SPECD-012 --limit 2
 ```
 
 Runs boundary/pack validation, the corpus loader, the implementation (or recorded actuals), the
 comparators, and the five-class report. Exit codes: `0` clean or accepted-scope diffs only, `1`
 regression or an unaccepted `declared change`, `2` unusable input. `--allow-proposed` previews a
 proposed scope without blocking; `--today` pins the known-deviation expiry review date.
+
+`--trace ID`, `--behavior ID`, and `--limit N` are repeatable/preview filters for fast inner-loop
+runs. Trace and behavior values are ORed within each filter and ANDed with each other; `--limit`
+keeps the first N matches. Complete contract validation still runs before filtering, and the JSON
+report includes `selection: {selected, total}`. The frozen runner accepts the same flags:
+
+```bash
+python3 -m engine.frozen run tests/frozen/specd.cli@6 \
+  --source legacy/specd/specd.py --trace TR-0021
+```
 
 ## 2. `bp reconcile`
 
@@ -61,7 +73,9 @@ implementer, then use `bp diff` or `engine.frozen run` to evaluate.
 
 Audits the old → new suite change against an accepted `changes/<id>.yaml`. On success writes an
 evidence record under `ledger/` (or `--ledger PATH`). It does **not** rewrite suites or corpus; it
-records that the change was accepted after a clean audit. A `proposed` change is rejected.
+records that the change was accepted after a clean audit. A `proposed` change is rejected. Before
+the audit, pack versions are checked across the old suite, new suite, and `change.pack`; a mismatch
+reports the expected suite directory so the `version`/freeze/change edits can be done together.
 
 ## 6. `bp metrics`
 

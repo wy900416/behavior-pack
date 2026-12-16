@@ -24,6 +24,7 @@ from engine.known import DeviationError, load_deviations
 from engine.compare import ComparatorError
 from engine.corpus import CorpusError, load_corpus
 from engine.runner import run_cli
+from engine.selection import select_traces
 from engine.validate import ValidationError, load_yaml, validate
 
 
@@ -59,6 +60,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--today", help="ISO date for known-deviation expiry review (default: today)",
     )
+    parser.add_argument(
+        "--trace", action="append", default=[], metavar="TRACE_ID",
+        help="run only this trace id (repeatable; combines with --behavior)",
+    )
+    parser.add_argument(
+        "--behavior", action="append", default=[], metavar="BEHAVIOR_ID",
+        help="run only traces for this behavior (repeatable; combines with --trace)",
+    )
+    parser.add_argument(
+        "--limit", type=int, metavar="N",
+        help="run at most N selected traces in corpus order",
+    )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     parser.add_argument("--out", help="write the report to a file instead of stdout")
     args = parser.parse_args(argv)
@@ -72,12 +85,31 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"error: {error}", file=sys.stderr)
             print(f"validation failed: {len(errors)} error(s)")
             return 2
-        traces = load_corpus(
+        all_traces = load_corpus(
             args.corpus, boundary=boundary, pack=pack,
             check_paths=True, root=args.root,
         )
+        behavior_ids = {
+            str(behavior.get("id"))
+            for behavior in pack.get("behaviors") or []
+            if isinstance(behavior, dict) and behavior.get("id")
+        }
+        traces = select_traces(
+            all_traces,
+            trace_ids=args.trace,
+            behaviors=args.behavior,
+            limit=args.limit,
+            known_behaviors=behavior_ids,
+        )
+        selected_ids = {trace.id for trace in traces}
         if args.actuals:
             actuals = load_actuals(args.actuals)
+            if args.trace or args.behavior or args.limit is not None:
+                actuals = {
+                    trace_id: actual
+                    for trace_id, actual in actuals.items()
+                    if trace_id in selected_ids
+                }
         elif args.source:
             actuals = run_cli(args.source, traces, args.root)
         else:
@@ -87,12 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         today = date.fromisoformat(args.today) if args.today else date.today()
         known = []
         if args.known_deviations:
-            behavior_ids = {
-                str(behavior.get("id"))
-                for behavior in pack.get("behaviors") or []
-                if isinstance(behavior, dict) and behavior.get("id")
-            }
-            trace_ids = {trace.id for trace in traces}
+            trace_ids = {trace.id for trace in all_traces}
             comparator_paths = {
                 str(spec.get("path"))
                 for spec in boundary.get("comparators") or []
@@ -141,6 +168,8 @@ def main(argv: list[str] | None = None) -> int:
             known_deviations=known,
             pack=f"{pack['pack']}@{pack['version']}",
             require_accepted=not args.allow_proposed,
+            known_behaviors=behavior_ids,
+            total_traces=len(all_traces),
         )
     except (ValidationError, CorpusError, ChangeError, ClassificationError, ComparatorError, DeviationError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)

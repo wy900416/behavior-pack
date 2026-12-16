@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from engine.compare import Difference, compare
 from engine.frozen.suite import Suite, SuiteError, load_suite
 from engine.runner import RunnerError, run_cli
+from engine.selection import SelectionError, select_traces
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class RunResult:
     suite: str
     cases: int
     failures: tuple[Failure, ...]
+    total_cases: int | None = None
 
     def ok(self) -> bool:
         return not self.failures
@@ -33,18 +36,37 @@ def run_suite(
     suite: Suite,
     source: str | Path,
     root: str | Path | None = None,
+    *,
+    trace_ids: Iterable[str] | str | None = None,
+    behaviors: Iterable[str] | str | None = None,
+    limit: int | None = None,
 ) -> RunResult:
-    selected = [suite.trace(case.trace) for case in suite.cases]
+    ordered = [suite.trace(case.trace) for case in suite.cases]
+    selected = select_traces(
+        ordered,
+        trace_ids=trace_ids,
+        behaviors=behaviors,
+        limit=limit,
+        known_behaviors=suite.behavior_ids,
+    )
+    selected_ids = {trace.id for trace in selected}
+    cases = [case for case in suite.cases if case.trace in selected_ids]
+    by_id = {trace.id: trace for trace in selected}
     with suite.execution_root(root) as base:
         actuals = run_cli(source, selected, base)
     comparators = suite.boundary["comparators"]
     failures: list[Failure] = []
-    for case in suite.cases:
-        trace = suite.trace(case.trace)
+    for case in cases:
+        trace = by_id[case.trace]
         differences = tuple(compare(trace.outbound, actuals[trace.id], comparators))
         if differences:
             failures.append(Failure(case.trace, case.behavior, differences))
-    return RunResult(suite.suite_id, len(suite.cases), tuple(failures))
+    return RunResult(
+        suite.suite_id,
+        len(cases),
+        tuple(failures),
+        total_cases=len(suite.cases),
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -56,22 +78,47 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="explicit execution root (default: an isolated root materialized from a self-contained suite)",
     )
+    parser.add_argument(
+        "--trace", action="append", default=[], metavar="TRACE_ID",
+        help="run only this trace id (repeatable; combines with --behavior)",
+    )
+    parser.add_argument(
+        "--behavior", action="append", default=[], metavar="BEHAVIOR_ID",
+        help="run only traces for this behavior (repeatable; combines with --trace)",
+    )
+    parser.add_argument(
+        "--limit", type=int, metavar="N",
+        help="run at most N selected cases in suite order",
+    )
     args = parser.parse_args(argv)
 
     try:
         suite = load_suite(args.suite)
-        result = run_suite(suite, args.source, args.root)
+        result = run_suite(
+            suite,
+            args.source,
+            args.root,
+            trace_ids=args.trace,
+            behaviors=args.behavior,
+            limit=args.limit,
+        )
     except SuiteError as exc:
         for error in exc.errors:
             print(f"error: {error}", file=sys.stderr)
         return 2
-    except RunnerError as exc:
+    except (RunnerError, SelectionError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     for failure in result.failures:
         print(f"FAIL {failure.trace} {failure.behavior}: {failure.differences[0].detail}",
               file=sys.stderr)
-    print(f"suite {result.suite}: {result.cases - len(result.failures)}/{result.cases} case(s) pass")
+    suffix = ""
+    if result.total_cases is not None and result.cases != result.total_cases:
+        suffix = f" (selected {result.cases}/{result.total_cases})"
+    print(
+        f"suite {result.suite}: {result.cases - len(result.failures)}/{result.cases} "
+        f"case(s) pass{suffix}"
+    )
     return 1 if result.failures else 0
 
 

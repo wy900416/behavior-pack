@@ -1,5 +1,6 @@
 import copy
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -106,6 +107,23 @@ class FrozenAuditTest(unittest.TestCase):
         change = self.change(pack="specd/cli@9")
         result = audit_suite_change(self.base, self.base, change)
         self.assertTrue(any("targets pack" in error for error in result.errors), result.errors)
+        self.assertTrue(
+            any("old and new suites both declare specd/cli@6" in error for error in result.errors),
+            result.errors,
+        )
+        self.assertTrue(
+            any("expected suite directory" in error for error in result.errors),
+            result.errors,
+        )
+
+    def test_standard_suite_directory_must_match_manifest(self):
+        wrong = self.root / "tests" / "frozen" / "specd.cli@5"
+        shutil.copytree(self.base, wrong)
+        result = audit_suite_change(self.base, wrong, self.change())
+        self.assertTrue(
+            any("manifest suite is 'specd.cli@6'" in error for error in result.errors),
+            result.errors,
+        )
 
 
 if __name__ == "__main__":

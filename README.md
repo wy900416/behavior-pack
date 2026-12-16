@@ -64,11 +64,12 @@ bp spec trace 002-specd-seam
 
 # behavior: run the corpus against the implementation
 bp check --feature 002-specd-seam
+bp check --feature 002-specd-seam --trace TR-0021   # fast inner loop
 bp reconcile --feature 002-specd-seam
 
 # frozen oracle
 python3 -m engine.frozen run tests/frozen/specd.cli@6 \
-  --source legacy/specd/specd.py
+  --source legacy/specd/specd.py --behavior BEH-SPECD-011
 
 # framework tests
 python3 -m unittest discover -s tests -t .
@@ -160,7 +161,7 @@ The full walkthrough, formats, and command reference are in
 | `bp spec trace [feature]` | FR → story/task/BEH/TR matrix and gaps |
 | `bp spec next` | Next stage for each unfinished feature |
 | `bp spec prompt <stage> <feature>` | Brief stage prompt; `--full` embeds the constitution and artifacts |
-| `bp check [--feature]` | Run boundary + behaviors + corpus against the source; loads the KD ledger |
+| `bp check [--feature] [--trace ID] [--behavior ID] [--limit N]` | Run boundary + behaviors + corpus against the source; filters shorten execution, not validation |
 | `bp reconcile [--feature]` | Compare declared commands/outcomes/behaviors/stores with the source and corpus |
 | `bp freeze [--feature]` | Freeze the current contract into `tests/frozen/` |
 | `bp discover [--feature] --source PATH` | Emit the brownfield discovery prompt for an existing implementation |
@@ -168,7 +169,8 @@ The full walkthrough, formats, and command reference are in
 | `bp regen` | Pack-only regeneration prompt |
 | `bp accept` | Audit an old → new suite against a change scope |
 | `bp metrics` | Flaky / ambiguity / diff noise / human minutes / mutation score |
-| `python3 -m engine.check` | Advanced: explicit boundary/pack/corpus paths |
+| `python3 -m engine.check` | Advanced: explicit boundary/pack/corpus paths and trace filters |
+| `python3 -m engine.frozen run` | Run a frozen suite against an implementation; accepts trace/behavior filters |
 | `python3 -m engine.reconcile` | Advanced: explicit reconcile inputs |
 
 `sdd` is no longer a separate CLI; `bp spec` is the SDD front-end.

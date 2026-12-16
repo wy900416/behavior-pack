@@ -274,6 +274,8 @@ evidence; an executable feature should prefer the engine command.
 
 ```bash
 bp check [--feature 002-specd-seam]        # run the corpus against the implementation
+bp check --feature 002-specd-seam --trace TR-0021
+bp check --feature 002-specd-seam --behavior BEH-SPECD-011 --limit 1
 bp check --actuals actuals.jsonl           # recorded observations instead of --source
 bp reconcile [--feature 002-specd-seam]    # declarations vs source + corpus
 bp diff --impl a=... --impl b=...           # pairwise regeneration divergence
@@ -289,6 +291,13 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   `--boundary/--pack/--corpus/--source` override it. Every behavior command
   takes `--root`, so the same checkout can verify another project:
   `bp check --root /path/to/project --feature 001-add-csv-export`.
+- `--trace`, `--behavior`, and `--limit` narrow what `bp check` or
+  `python3 -m engine.frozen run` executes for fast inner-loop feedback.
+  Repeated trace/behavior values are ORed, trace and behavior filters are
+  ANDed, and `--limit` takes the first N matches in input order. Contract,
+  coverage, change-scope, and known-deviation validation still use the complete
+  corpus/suite; the report includes a `selection` count so a filtered run is
+  never mistaken for a full run.
 - `bp reconcile` complements `bp check`: check compares recorded observations,
   while reconcile catches declared commands, outcomes, behaviors, and stores
   that have no implementation or corpus coverage. It scans the source's
@@ -306,6 +315,11 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   Suite metadata such as the legacy `.bp-root` marker is never exposed. A
   missing fixture is reported as `missing fixture: ...` (exit 2), never as a
   regression.
+- `bp freeze` warns before writing when the live `pack@version` has no matching
+  change scope, and it rejects an explicit `tests/frozen/<suite>` directory
+  whose name disagrees with `behaviors.yaml`. `bp accept` repeats the alignment
+  check across old suite, new suite, and `change.pack`, naming the expected
+  suite directory before you repair and re-freeze.
 - `bp diff`, `bp metrics`, and the underlying regenerate/mutation commands run
   through that same isolated execution root, so they use the bundled fixture
   bytes even when `--root` names a project without loose fixtures. Historical

@@ -1,8 +1,10 @@
 import copy
+import io
 import json
 import shutil
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from engine.frozen import (
@@ -14,6 +16,7 @@ from engine.frozen import (
 )
 from engine.frozen.suite import ROOT_MARKER
 from engine.frozen.runner import main as run_main
+from engine.selection import SelectionError
 from engine.validate import load_yaml
 
 
@@ -114,6 +117,30 @@ class FrozenSuiteTest(unittest.TestCase):
         self.assertEqual(result.cases, 25)
         self.assertEqual(result.failures, ())
 
+    def test_run_suite_can_select_traces_and_behaviors(self):
+        out, _ = self.make_suite()
+        suite = load_suite(out)
+        result = run_suite(suite, self.source, trace_ids=["TR-0021"])
+        self.assertEqual(result.cases, 1)
+        self.assertEqual(result.total_cases, 25)
+        self.assertEqual(result.failures, ())
+
+        selected = run_suite(
+            suite,
+            self.source,
+            behaviors=["BEH-SPECD-005"],
+            limit=1,
+        )
+        self.assertEqual(selected.cases, 1)
+        self.assertEqual(selected.total_cases, 25)
+        self.assertEqual(selected.failures, ())
+
+    def test_run_suite_rejects_unknown_selection(self):
+        out, _ = self.make_suite()
+        suite = load_suite(out)
+        with self.assertRaisesRegex(SelectionError, "unknown trace"):
+            run_suite(suite, self.source, trace_ids=["TR-9999"])
+
     def test_suite_bundles_every_declared_fixture(self):
         out, manifest = self.make_suite()
         self.assertIn(ROOT_MARKER, manifest["requires"])
@@ -184,6 +211,18 @@ class FrozenSuiteTest(unittest.TestCase):
     def test_runner_cli_passes(self):
         out, _ = self.make_suite()
         self.assertEqual(run_main([str(out), "--source", str(self.source), "--root", str(self.repo)]), 0)
+
+    def test_runner_cli_filters_and_reports_selection(self):
+        out, _ = self.make_suite()
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            code = run_main([
+                str(out),
+                "--source", str(self.source),
+                "--trace", "TR-0021",
+            ])
+        self.assertEqual(code, 0)
+        self.assertIn("1/1 case(s) pass (selected 1/25)", stdout.getvalue())
 
     def test_checked_in_suites_exist_and_run(self):
         for version in ("specd.cli@1", "specd.cli@2", "specd.cli@3", "specd.cli@4", "specd.cli@5", "specd.cli@6"):

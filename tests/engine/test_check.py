@@ -51,6 +51,50 @@ class CheckCommandTest(unittest.TestCase):
         self.assertEqual(report["summary"]["clean"], 25)
         self.assertEqual(report["exit_code"], 0)
 
+    def test_trace_filter_reports_selection(self):
+        path = self.write_actuals()
+        try:
+            code, out, err = self.run_main("--actuals", path, "--trace", "TR-0021")
+        finally:
+            Path(path).unlink()
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["selection"], {"selected": 1, "total": 25})
+        self.assertEqual(report["summary"]["clean"], 1)
+        self.assertEqual([row["trace"] for row in report["results"]], ["TR-0021"])
+
+    def test_filters_keep_full_change_validation(self):
+        code, out, err = self.run_main(
+            "--source", str(self.source),
+            "--trace", "TR-0001",
+            "--change", str(self.repo / "changes/CHG-1.yaml"),
+        )
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["summary"]["clean"], 1)
+        self.assertEqual(report["change"], "CHG-1")
+
+    def test_behavior_and_limit_filters(self):
+        code, out, err = self.run_main(
+            "--source", str(self.source),
+            "--behavior", "BEH-SPECD-005",
+            "--limit", "1",
+        )
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["summary"]["clean"], 1)
+        self.assertEqual(report["results"][0]["behavior"], "BEH-SPECD-005")
+
+    def test_unknown_trace_is_a_usage_error(self):
+        code, _, err = self.run_main("--source", str(self.source), "--trace", "TR-NOPE")
+        self.assertEqual(code, 2)
+        self.assertIn("unknown trace(s): TR-NOPE", err)
+
+    def test_limit_must_be_positive(self):
+        code, _, err = self.run_main("--source", str(self.source), "--limit", "0")
+        self.assertEqual(code, 2)
+        self.assertIn("--limit must be a positive integer", err)
+
     def test_regression_via_recorded_actuals(self):
         def mutate(trace_id, actual):
             if trace_id == "TR-0021":

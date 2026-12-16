@@ -170,7 +170,10 @@ def generate(
 
     out_dir = Path(out_dir)
     if out_dir.exists() and any(out_dir.iterdir()):
-        raise SuiteError([f"{out_dir}: suite already exists; refusing to overwrite"])
+        raise SuiteError([
+            f"{out_dir}: suite already exists; refusing to overwrite "
+            "(bump `version` in behaviors.yaml and update the change scope before freezing a new suite)"
+        ])
 
     boundary_doc = json.loads(canonical_json(sanitize_boundary(boundary)))
     pack_doc = json.loads(canonical_json(sanitize_pack(pack)))

@@ -128,6 +128,12 @@ def cmd_check(args) -> int:
         argv += ["--today", args.today]
     if args.out:
         argv += ["--out", str(_resolve(args.out, root))]
+    for trace in args.trace:
+        argv += ["--trace", trace]
+    for behavior in args.behavior:
+        argv += ["--behavior", behavior]
+    if args.limit is not None:
+        argv += ["--limit", str(args.limit)]
     return check_main(argv)
 
 
@@ -395,6 +401,15 @@ def cmd_freeze(args) -> int:
     out = _resolve(args.out, root) if args.out else contract.suite_path(root)
     if out is None:
         raise ValueError(f"{feature.feature_id}: cannot derive a suite path")
+    frozen_root = (root / "tests" / "frozen").resolve()
+    if out.resolve().parent == frozen_root and out.name != contract.suite_name:
+        raise ValueError(
+            f"suite directory {out.name!r} does not match behaviors.yaml suite "
+            f"{contract.suite_name!r}; align `version` and the change scope instead of "
+            "renaming the suite"
+        )
+    for warning in _freeze_change_warnings(root, contract):
+        print(f"bp: warning: {warning}", file=sys.stderr)
     generate(
         load_yaml(contract.boundary_path),
         load_yaml(contract.path / "behaviors.yaml"),
@@ -404,6 +419,40 @@ def cmd_freeze(args) -> int:
     )
     print(f"froze {contract.suite_name} at {out}")
     return 0
+
+
+def _freeze_change_warnings(root: Path, contract) -> list[str]:
+    """Warn when live pack changes have no matching change scope."""
+    import yaml
+
+    changes_dir = root / "changes"
+    if not changes_dir.is_dir() or not contract.pack_id or contract.version is None:
+        return []
+    live = f"{contract.pack_id}@{contract.version}"
+    same_pack: list[str] = []
+    matched = False
+    for path in sorted(changes_dir.glob("*.yaml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except Exception:  # noqa: BLE001 - an unrelated malformed change is not a freeze blocker
+            continue
+        if not isinstance(data, dict):
+            continue
+        pack_ref = str(data.get("pack") or "").strip()
+        pack_id, separator, _ = pack_ref.rpartition("@")
+        if not separator or pack_id != contract.pack_id:
+            continue
+        change_id = str(data.get("change") or path.stem).strip()
+        status = str(data.get("status") or "unknown").strip()
+        same_pack.append(f"{change_id}->{pack_ref} ({status})")
+        if pack_ref == live and status in {"proposed", "accepted"}:
+            matched = True
+    if not same_pack or matched:
+        return []
+    return [
+        f"pack {live} has no matching change scope ({', '.join(same_pack)})",
+        "align `version` in behaviors.yaml and the change's `pack` before running `bp accept`",
+    ]
 
 
 def cmd_adopt(args) -> int:
@@ -446,6 +495,12 @@ def _add_behavior_commands(sub) -> None:
     check.add_argument("--today", help="ISO date for known-deviation expiry review (default: today)")
     check.add_argument("--format", choices=["json", "markdown"], default="json")
     check.add_argument("--out")
+    check.add_argument("--trace", action="append", default=[], metavar="TRACE_ID",
+                       help="run only this trace id (repeatable)")
+    check.add_argument("--behavior", action="append", default=[], metavar="BEHAVIOR_ID",
+                       help="run only traces for this behavior (repeatable)")
+    check.add_argument("--limit", type=int, metavar="N",
+                       help="run at most N selected traces in corpus order")
     check.set_defaults(func=cmd_check)
 
     reconcile = sub.add_parser(
