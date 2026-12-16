@@ -476,6 +476,12 @@ def cmd_evidence(args) -> int:
                     )
                 for error in item.get("errors") or []:
                     print(f"error: {item['feature']}: {error}", file=sys.stderr)
+                if item.get("review_required"):
+                    print(
+                        f"warning: {item['feature']}: mutation survivors require "
+                        "human review (advisory, not an automatic gate)",
+                        file=sys.stderr,
+                    )
             counts = summary["summary"]
             print(
                 f"{counts['features']} accepted feature(s): "
@@ -523,6 +529,16 @@ def cmd_evidence(args) -> int:
         if result.get("errors"):
             for error in result["errors"]:
                 print(f"error: {error}", file=sys.stderr)
+        for check in record.get("checks") or []:
+            if check.get("advisory") and check.get("status") == "review":
+                summary = check.get("summary") or {}
+                print(
+                    f"warning: {check.get('name')}: "
+                    f"{summary.get('survived', 0)} surviving mutant(s) "
+                    f"(score {summary.get('mutation_score')}); human review required "
+                    "(advisory, not an automatic gate)",
+                    file=sys.stderr,
+                )
         return 0 if result.get("acceptance_eligible") else 1
 
     path = _resolve(args.evidence, root) if args.evidence else None

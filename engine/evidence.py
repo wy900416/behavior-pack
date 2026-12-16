@@ -62,6 +62,7 @@ from engine.frozen.suite import (
     sha256_text,
 )
 from engine.known import DeviationError, load_deviations
+from engine.mutation import MutationError, load_mutations, run_mutations
 from engine.reconcile import reconcile, scan_cli_commands_file
 from engine.runner import RUNNER_VERSION, RunnerError, build_env, is_python_runner
 from engine.selection import SelectionError, select_traces
@@ -421,6 +422,7 @@ def _input_snapshot(
         "change": None,
         "known_deviations": None,
         "exceptions": None,
+        "mutants": None,
     }
 
     if change_path:
@@ -464,6 +466,16 @@ def _input_snapshot(
     snapshot["corpus"] = _file_ref(corpus_path, root) if corpus_path and corpus_path.is_file() else None
     snapshot["runner"] = _file_ref(runner_path, root) if runner_path and runner_path.is_file() else None
     snapshot["source"] = _file_ref(source, root) if source and source.is_file() else None
+    if contract.mutants:
+        mutants_path = _resolve(contract.mutants, root)
+        if mutants_path.is_file():
+            snapshot["mutants"] = _file_ref(mutants_path, root)
+        else:
+            snapshot["mutants"] = {
+                "path": _relative(mutants_path, root),
+                "sha256": None,
+                "missing": True,
+            }
 
     if boundary_path and boundary_path.is_file() and corpus_path and corpus_path.is_file():
         boundary = load_yaml(boundary_path)
@@ -1065,6 +1077,112 @@ def _frozen_check(
     }
 
 
+def _mutation_check(
+    contract: Contract,
+    source: Path | None,
+    suite: Suite | None,
+    *,
+    root: Path,
+    run_root: Path,
+    interpreter: Sequence[str] | None,
+) -> dict | None:
+    if not contract.mutants:
+        return None
+    if source is None or not source.is_file():
+        return {
+            "name": "mutation-check",
+            "required": False,
+            "advisory": True,
+            "status": "fail",
+            "exit_code": 2,
+            "summary": {"error": "missing runner"},
+            "errors": ["missing runner: configure `source` in runner.yaml or pass --source"],
+            "survivors": [],
+            "results": [],
+        }
+    mutants_path = _resolve(contract.mutants, root)
+    if not mutants_path.is_file():
+        return {
+            "name": "mutation-check",
+            "required": False,
+            "advisory": True,
+            "status": "fail",
+            "exit_code": 2,
+            "summary": {"error": "missing mutations file"},
+            "errors": [f"missing mutation file: {contract.mutants}"],
+            "survivors": [],
+            "results": [],
+        }
+    if suite is None:
+        return {
+            "name": "mutation-check",
+            "required": False,
+            "advisory": True,
+            "status": "fail",
+            "exit_code": 2,
+            "summary": {"error": "missing suite"},
+            "errors": ["mutation check needs a frozen behavior suite"],
+            "survivors": [],
+            "results": [],
+        }
+    execution_root = None if suite.requires else run_root
+    try:
+        mutations = load_mutations(mutants_path)
+        data = run_mutations(
+            source,
+            suite,
+            mutations,
+            root=execution_root,
+            interpreter=interpreter,
+        )
+    except (
+        MutationError, SuiteError, RunnerError, ComparatorError,
+        OSError, ValueError,
+    ) as exc:
+        return {
+            "name": "mutation-check",
+            "required": False,
+            "advisory": True,
+            "status": "fail",
+            "exit_code": 2,
+            "summary": {"error": str(exc)},
+            "errors": [str(exc)],
+            "survivors": [],
+            "results": [],
+        }
+    survivors = [
+        result["id"]
+        for result in data.get("results") or []
+        if not result.get("killed")
+    ]
+    return {
+        "name": "mutation-check",
+        "required": False,
+        "advisory": True,
+        "status": "pass" if not survivors else "review",
+        "exit_code": 0,
+        "summary": {
+            "suite": data.get("suite"),
+            "total": data.get("total", 0),
+            "killed": data.get("killed", 0),
+            "survived": data.get("survived", 0),
+            "mutation_score": data.get("mutation_score", 0.0),
+            "review_required": bool(survivors),
+        },
+        "errors": [],
+        "survivors": survivors,
+        "results": [
+            {
+                "id": result.get("id"),
+                "killed": bool(result.get("killed")),
+                "failing": list(result.get("failing") or []),
+                "error": result.get("error"),
+            }
+            for result in data.get("results") or []
+        ],
+    }
+
+
 def _check_selection(
     checks: list[dict],
     *,
@@ -1287,6 +1405,7 @@ def collect_evidence(
     source: Path | None = None
     interpreter: list[str] | None = None
     implementation_commands: list[str] | None = None
+    mutants: str | None = None
     run_root = root
     change_file = _resolve(change_path, root) if change_path else None
     kd_path = (
@@ -1347,6 +1466,7 @@ def collect_evidence(
         source = _resolve(contract.source, root) if contract.source else None
         interpreter = contract.interpreter
         implementation_commands = contract.implementation_commands
+        mutants = contract.mutants
 
         checks.append(_coverage_check(feature, contract, kind))
         checks.append(_oracle_reconciliation(
@@ -1388,6 +1508,16 @@ def collect_evidence(
             known_deviations_path=kd_file,
             today=day,
         ))
+        mutation_check = _mutation_check(
+            contract,
+            source,
+            suite,
+            root=root,
+            run_root=run_root,
+            interpreter=interpreter,
+        )
+        if mutation_check is not None:
+            checks.append(mutation_check)
 
     grants = _load_optional_exceptions(exception_file)
     exceptions: list[dict] = []
@@ -1435,6 +1565,12 @@ def collect_evidence(
         )
     if any(check.get("preview") for check in checks):
         errors.append("proposed-scope preview is not acceptance evidence")
+    mutation = by_name.get("mutation-check")
+    if mutation and mutation.get("status") == "fail":
+        errors.extend(
+            f"mutation-check: {error}"
+            for error in mutation.get("errors") or ["failed"]
+        )
 
     deduped: list[dict] = []
     seen_exceptions: set[tuple] = set()
@@ -1466,12 +1602,26 @@ def collect_evidence(
         result_status = "preview"
     else:
         result_status = "fail"
+    review_required = any(
+        check.get("advisory") and check.get("status") == "review"
+        for check in checks
+    )
+    advisory = [
+        {
+            "name": check.get("name"),
+            "status": check.get("status"),
+            "summary": check.get("summary") if isinstance(check.get("summary"), dict) else {},
+        }
+        for check in checks
+        if check.get("advisory")
+    ]
 
     runner_snapshot = {
         "version": RUNNER_VERSION,
         "source": inputs.get("source"),
         "interpreter": interpreter,
         "implementation_commands": implementation_commands,
+        "mutants": mutants,
         "run_root": _relative(run_root, root) if kind == "executable" else None,
         "config": inputs.get("runner"),
     }
@@ -1490,6 +1640,8 @@ def collect_evidence(
             "status": result_status,
             "ordinary": ordinary,
             "acceptance_eligible": eligible,
+            "review_required": review_required,
+            "advisory": advisory,
             "errors": errors,
         },
     }
@@ -1638,6 +1790,45 @@ def _verify_observation_results(
                 errors.append("frozen-suite failure count does not match its recorded observations")
     except (SuiteError, ComparatorError, ClassificationError, DeviationError, KeyError, ValueError) as exc:
         errors.append(f"frozen-suite cannot be verified: {exc}")
+
+    mutation_check = checks.get("mutation-check")
+    if contract.mutants:
+        if mutation_check is None:
+            errors.append("missing mutation-check evidence for configured mutants")
+        elif mutation_check.get("status") == "fail":
+            errors.append(
+                "mutation-check failed: "
+                + "; ".join(mutation_check.get("errors") or ["unusable mutation input"])
+            )
+        else:
+            results = mutation_check.get("results") or []
+            total = len(results)
+            killed = sum(1 for item in results if item.get("killed"))
+            survived = total - killed
+            expected_status = "pass" if survived == 0 else "review"
+            summary = mutation_check.get("summary") or {}
+            if total == 0:
+                errors.append("mutation-check has no mutation results")
+            if summary.get("total") != total or summary.get("killed") != killed:
+                errors.append("mutation-check counts do not match its recorded results")
+            if summary.get("survived") != survived:
+                errors.append("mutation-check survivor count does not match its results")
+            expected_score = round(killed / total, 4) if total else 0.0
+            if summary.get("mutation_score") != expected_score:
+                errors.append("mutation-check score does not match its results")
+            if summary.get("review_required") != bool(survived):
+                errors.append("mutation-check review flag does not match its survivors")
+            if mutation_check.get("status") != expected_status:
+                errors.append("mutation-check status does not match its recorded results")
+            actual_survivors = sorted(
+                str(item.get("id"))
+                for item in results
+                if not item.get("killed")
+            )
+            if sorted(mutation_check.get("survivors") or []) != actual_survivors:
+                errors.append("mutation-check survivor list does not match its results")
+    elif mutation_check is not None:
+        errors.append("mutation-check evidence is present without runner.yaml mutants")
     return errors
 
 
@@ -1752,6 +1943,8 @@ def verify_evidence_record(
             stale.append("runner interpreter changed since evidence was recorded")
         if recorded_runner.get("implementation_commands") != contract.implementation_commands:
             stale.append("runner implementation commands changed since evidence was recorded")
+        if recorded_runner.get("mutants") != contract.mutants:
+            stale.append("runner mutation file changed since evidence was recorded")
 
     boundary = pack = suite = None
     if kind == "executable":
@@ -2095,6 +2288,7 @@ def collect_all_evidence(
             "kind": record.get("kind"),
             "ok": bool(result.get("acceptance_eligible")),
             "ordinary": bool(result.get("ordinary")),
+            "review_required": bool(result.get("review_required")),
             "status": result.get("status"),
             "evidence_id": record.get("evidence_id"),
             "path": _relative(path, root),
@@ -2114,6 +2308,9 @@ def collect_all_evidence(
             "eligible": eligible,
             "failed": failed,
             "input_errors": input_errors,
+            "review_required": sum(
+                1 for item in records if item.get("review_required")
+            ),
         },
         "records": records,
     }

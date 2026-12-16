@@ -372,10 +372,11 @@ A test record:
 - Changing a test must be authorized by a behavior-pack diff: the `change` field
   points at `changes/<id>.yaml`. Tests changing while behavior does not =
   weakening the oracle → block.
-- The mutation score (`bp metrics --mutants`) is advisory evidence of oracle
-  strength, not a gate: the CLI highlights it and a human reviews it before a
-  change is accepted. A high score does not by itself authorize a test change,
-  and a low score is a review question, not a numeric fail.
+- The mutation score is advisory evidence of oracle strength, not a gate. When
+  `runner.yaml` declares `mutants`, evidence binds a `mutation-check` with score,
+  survivor IDs, and `review_required`; `bp metrics --mutants` remains available
+  as a standalone report. A high score does not by itself authorize a test
+  change, and a low score is a review question, not a numeric fail.
 - The change class determines what old tests should do:
 
 | Change | Old tests | New tests | Corpus |

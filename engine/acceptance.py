@@ -233,6 +233,7 @@ def _compact_decision(decision: AcceptanceDecision) -> dict:
         {
             "name": check.get("name"),
             "required": bool(check.get("required")),
+            "advisory": bool(check.get("advisory")),
             "status": check.get("status"),
             "underlying_status": check.get("underlying_status"),
             "exit_code": check.get("exit_code"),
@@ -483,6 +484,12 @@ def _check_signature(item: dict) -> tuple:
             str(check.get("name") or ""),
             str(check.get("status") or ""),
             str(check.get("underlying_status") or ""),
+            json.dumps(
+                check.get("summary") if isinstance(check.get("summary"), dict) else {},
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ),
         )
         for check in item.get("checks") or []
         if isinstance(check, dict)

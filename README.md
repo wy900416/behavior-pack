@@ -109,9 +109,9 @@ legacy/specd/                     vendored implementation for the example
 A docs-only feature has no `behaviors.yaml`/`corpus.jsonl`; its validation
 evidence is a test reference or a command. An executable feature owns both and
 links them into the spec. Its `runner.yaml` (source, interpreter prefix,
-declared commands, commit) is runner metadata: `bp check`, reconcile, the
-frozen runner, and evidence use it, but `bp freeze` never copies it into a
-suite. The behavior links itself to the spec:
+declared commands, optional mutation file, commit) is runner metadata:
+`bp check`, reconcile, the frozen runner, and evidence use it, but `bp freeze`
+never copies it into a suite. The behavior links itself to the spec:
 
 ```yaml
 behaviors:
@@ -297,6 +297,15 @@ is changed.
   records. CI issues, verifies, and uploads the record while host review
   remains authoritative. Accepted governance feature:
   `specs/006-acceptance-records/`.
+- **Configurable runners (B-078)** — `runner.yaml` can declare an interpreter
+  argv prefix and explicit top-level commands for non-Python CLI seams; check,
+  reconcile, frozen suite, evidence, and acceptance share the same runner.
+  Accepted governance feature: `specs/007-configurable-runners/`.
+- **Mutation evidence (B-079)** — a feature can declare `mutants` in
+  `runner.yaml`; evidence binds mutation score and survivor IDs as an advisory
+  `mutation-check`, and acceptance records retain it. Survivors require human
+  review but remain advisory, not an automatic gate. Accepted governance
+  feature: `specs/008-mutation-evidence/`.
 - **Round 3 (pack@4)** passed: two independent implementations 24/24, held-out
   3/3 each, ambiguity 0.000 (`ledger/2026-12-05-regen3/`).
 - **Round 4 (pack@5)** closes the `hash-order-independent` gap: `TR-0025` hashes a

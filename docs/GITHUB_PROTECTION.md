@@ -160,7 +160,8 @@ gh api repos/wy900416/behavior-pack/rulesets \
 确认以下路径都有 owner：
 
 - `/specs/systems/*.boundary.yaml`（boundary-owner）
-- `/specs/*/behaviors.yaml`、`/specs/*/corpus.jsonl`（contract/oracle-owner）
+- `/specs/*/behaviors.yaml`、`/specs/*/corpus.jsonl`、`/specs/*/runner.yaml`
+  （contract/oracle-owner）
 - `/tests/frozen/`（oracle-owner）
 - `/changes/`（acceptance-owner）
 - `/ledger/known-deviations.yaml`、`/ledger/exceptions.yaml`、

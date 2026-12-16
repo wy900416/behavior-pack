@@ -471,6 +471,7 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
     patterns = (
         ("specs/*/behaviors.yaml", "contract-owner"),
         ("specs/*/corpus.jsonl", "contract-owner"),
+        ("specs/*/runner.yaml", "contract-owner"),
         ("specs/systems/*.boundary.yaml", "boundary-owner"),
         ("tests/frozen/", "oracle-owner"),
         ("changes/", "acceptance-owner"),

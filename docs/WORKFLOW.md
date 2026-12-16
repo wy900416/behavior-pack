@@ -320,6 +320,7 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   root: .
   interpreter: [node]
   commands: [run, check]
+  mutants: mutations/cli.yaml   # optional advisory mutation evidence
   ```
 
   `interpreter: []` executes the source directly; omitting `interpreter` keeps
@@ -367,6 +368,12 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   and reports killed/total; a survivor is an oracle gap (or a documented
   equivalent). The score is advisory evidence, not an automatic gate: the CLI
   highlights it and a human reviews it before accepting a change.
+- When `runner.yaml` declares `mutants`, `bp evidence record` runs the
+  declarative mutations against the frozen suite and records a bound
+  `mutation-check`: counts, score, survivor IDs, and `review_required`.
+  Survivors stay visible in evidence and acceptance records but do not become
+  an automatic rejection; missing/malformed mutation input or edited mutation
+  summary fails verification.
 - `bp accept` audits an old → new suite against an accepted change scope and
   writes an evidence record under `ledger/`.
 - `bp evidence record` runs the feature-kind required checks and writes a

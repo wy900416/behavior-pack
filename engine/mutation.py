@@ -16,6 +16,7 @@ import argparse
 import json
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -100,6 +101,8 @@ def run_mutations(
     suite: Suite,
     mutations: list[Mutation],
     root: str | Path | None = None,
+    *,
+    interpreter: Sequence[str] | None = None,
 ) -> dict:
     path = Path(source)
     try:
@@ -109,10 +112,15 @@ def run_mutations(
     results: list[MutationResult] = []
     with tempfile.TemporaryDirectory() as tmp:
         for mutation in mutations:
-            mutant = Path(tmp) / f"{mutation.id}.py"
+            mutant = Path(tmp) / f"{mutation.id}{path.suffix or '.txt'}"
             mutant.write_text(apply_mutation(original, mutation), encoding="utf-8", newline="\n")
             try:
-                run = run_suite(suite, mutant, root=root)
+                run = run_suite(
+                    suite,
+                    mutant,
+                    root=root,
+                    interpreter=interpreter,
+                )
             except RunnerError as exc:
                 results.append(MutationResult(mutation, True, (), str(exc)))
                 continue
@@ -168,12 +176,31 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     parser.add_argument("--out")
+    parser.add_argument(
+        "--interpreter-json",
+        help="JSON argv prefix placed before the mutated source",
+    )
     args = parser.parse_args(argv)
     try:
         suite = load_suite(args.suite)
         mutations = load_mutations(args.mutations)
-        data = run_mutations(args.source, suite, mutations, root=args.root)
-    except (MutationError, SuiteError, RunnerError, ComparatorError) as exc:
+        interpreter = None
+        if args.interpreter_json is not None:
+            interpreter = json.loads(args.interpreter_json)
+            if not isinstance(interpreter, list) or not all(
+                isinstance(item, str) and item for item in interpreter
+            ):
+                raise ValueError(
+                    "--interpreter-json must be a JSON list of non-empty strings"
+                )
+        data = run_mutations(
+            args.source,
+            suite,
+            mutations,
+            root=args.root,
+            interpreter=interpreter,
+        )
+    except (MutationError, SuiteError, RunnerError, ComparatorError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     rendered = json.dumps(data, ensure_ascii=False, indent=2) + "\n" if args.format == "json" else to_markdown(data)

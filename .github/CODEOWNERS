@@ -18,6 +18,7 @@
 # Contract-owner and oracle-owner
 /specs/*/behaviors.yaml                        @wy900416
 /specs/*/corpus.jsonl                          @wy900416
+/specs/*/runner.yaml                           @wy900416
 /tests/frozen/                                 @wy900416
 
 # Gate-owner and CI-owner: protect the checks themselves.

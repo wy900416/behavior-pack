@@ -14,3 +14,4 @@ updated: 2026-12-05
 | 1 | 005-continuous-acceptance-ci | accepted |
 | 1 | 006-acceptance-records | accepted |
 | 1 | 007-configurable-runners | accepted |
+| 1 | 008-mutation-evidence | accepted |

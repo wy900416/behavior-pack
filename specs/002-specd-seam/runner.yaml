@@ -8,6 +8,7 @@
 source: legacy/specd/specd.py
 root: .
 python: "3.13.5"
+mutants: mutations/specd.yaml
 upstream:
   repo: legacy/specd
   commit: e90eb13c3b805d94813d390aa2e46aa432de2242

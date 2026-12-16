@@ -239,6 +239,13 @@ def cmd_gate(args) -> int:
                 )
                 for error in item.get("errors") or []:
                     print(f"error: {item['feature']}: {error}", file=sys.stderr)
+                for check in item.get("checks") or []:
+                    if check.get("advisory") and check.get("status") == "review":
+                        print(
+                            f"warning: {item['feature']}: {check.get('name')} has "
+                            "mutation survivors requiring human review (advisory)",
+                            file=sys.stderr,
+                        )
             print(f"evidence dir: {report['evidence_dir']}")
             if report.get("acceptance_record"):
                 record = report["acceptance_record"]
@@ -295,6 +302,13 @@ def cmd_gate(args) -> int:
                 )
         for error in decision.errors:
             print(f"error: {error}", file=sys.stderr)
+        for check in decision.checks:
+            if check.get("advisory") and check.get("status") == "review":
+                print(
+                    f"warning: {check.get('name')} has mutation survivors requiring "
+                    "human review (advisory)",
+                    file=sys.stderr,
+                )
         print(f"policy: {decision.policy}")
         print(f"authority: {decision.authority}")
     return 0 if decision.ok else 1

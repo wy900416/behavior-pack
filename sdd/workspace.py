@@ -88,6 +88,12 @@ class Contract:
         return None
 
     @property
+    def mutants(self) -> str | None:
+        """Optional repository-relative declarative mutation file."""
+        raw = self.runner.get("mutants")
+        return str(raw) if isinstance(raw, str) and raw.strip() else None
+
+    @property
     def suite_name(self) -> str:
         if not self.pack_id or self.version is None:
             return ""
@@ -116,6 +122,7 @@ class Contract:
             "source": self.source or None,
             "interpreter": self.interpreter,
             "commands": self.implementation_commands,
+            "mutants": self.mutants,
             "run_root": self.run_root,
             "runner": str(self.runner_path) if self.runner_path else None,
             "suite": self.suite_name or None,
@@ -325,6 +332,12 @@ def load_contract(root: Path, feature: Feature) -> Contract | None:
                     ):
                         contract.errors.append(
                             f"{runner_path}: commands must be a non-empty list of unique command names"
+                        )
+                if "mutants" in runner:
+                    mutants = runner.get("mutants")
+                    if not isinstance(mutants, str) or not mutants.strip():
+                        contract.errors.append(
+                            f"{runner_path}: mutants must be a non-empty repository-relative path"
                         )
     return contract
 

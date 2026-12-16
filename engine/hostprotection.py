@@ -46,6 +46,7 @@ CRITICAL_CODEOWNER_PATTERNS = (
     "/specs/systems/*.boundary.yaml",
     "/specs/*/behaviors.yaml",
     "/specs/*/corpus.jsonl",
+    "/specs/*/runner.yaml",
     "/tests/frozen/",
     "/engine/",
     "/sdd/",

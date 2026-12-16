@@ -1,6 +1,6 @@
 # Acceptance policy and trust boundary
 
-> Governing decisions for TODO B-070 through B-077. The machine-readable
+> Governing decisions for TODO B-070 through B-079. The machine-readable
 > implementations are `engine/evidence.py`, `engine/acceptance.py`,
 > `engine/exceptions.py`, `engine/protection.py`, and the `bp evidence`,
 > `bp spec gate`, and `bp protect` commands.
@@ -51,6 +51,13 @@ Requirement coverage and the frozen oracle are reconciled: a trace matrix
 without a matching frozen suite does not prove the oracle exists, and a passing
 frozen suite without FR -> BEH -> TR coverage does not prove the requirements
 are protected.
+
+If `runner.yaml` declares `mutants`, evidence also records a bound advisory
+`mutation-check`. Survivors produce `status: review`, `review_required: true`,
+survivor IDs, and a review warning; they are visible in evidence and acceptance
+records but do not become an automatic gate. Missing/malformed mutation input,
+stale mutation/source/suite inputs, or an edited mutation summary fails
+verification.
 
 ### Docs-only features
 
@@ -197,7 +204,7 @@ local file.
 | Record | Classification | Why |
 |---|---|---|
 | `specs/*/{spec,plan,tasks,validation}.md` | Agent-writable | Intent and evidence text; structural validator constrains it |
-| `behaviors.yaml`, `corpus.jsonl`, `runner.yaml` | Agent-writable **proposal** | Implementation/contract work, but changes need review and change scope |
+| `behaviors.yaml`, `corpus.jsonl`, `runner.yaml` | Agent-writable **proposal** | Contract/runner work; interpreter, commands, and mutation-file changes are execution inputs and require review |
 | Source, tests, scripts, `validation.md` commands | Agent-writable | Implementation; never executed as prose by the gate |
 | `changes/*.yaml` with `status: proposed` | Agent-writable proposal | Preview only |
 | `changes/*.yaml` with `status: accepted` | **Trusted record** | Must exist on the protected base branch; candidate cannot accept its own scope |

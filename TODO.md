@@ -323,6 +323,15 @@ feature's behavior contract, corpus, and frozen suite.
   non-Python without commands fails reconciliation and acceptance. Evidence:
   `tests/engine/test_nonpython_runner.py`, `tests/engine/test_runner.py`, and
   the accepted `specs/007-configurable-runners/spec.md`.
+- [x] **B-079 Bind mutation evidence to verification and acceptance** —
+  `runner.yaml` may declare `mutants`; evidence records a bound advisory
+  `mutation-check` with killed/survived counts, score, survivor IDs, and
+  review-required status. Survivors are visible human-review items and do not
+  become an automatic gate; missing/malformed mutation input, stale mutation
+  inputs, or edited mutation summaries fail verification/acceptance. The
+  worked example includes `mutations/specd.yaml`, and runner metadata is
+  review-protected. Evidence: `tests/engine/test_mutation_evidence.py` and the
+  accepted `specs/008-mutation-evidence/spec.md`.
 
 ## Decisions (2026-12-07)
 
