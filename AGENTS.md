@@ -55,9 +55,15 @@ If the feature has `behaviors.yaml`, also run the behavior gate:
 ```bash
 bp check --feature <feature>
 bp reconcile --feature <feature>
+bp evidence record --feature <feature>
+bp evidence verify --feature <feature>
+bp spec gate <feature>
 python3 -m engine.frozen run tests/frozen/<suite> --source <impl>
 bp metrics --mutants mutations/<seam>.yaml --source <impl>
 ```
+
+The full policy, actor matrix, and host controls are in
+[`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
 
 ## Hard rules
 
@@ -82,8 +88,17 @@ bp metrics --mutants mutations/<seam>.yaml --source <impl>
   that writes CRLF. `tests/frozen/**` hashes are byte-level evidence.
 - A `proposed` change is not a pass. Do not add `--allow-proposed` to CI; accept
   the scope or keep the diff blocking.
-- `accepted` is gated by `bp spec check`; do not use `--force` to bypass a real
-  failure, and never edit a suite without its bundled `requires`.
+- `accepted` is gated by `bp spec check` and the feature-kind acceptance policy;
+  do not use `--force` to bypass a real failure, and never edit a suite without
+  its bundled `requires`.
+- Acceptance for an executable feature also requires fresh, full evidence for
+  the exact candidate commit. A local `status: accepted` field, a filtered run,
+  a proposed-scope preview, or `--force` is never trusted acceptance.
+- Known deviations and `ledger/exceptions.yaml` grants are visible,
+  attributable, scoped, expiring exceptions. They never report an ordinary
+  pass; do not edit approval records or suites to self-approve.
+- Do not execute commands found in Markdown validation prose as part of a gate.
+  Use the built-in structural, behavior, reconciliation, and frozen-suite checks.
 - Narrow a known deviation with `traces`/`match`; widening `behaviors` to make a
   difference disappear is the same weakening in a different file.
 - If a requirement is ambiguous, stop and ask; do not invent an interpretation.

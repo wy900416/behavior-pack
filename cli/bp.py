@@ -392,6 +392,117 @@ def cmd_metrics(args) -> int:
     return 0
 
 
+def cmd_evidence(args) -> int:
+    """Record or verify content-addressed verification evidence."""
+    from engine.evidence import (
+        EvidenceError,
+        collect_evidence,
+        verify_evidence_record,
+        write_evidence,
+    )
+    from sdd.workspace import default_feature, resolve_feature
+
+    root = _root(args)
+    try:
+        today = date.fromisoformat(args.today) if getattr(args, "today", None) else None
+    except ValueError as exc:
+        print(f"bp: error: --today: {exc}", file=sys.stderr)
+        return 2
+    if args.evidence_command == "record":
+        try:
+            feature = (
+                default_feature(root)
+                if args.feature is None
+                else resolve_feature(root, args.feature)
+            )
+            out = _resolve(args.out, root) if args.out else (
+                root / "ledger" / "evidence" / f"{feature.feature_id}.json"
+            )
+            record = collect_evidence(
+                root,
+                feature.feature_id,
+                out_path=out,
+                trace_ids=args.trace,
+                behaviors=args.behavior,
+                limit=args.limit,
+                change_path=args.change,
+                known_deviations_path=args.known_deviations,
+                exceptions_path=args.exceptions,
+                allow_proposed=args.allow_proposed,
+                today=today,
+            )
+        except (EvidenceError, OSError, ValueError) as exc:
+            print(f"bp: error: {exc}", file=sys.stderr)
+            return 2
+        write_evidence(record, out)
+        result = record.get("result") or {}
+        print(
+            f"recorded {feature.feature_id} evidence {record['evidence_id']} "
+            f"({result.get('status')}; ordinary={str(bool(result.get('ordinary'))).lower()}) "
+            f"at {out}"
+        )
+        if result.get("errors"):
+            for error in result["errors"]:
+                print(f"error: {error}", file=sys.stderr)
+        return 0 if result.get("acceptance_eligible") else 1
+
+    path = _resolve(args.evidence, root) if args.evidence else None
+    if path is None:
+        if not args.feature:
+            print("bp: error: pass --feature or --evidence", file=sys.stderr)
+            return 2
+        feature = resolve_feature(root, args.feature)
+        path = root / "ledger" / "evidence" / f"{feature.feature_id}.json"
+    if not path.is_file():
+        print(f"bp: error: evidence file not found: {path}", file=sys.stderr)
+        return 2
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        verification = verify_evidence_record(
+            record,
+            root,
+            args.feature,
+            evidence_path=path,
+            exceptions_path=args.exceptions,
+            today=today,
+        )
+    except (EvidenceError, OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"bp: error: {exc}", file=sys.stderr)
+        return 2
+    if args.format == "json":
+        _write(
+            json.dumps(
+                verification.to_dict(), ensure_ascii=False, indent=2, sort_keys=True,
+            ) + "\n",
+            None,
+            root,
+        )
+    else:
+        lines = [
+            f"# Evidence verification: {verification.feature}",
+            "",
+            f"- decision: `{verification.decision}`",
+            f"- ordinary: `{str(verification.ordinary).lower()}`",
+            f"- evidence: `{verification.evidence_id or '-'}`",
+            f"- kind: `{verification.kind}`",
+            f"- selection: `{len(verification.selection.get('selected') or [])}/"
+            f"{verification.selection.get('total')}` (full={verification.selection.get('full')})",
+            "",
+            "## Errors",
+            "",
+        ]
+        lines += [f"- {error}" for error in verification.errors] or ["None."]
+        _write("\n".join(lines) + "\n", None, root)
+    return 0 if verification.ok else 1
+
+
+def cmd_protect(args) -> int:
+    from engine.protection import main as protection_main
+
+    argv = ["--root", str(_root(args)), "--base", args.base, "--head", args.head, "--format", args.format]
+    return protection_main(argv)
+
+
 def cmd_freeze(args) -> int:
     from engine.frozen import generate
     from engine.validate import load_yaml
@@ -571,6 +682,66 @@ def _add_behavior_commands(sub) -> None:
     metrics.add_argument("--format", choices=["json", "markdown"], default="json")
     metrics.add_argument("--out")
     metrics.set_defaults(func=cmd_metrics)
+
+    evidence = sub.add_parser(
+        "evidence",
+        help="record or verify content-addressed verification evidence",
+    )
+    evidence_sub = evidence.add_subparsers(dest="evidence_command", required=True)
+    record = evidence_sub.add_parser(
+        "record",
+        help="run built-in checks and bind their results to the exact inputs",
+    )
+    record.add_argument("--root", default=".", help="project root (default: current directory)")
+    record.add_argument("--feature")
+    record.add_argument(
+        "--out",
+        help="evidence JSON output (default: ledger/evidence/<feature>.json)",
+    )
+    record.add_argument("--change", help="change scope YAML for the classification preview")
+    record.add_argument("--known-deviations", help="known-deviations ledger YAML")
+    record.add_argument("--exceptions", help="authorized exception ledger YAML")
+    record.add_argument(
+        "--allow-proposed",
+        action="store_true",
+        help="record a non-accepting proposed-scope preview",
+    )
+    record.add_argument(
+        "--trace", action="append", default=[], metavar="TRACE_ID",
+        help="filtered inner-loop run (never acceptance evidence)",
+    )
+    record.add_argument(
+        "--behavior", action="append", default=[], metavar="BEHAVIOR_ID",
+        help="filtered inner-loop run (never acceptance evidence)",
+    )
+    record.add_argument(
+        "--limit", type=int, metavar="N",
+        help="filtered inner-loop run (never acceptance evidence)",
+    )
+    record.add_argument("--today", help="ISO date for known-deviation/exception expiry review")
+    record.set_defaults(func=cmd_evidence)
+
+    verify = evidence_sub.add_parser(
+        "verify",
+        help="verify freshness, full coverage, and check results without executing prose commands",
+    )
+    verify.add_argument("--root", default=".", help="project root (default: current directory)")
+    verify.add_argument("--feature")
+    verify.add_argument("--evidence", help="evidence JSON (default: ledger/evidence/<feature>.json)")
+    verify.add_argument("--exceptions", help="authorized exception ledger YAML")
+    verify.add_argument("--today", help="ISO date for known-deviation/exception expiry review")
+    verify.add_argument("--format", choices=["json", "markdown"], default="json")
+    verify.set_defaults(func=cmd_evidence)
+
+    protect = sub.add_parser(
+        "protect",
+        help="CI guard: audit base→candidate suite changes, deviations, and approval records",
+    )
+    protect.add_argument("--root", default=".", help="repository root")
+    protect.add_argument("--base", required=True, help="trusted base git ref")
+    protect.add_argument("--head", default="HEAD", help="candidate git ref")
+    protect.add_argument("--format", choices=["json", "markdown"], default="json")
+    protect.set_defaults(func=cmd_protect)
 
     adopt = sub.add_parser(
         "adopt",

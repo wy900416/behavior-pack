@@ -161,14 +161,18 @@ The full walkthrough, formats, and command reference are in
 | `bp spec trace [feature]` | FR → story/task/BEH/TR matrix and gaps |
 | `bp spec next` | Next stage for each unfinished feature |
 | `bp spec prompt <stage> <feature>` | Brief stage prompt; `--full` embeds the constitution and artifacts |
+| `bp spec gate <feature>` | Evaluate the feature-kind acceptance policy against bound evidence |
 | `bp check [--feature] [--trace ID] [--behavior ID] [--limit N]` | Run boundary + behaviors + corpus against the source; filters shorten execution, not validation |
 | `bp reconcile [--feature]` | Compare declared commands/outcomes/behaviors/stores with the source and corpus |
+| `bp evidence record [--feature]` | Run required checks and bind observations/results to exact candidate inputs |
+| `bp evidence verify [--feature] [--evidence PATH]` | Recompute input identity and reject stale, filtered, or edited evidence |
 | `bp freeze [--feature]` | Freeze the current contract into `tests/frozen/` |
 | `bp discover [--feature] --source PATH` | Emit the brownfield discovery prompt for an existing implementation |
 | `bp diff --impl a=... --impl b=...` | Pairwise divergence / ambiguity |
 | `bp regen` | Pack-only regeneration prompt |
 | `bp accept` | Audit an old → new suite against a change scope |
 | `bp metrics` | Flaky / ambiguity / diff noise / human minutes / mutation score |
+| `bp protect --base REF --head REF` | CI guard for suite changes, deviation widening, accepted scopes, and approval records |
 | `python3 -m engine.check` | Advanced: explicit boundary/pack/corpus paths and trace filters |
 | `python3 -m engine.frozen run` | Run a frozen suite against an implementation; accepts trace/behavior filters |
 | `python3 -m engine.reconcile` | Advanced: explicit reconcile inputs |
@@ -242,6 +246,10 @@ is changed.
 | `engine/frozen/` | Generate, load, run, and audit content-addressed suites |
 | `engine/regenerate/` | Pairwise ambiguity measurement and a pack-only prompt |
 | `engine/known.py` | Known-deviation ledger, narrowing, and expiry review |
+| `engine/evidence.py` | Content-addressed verification evidence and freshness verification |
+| `engine/acceptance.py` | Feature-kind acceptance policy (ordinary vs exception outcomes) |
+| `engine/exceptions.py` | Scoped, attributable, expiring check-waiver ledger |
+| `engine/protection.py` | Base→candidate CI protection for the oracle and approval records |
 | `engine/mutation.py` | Declarative mutation runner and mutation score |
 | `mutations/` | Mutation definitions for the bundled seam |
 | `cli/bp.py` | The single `bp` CLI: `spec` + behavior commands |
@@ -261,6 +269,13 @@ is changed.
 - **P3 CLI** available: `bp check|reconcile|diff|regen|accept|metrics`.
 - **P4 SDD** merged into the feature directory: behaviors link requirements
   directly; validation is evidence only; one `bp` entry point.
+- **Trusted acceptance (B-070–B-074)** — `docs/ACCEPTANCE.md` defines the four
+  decision layers and trust boundary; `bp evidence record|verify` binds checks
+  to exact candidate inputs; `bp spec status ... accepted` gates executable
+  features on fresh full evidence and reconciles requirement coverage with the
+  frozen oracle; overrides and waivers never become ordinary passes;
+  `bp protect` + CODEOWNERS + CI protect suites and approval records. The
+  governance feature is accepted at `specs/003-acceptance-policy/`.
 - **Round 3 (pack@4)** passed: two independent implementations 24/24, held-out
   3/3 each, ambiguity 0.000 (`ledger/2026-12-05-regen3/`).
 - **Round 4 (pack@5)** closes the `hash-order-independent` gap: `TR-0025` hashes a
@@ -280,8 +295,9 @@ is changed.
 
 The long-form rationale and data model live in [`GOAL.md`](GOAL.md) and
 [`MODEL.md`](MODEL.md). The workflow is [`docs/WORKFLOW.md`](docs/WORKFLOW.md);
-agent rules are [`AGENTS.md`](AGENTS.md). [`TODO.md`](TODO.md) tracks the
-backlog and the done-when criteria.
+acceptance policy and host controls are in [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md);
+agent rules are [`AGENTS.md`](AGENTS.md). [`TODO.md`](TODO.md) tracks the backlog
+and the done-when criteria.
 
 ## Limitations
 

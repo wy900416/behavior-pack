@@ -164,13 +164,16 @@ Status lives in `spec.md`; the roadmap row must agree. Move it with
 | `planned` | `plan.md` | every principle checked; exceptions need evidence |
 | `tasked` | `tasks.md` | every FR covered by a task; tasks cite FRs |
 | `implemented` | `validation.md` | every FR has evidence; executable features also need behavior + trace |
-| `accepted` | all four | no open questions, no unfinished tasks, zero errors; `bp spec status` runs the check first |
+| `accepted` | all four | no open questions, no unfinished tasks, zero errors; `bp spec status` runs the feature-kind acceptance policy |
 | `rejected` | any | terminal |
 
 Moving to `accepted` is gated: `bp spec status <feature> accepted` first runs
-`bp spec check` for that feature, refuses on errors, and restores the previous
-spec/roadmap. `--force` is the explicit escape hatch and prints
-`forced: accepted with N error(s)`. Backwards moves also need `--force`.
+`bp spec check` and then `bp spec gate` for that feature. Executable features
+require fresh, full evidence from `bp evidence record`; docs-only features use
+their explicit structural/coverage policy. A refusal restores the previous
+spec/roadmap. `--force` is a local, non-trusting escape hatch and prints
+`forced: accepted with N error(s)`; it never becomes ordinary or trusted
+acceptance in CI. Backwards moves also need `--force`.
 
 Per stage, load the brief prompt into an agent that can read the repository:
 
@@ -270,6 +273,15 @@ resolved with AST; a renamed class is a broken evidence row, not a silent pass.
 A feature with no `behaviors.yaml` may use a test reference or command as
 evidence; an executable feature should prefer the engine command.
 
+Validation prose is never executed by the acceptance gate. Built-in checks
+(`spec-check`, `requirement-coverage`, `oracle-reconciliation`,
+`behavior-check`, `reconcile`, `frozen-suite`) run through the CLI and bind
+their results to exact inputs in a `behavior-pack.evidence/v1` record.
+
+The complete policy — four decision layers, actors, agent-writable versus
+trusted records, overrides, exceptions, and host-only controls — is in
+[`ACCEPTANCE.md`](ACCEPTANCE.md).
+
 ## 6. Behavior commands
 
 ```bash
@@ -278,6 +290,10 @@ bp check --feature 002-specd-seam --trace TR-0021
 bp check --feature 002-specd-seam --behavior BEH-SPECD-011 --limit 1
 bp check --actuals actuals.jsonl           # recorded observations instead of --source
 bp reconcile [--feature 002-specd-seam]    # declarations vs source + corpus
+bp evidence record --feature 002-specd-seam
+bp evidence verify --feature 002-specd-seam
+bp spec gate 002-specd-seam                # evaluate the acceptance policy
+bp protect --base origin/main --head HEAD  # CI oracle/approval-record guard
 bp diff --impl a=... --impl b=...           # pairwise regeneration divergence
 bp regen                                    # emit the pack-only regeneration prompt
 bp freeze --feature 002-specd-seam          # write tests/frozen/specd.cli@6
@@ -333,6 +349,21 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   highlights it and a human reviews it before accepting a change.
 - `bp accept` audits an old → new suite against an accepted change scope and
   writes an evidence record under `ledger/`.
+- `bp evidence record` runs the feature-kind required checks and writes a
+  deterministic record of candidate commit/working tree, contract/corpus/suite
+  and fixture hashes, runner version, environment identity, selected cases,
+  observations, and results. `bp evidence verify` recomputes the identity;
+  changing code, a fixture, a comparator, or another relevant input makes old
+  evidence stale. A filtered run is marked `selection.full: false` and cannot
+  satisfy acceptance.
+- `bp spec gate` is the acceptance policy evaluator. It distinguishes
+  `accepted` (ordinary), `accepted_with_exceptions`, `preview`, and `rejected`.
+  A local `status: accepted` field is not identity.
+- `bp protect` compares trusted base and candidate Git objects, runs the
+  existing suite-change audit against accepted change scopes that already exist
+  on the base branch, blocks suite deletion/mutation and deviation widening,
+  and rejects candidate edits to acceptance/exception records. Protected-path
+  review requirements are reported for host enforcement.
 
 ## 7. Change protocol
 
@@ -406,18 +437,29 @@ verdict.
 
 ```yaml
 - run: python3 -m pip install -r requirements.txt
+- run: bp protect --base origin/main --head HEAD
 - run: bp spec check
 - run: python3 -m unittest discover -s tests -t .
 - run: bp check --feature 002-specd-seam
 - run: bp reconcile --feature 002-specd-seam
+- run: bp evidence record --feature 002-specd-seam --out evidence.json
+- run: bp evidence verify --feature 002-specd-seam --evidence evidence.json
+- run: bp spec gate 002-specd-seam --evidence evidence.json
 ```
 
 `--strict` promotes warnings (for example a task without a file path) to a
 failure. The default keeps authoring usable while a feature is still `draft`.
 
+Repository controls (CODEOWNERS, CI commands) must be paired with host
+configuration: protected branches/rulesets, required status checks, mandatory
+CODEOWNERS review, restricted workflow/gate edits, and protected release
+environments. See [`ACCEPTANCE.md`](ACCEPTANCE.md) §7.
+
 ## 11. Limits
 
 - `bp spec check` is structural; it cannot judge whether a requirement is useful.
+- A green local check or `status: accepted` field is not merge/release
+  authorization; that requires CI evidence verification plus host review.
 - The built-in runner executes Python CLIs. For another protocol, run your own
   harness and pass `--actuals` (one `{"id": ..., "actual": ...}` per line).
 - Equivalence is under the declared comparators, not byte identity.

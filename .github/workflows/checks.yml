@@ -18,11 +18,35 @@ jobs:
         python-version: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Protection compares trusted base and candidate Git objects.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install
         run: python -m pip install -e .
+      - name: Resolve trusted base revision
+        id: base
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+            case "$base" in
+              ""|0000000000000000000000000000000000000000)
+                base="$(git rev-parse HEAD^ 2>/dev/null || true)"
+                ;;
+            esac
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - name: Protect oracle and approval records (B-074)
+        if: steps.base.outputs.sha != ''
+        run: >-
+          python -m cli protect
+          --base ${{ steps.base.outputs.sha }}
+          --head ${{ github.sha }}
       - name: SDD structure and traceability (QG-01, QG-02)
         run: python -m cli spec check
       - name: Requirement trace matrix
@@ -33,6 +57,13 @@ jobs:
         run: python -m cli reconcile --feature 002-specd-seam
       - name: Frozen oracle (QG-06)
         run: python -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py
+      - name: Record and verify bound acceptance evidence (B-071/B-072)
+        run: |
+          python -m cli evidence record --feature 002-specd-seam --out evidence-002.json
+          python -m cli evidence verify --feature 002-specd-seam --evidence evidence-002.json
+          python -m cli spec gate 002-specd-seam --evidence evidence-002.json
+      - name: Docs-only acceptance policy (B-072)
+        run: python -m cli spec gate 003-acceptance-policy
       - name: Framework tests (QG-05)
         run: python -m unittest discover -s tests -t .
       - name: Frozen snapshots are LF on this OS

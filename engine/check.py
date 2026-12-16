@@ -16,16 +16,39 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
 from engine.classify import ClassificationError, ChangeError, classify, load_change
 from engine.known import DeviationError, load_deviations
 from engine.compare import ComparatorError
-from engine.corpus import CorpusError, load_corpus
+from engine.corpus import CorpusError, Trace, load_corpus
 from engine.runner import run_cli
 from engine.selection import select_traces
 from engine.validate import ValidationError, load_yaml, validate
+
+
+@dataclass
+class CheckOutcome:
+    """Structured result of one corpus check.
+
+    The CLI renders `report`; evidence recording also needs the exact selected
+    traces, the actual observations, and the known-deviation entries that were
+    applied. Keeping that data here avoids re-running a command or parsing its
+    prose output.
+    """
+
+    report: object
+    actuals: dict[str, dict]
+    traces: list[Trace]
+    all_traces: list[Trace]
+    boundary: dict
+    pack: dict
+    change: object | None
+    known_deviations: list[dict]
+    filters: dict
 
 
 def load_actuals(path: str | Path) -> dict[str, dict]:
@@ -38,6 +61,147 @@ def load_actuals(path: str | Path) -> dict[str, dict]:
             raise ValueError(f"{path}:{number}: expected {{'id': ..., 'actual': ...}}")
         actuals[row["id"]] = row["actual"]
     return actuals
+
+
+def known_deviation_entries(
+    path: str | Path | None,
+    *,
+    all_traces: list[Trace],
+    boundary: dict,
+    behavior_ids: set[str],
+    today: date,
+) -> list[dict]:
+    if not path:
+        return []
+    trace_ids = {trace.id for trace in all_traces}
+    comparator_paths = {
+        str(spec.get("path"))
+        for spec in boundary.get("comparators") or []
+        if isinstance(spec, dict) and spec.get("path")
+    }
+    known: list[dict] = []
+    for deviation in load_deviations(path):
+        if deviation.status != "open":
+            continue
+        if not deviation.behaviors:
+            raise ClassificationError(
+                f"known deviation {deviation.id} has no `behaviors`; it cannot classify a diff"
+            )
+        unknown_behaviors = sorted(set(deviation.behaviors) - behavior_ids)
+        if unknown_behaviors:
+            raise ClassificationError(
+                f"known deviation {deviation.id}: behavior(s) not in the pack: "
+                f"{unknown_behaviors}"
+            )
+        if deviation.traces:
+            unknown_traces = sorted(set(deviation.traces) - trace_ids)
+            if unknown_traces:
+                raise ClassificationError(
+                    f"known deviation {deviation.id}: trace(s) not in the corpus: "
+                    f"{unknown_traces}"
+                )
+        if deviation.match is not None:
+            match_path = deviation.match.get("path")
+            if match_path not in comparator_paths:
+                raise ClassificationError(
+                    f"known deviation {deviation.id}: match.path {match_path!r} "
+                    "is not a declared comparator"
+                )
+        if deviation.due(today):
+            raise DeviationError(
+                f"known deviation {deviation.id} is due for review "
+                f"(review_by {deviation.review_by})"
+            )
+        known.append({
+            "id": deviation.id,
+            "behaviors": list(deviation.behaviors),
+            "traces": list(deviation.traces),
+            "match": deviation.match,
+        })
+    return known
+
+
+def evaluate_check(
+    boundary: dict,
+    pack: dict,
+    corpus: str | Path,
+    *,
+    source: str | Path | None = None,
+    actuals: Mapping[str, dict] | None = None,
+    root: str | Path = ".",
+    change_path: str | Path | None = None,
+    known_deviations_path: str | Path | None = None,
+    allow_proposed: bool = False,
+    today: date | None = None,
+    trace_ids: list[str] | tuple[str, ...] = (),
+    behaviors: list[str] | tuple[str, ...] = (),
+    limit: int | None = None,
+):
+    """Evaluate one corpus check and retain its structured observations."""
+    all_traces = load_corpus(
+        corpus, boundary=boundary, pack=pack,
+        check_paths=True, root=root,
+    )
+    behavior_ids = {
+        str(behavior.get("id"))
+        for behavior in pack.get("behaviors") or []
+        if isinstance(behavior, dict) and behavior.get("id")
+    }
+    traces = select_traces(
+        all_traces,
+        trace_ids=trace_ids,
+        behaviors=behaviors,
+        limit=limit,
+        known_behaviors=behavior_ids,
+    )
+    selected_ids = {trace.id for trace in traces}
+    if actuals is not None:
+        if trace_ids or behaviors or limit is not None:
+            observations = {
+                trace_id: actual
+                for trace_id, actual in actuals.items()
+                if trace_id in selected_ids
+            }
+        else:
+            observations = dict(actuals)
+    elif source:
+        observations = run_cli(source, traces, root)
+    else:
+        raise ValueError("one of --source or --actuals is required")
+
+    change = load_change(change_path) if change_path else None
+    check_day = today or date.today()
+    known = known_deviation_entries(
+        known_deviations_path,
+        all_traces=all_traces,
+        boundary=boundary,
+        behavior_ids=behavior_ids,
+        today=check_day,
+    )
+    report = classify(
+        traces, observations, boundary["comparators"], change=change,
+        known_deviations=known,
+        pack=f"{pack['pack']}@{pack['version']}",
+        require_accepted=not allow_proposed,
+        known_behaviors=behavior_ids,
+        total_traces=len(all_traces),
+    )
+    return CheckOutcome(
+        report=report,
+        actuals=observations,
+        traces=traces,
+        all_traces=all_traces,
+        boundary=boundary,
+        pack=pack,
+        change=change,
+        known_deviations=known,
+        filters={
+            "trace": list(trace_ids),
+            "behavior": list(behaviors),
+            "limit": limit,
+            "allow_proposed": allow_proposed,
+        },
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,92 +249,31 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"error: {error}", file=sys.stderr)
             print(f"validation failed: {len(errors)} error(s)")
             return 2
-        all_traces = load_corpus(
-            args.corpus, boundary=boundary, pack=pack,
-            check_paths=True, root=args.root,
-        )
-        behavior_ids = {
-            str(behavior.get("id"))
-            for behavior in pack.get("behaviors") or []
-            if isinstance(behavior, dict) and behavior.get("id")
-        }
-        traces = select_traces(
-            all_traces,
-            trace_ids=args.trace,
-            behaviors=args.behavior,
-            limit=args.limit,
-            known_behaviors=behavior_ids,
-        )
-        selected_ids = {trace.id for trace in traces}
+        observations = None
         if args.actuals:
-            actuals = load_actuals(args.actuals)
-            if args.trace or args.behavior or args.limit is not None:
-                actuals = {
-                    trace_id: actual
-                    for trace_id, actual in actuals.items()
-                    if trace_id in selected_ids
-                }
+            observations = load_actuals(args.actuals)
         elif args.source:
-            actuals = run_cli(args.source, traces, args.root)
+            observations = None
         else:
             print("error: one of --source or --actuals is required", file=sys.stderr)
             return 2
-        change = load_change(args.change) if args.change else None
         today = date.fromisoformat(args.today) if args.today else date.today()
-        known = []
-        if args.known_deviations:
-            trace_ids = {trace.id for trace in all_traces}
-            comparator_paths = {
-                str(spec.get("path"))
-                for spec in boundary.get("comparators") or []
-                if isinstance(spec, dict) and spec.get("path")
-            }
-            for deviation in load_deviations(args.known_deviations):
-                if deviation.status != "open":
-                    continue
-                if not deviation.behaviors:
-                    raise ClassificationError(
-                        f"known deviation {deviation.id} has no `behaviors`; it cannot classify a diff"
-                    )
-                unknown_behaviors = sorted(set(deviation.behaviors) - behavior_ids)
-                if unknown_behaviors:
-                    raise ClassificationError(
-                        f"known deviation {deviation.id}: behavior(s) not in the pack: "
-                        f"{unknown_behaviors}"
-                    )
-                if deviation.traces:
-                    unknown_traces = sorted(set(deviation.traces) - trace_ids)
-                    if unknown_traces:
-                        raise ClassificationError(
-                            f"known deviation {deviation.id}: trace(s) not in the corpus: "
-                            f"{unknown_traces}"
-                        )
-                if deviation.match is not None:
-                    match_path = deviation.match.get("path")
-                    if match_path not in comparator_paths:
-                        raise ClassificationError(
-                            f"known deviation {deviation.id}: match.path {match_path!r} "
-                            "is not a declared comparator"
-                        )
-                if deviation.due(today):
-                    raise DeviationError(
-                        f"known deviation {deviation.id} is due for review "
-                        f"(review_by {deviation.review_by})"
-                    )
-                known.append({
-                    "id": deviation.id,
-                    "behaviors": list(deviation.behaviors),
-                    "traces": list(deviation.traces),
-                    "match": deviation.match,
-                })
-        report = classify(
-            traces, actuals, boundary["comparators"], change=change,
-            known_deviations=known,
-            pack=f"{pack['pack']}@{pack['version']}",
-            require_accepted=not args.allow_proposed,
-            known_behaviors=behavior_ids,
-            total_traces=len(all_traces),
+        outcome = evaluate_check(
+            boundary,
+            pack,
+            args.corpus,
+            source=args.source,
+            actuals=observations,
+            root=args.root,
+            change_path=args.change,
+            known_deviations_path=args.known_deviations,
+            allow_proposed=args.allow_proposed,
+            today=today,
+            trace_ids=args.trace,
+            behaviors=args.behavior,
+            limit=args.limit,
         )
+        report = outcome.report
     except (ValidationError, CorpusError, ChangeError, ClassificationError, ComparatorError, DeviationError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

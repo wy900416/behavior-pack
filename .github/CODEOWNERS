@@ -1,0 +1,28 @@
+# Review ownership for the acceptance trust boundary (docs/ACCEPTANCE.md).
+#
+# GitHub maps these paths to repository review requirements; branch protection
+# or a repository ruleset must make CODEOWNERS review mandatory. Local CLI
+# checks cannot authenticate a reviewer.
+
+# Repository owner / acceptance-owner
+/specs/constitution.md                         @wy900416
+/specs/roadmap.md                              @wy900416
+/changes/                                      @wy900416
+/ledger/known-deviations.yaml                  @wy900416
+/ledger/exceptions.yaml                        @wy900416
+/ledger/acceptance/                            @wy900416
+
+# Boundary-owner
+/specs/systems/*.boundary.yaml                 @wy900416
+
+# Contract-owner and oracle-owner
+/specs/*/behaviors.yaml                        @wy900416
+/specs/*/corpus.jsonl                          @wy900416
+/tests/frozen/                                 @wy900416
+
+# Gate-owner and CI-owner: protect the checks themselves.
+/engine/                                       @wy900416
+/sdd/                                          @wy900416
+/cli/                                          @wy900416
+/.github/workflows/                            @wy900416
+/.github/CODEOWNERS                            @wy900416

@@ -254,6 +254,40 @@ feature's behavior contract, corpus, and frozen suite.
   for human review before acceptance. The generated Copilot agent routes existing
   code to this workflow. Evidence: `tests/sdd/test_discover.py` and
   `tests/cli/test_bp.py`.
+- [x] **B-070 Define the acceptance policy and trust boundary** —
+  [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) and the accepted
+  [`specs/003-acceptance-policy/spec.md`](specs/003-acceptance-policy/spec.md)
+  distinguish structural validation, behavioral verification, feature
+  acceptance, and merge/release authorization; define executable versus
+  docs-only checks, actors, exceptions, and agent-writable versus trusted
+  records; and name repository/host controls. A local status field is not
+  identity. Evidence: `specs/003-acceptance-policy/validation.md`.
+- [x] **B-071 Bind verification evidence to exact inputs** — `engine/evidence.py`
+  and `bp evidence record|verify` record candidate commit/content, feature and
+  contract/boundary/corpus/suite/runner/fixture hashes, runner version,
+  environment identity, selection, observations, check results, exceptions, and
+  a deterministic evidence ID. Code, fixture, comparator, commit, or other
+  input changes invalidate old evidence; filtered runs cannot satisfy full
+  coverage. Evidence: `tests/engine/test_evidence.py`.
+- [x] **B-072 Gate executable acceptance on verification** — `bp spec status
+  <feature> accepted` now runs structure plus the acceptance policy. Executable
+  features require fresh full evidence and reconcile requirement coverage with
+  the frozen oracle; missing/stale/filtered evidence and regressions are
+  refused. Docs-only features follow an explicit structural/coverage policy and
+  prose evidence commands are never executed. Evidence:
+  `tests/engine/test_acceptance.py`.
+- [x] **B-073 Keep overrides distinct from ordinary passes** — `--force` is
+  local and non-trusting; proposed-scope previews are non-accepting; N/A applies
+  only to docs-only optional checks; known deviations and `ledger/exceptions.yaml`
+  waivers are visible, attributable, scoped, expiring, and never ordinary
+  acceptance. Evidence: `engine/exceptions.py` and
+  `tests/engine/test_acceptance.py`.
+- [x] **B-074 Protect the oracle and acceptance records in CI** — `.github/CODEOWNERS`
+  and `bp protect` require review for contract/comparator/corpus/suite/change/
+  approval/gate paths, audit base→candidate suites with accepted scopes from the
+  base branch, block suite deletion/mutation, deviation widening, self-accepted
+  scopes, and candidate edits to approval records. Host-required protections are
+  documented in `docs/ACCEPTANCE.md`. Evidence: `tests/engine/test_protection.py`.
 
 ## Decisions (2026-12-07)
 

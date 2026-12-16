@@ -9,3 +9,4 @@ updated: 2026-12-05
 | Phase | Feature | Status |
 |---|---|---|
 | 1 | 002-specd-seam | accepted |
+| 1 | 003-acceptance-policy | accepted |

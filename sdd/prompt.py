@@ -117,11 +117,18 @@ failing stage.
 Gate:
 
 1. `bp spec check <feature>` reports 0 errors.
-2. The project test suite passes.
-3. If the feature has `behaviors.yaml`, `bp check --feature <feature>` is clean
-   and the frozen suite passes (or the diff is inside an accepted change scope).
+2. `bp spec gate <feature>` evaluates the feature-kind policy.
+3. If the feature is executable, record fresh evidence with
+   `bp evidence record --feature <feature>`; it must cover the full corpus and
+   frozen suite and reconcile requirement coverage with the oracle.
+4. Docs-only features follow their structural/coverage policy and do not run
+   commands copied from Markdown validation prose.
+5. `--force`, proposed-scope previews, known deviations, and waivers are not
+   ordinary passes. Never edit a suite, change scope, or approval record to
+   self-approve.
 
-Only then accept the feature.""",
+Only then accept the feature. A local `status: accepted` field is not merge or
+release authorization; host review and CI must enforce that.""",
 }
 
 FINISH = {
@@ -135,7 +142,11 @@ FINISH = {
         "python3 -m unittest discover -s tests -t .",
     ],
     "validate": ["bp spec check {id}", "bp spec trace {id}"],
-    "accept": ["bp spec status {id} accepted", "bp spec check {id}"],
+    "accept": [
+        "bp spec gate {id}",
+        "bp spec status {id} accepted",
+        "bp spec check {id}",
+    ],
 }
 
 HARD_RULES = """\
@@ -144,6 +155,9 @@ HARD_RULES = """\
 - Stable ids: never renumber FR/SC/US/T ids. Add new ids at the end.
 - Do not weaken a check to pass it. Fix the artifact or record a real exception.
 - Evidence is a command and a result, not an adjective.
+- Acceptance is a policy decision over exact, fresh evidence, not a local
+  `status: accepted` field. `--force` and proposed previews are not trusted
+  acceptance.
 - Do not edit a frozen suite or an accepted contract/corpus to make a feature
   pass; behavior changes go through `changes/<id>.yaml`.
 - Behaviors link to requirements via `requirements: [FR-...]` in the feature's

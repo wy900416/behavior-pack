@@ -80,6 +80,9 @@ convenience.
   inside an accepted `changes/<id>.yaml` scope.
 - QG-07: no frozen suite, corpus entry, or known deviation is edited without a
   change scope and a ledger record.
+- QG-08: executable-feature acceptance is bound to fresh, full verification
+  evidence for the exact candidate; overrides and exceptions remain visible and
+  never become ordinary acceptance (`docs/ACCEPTANCE.md`).
 
 ## Non-goals
 

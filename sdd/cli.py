@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 from sdd.check import CheckError, check_root, format_text
@@ -103,8 +104,62 @@ def cmd_prompt(args) -> int:
 
 
 def cmd_status(args) -> int:
-    set_status(_root(args.root), args.feature, args.status, force=args.force)
+    today = date.fromisoformat(args.today) if args.today else None
+    set_status(
+        _root(args.root),
+        args.feature,
+        args.status,
+        force=args.force,
+        evidence_path=args.evidence,
+        exceptions_path=args.exceptions,
+        today=today,
+    )
     return 0
+
+
+def cmd_gate(args) -> int:
+    from engine.acceptance import evaluate_acceptance
+
+    try:
+        today = date.fromisoformat(args.today) if args.today else None
+    except ValueError as exc:
+        print(f"bp spec: error: --today: {exc}", file=sys.stderr)
+        return 2
+    try:
+        decision = evaluate_acceptance(
+            _root(args.root),
+            args.feature,
+            evidence_path=args.evidence,
+            exceptions_path=args.exceptions,
+            today=today,
+        )
+    except (ArtifactError, CheckError, ValueError) as exc:
+        print(f"bp spec: error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        sys.stdout.write(
+            json.dumps(decision.to_dict(), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        )
+    else:
+        label = (
+            "accepted (ordinary)" if decision.ordinary
+            else "accepted with exceptions" if decision.ok
+            else "rejected"
+        )
+        print(f"{decision.feature} [{decision.kind}]: {label}")
+        if decision.exceptions:
+            for item in decision.exceptions:
+                print(
+                    f"exception {item.get('kind')}:{item.get('id')} "
+                    f"check={item.get('check') or '-'} "
+                    f"owner={item.get('owner') or '-'} "
+                    f"expires={item.get('expires') or '-'}"
+                )
+        for error in decision.errors:
+            print(f"error: {error}", file=sys.stderr)
+        print(f"policy: {decision.policy}")
+        print(f"authority: {decision.authority}")
+    return 0 if decision.ok else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -166,7 +221,31 @@ def build_parser() -> argparse.ArgumentParser:
         "--force", action="store_true",
         help="allow a backwards move or an accepted status with check errors",
     )
+    status.add_argument(
+        "--evidence",
+        help="verification evidence JSON (default: ledger/evidence/<feature>.json)",
+    )
+    status.add_argument(
+        "--exceptions",
+        help="authorized exception ledger YAML (default: ledger/exceptions.yaml)",
+    )
+    status.add_argument("--today", help="ISO date for exception/known-deviation expiry")
     status.set_defaults(func=cmd_status)
+
+    gate = sub.add_parser(
+        "gate",
+        help="evaluate the acceptance policy for a feature using bound evidence",
+    )
+    gate.add_argument("feature", metavar="FEATURE")
+    gate.add_argument("--root", default=DEFAULT_ROOT)
+    gate.add_argument("--evidence", help="verification evidence JSON")
+    gate.add_argument(
+        "--exceptions",
+        help="authorized exception ledger YAML (default: ledger/exceptions.yaml)",
+    )
+    gate.add_argument("--today", help="ISO date for exception/known-deviation expiry")
+    gate.add_argument("--json", action="store_true")
+    gate.set_defaults(func=cmd_gate)
     return parser
 
 

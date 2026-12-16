@@ -685,27 +685,29 @@ def check_root(root: Path, selected: list[str] | None = None) -> CheckReport:
     specs = root / "specs"
     if not specs.is_dir():
         raise CheckError(f"{root}: no specs/ directory (run `bp spec init`)")
-    directories = discover_features(root)
+    all_directories = discover_features(root)
+    directories = list(all_directories)
     if selected:
         wanted = set()
         for value in selected:
             value = value.rstrip("/")
             value = Path(value).name if "/" in value else value
-            matches = [path for path in directories if path.name == value]
+            matches = [path for path in all_directories if path.name == value]
             if not matches:
-                matches = [path for path in directories if path.name.startswith(value + "-")]
+                matches = [path for path in all_directories if path.name.startswith(value + "-")]
             if not matches:
                 raise CheckError(f"{value}: no such feature under {specs}")
             if len(matches) > 1:
                 raise CheckError(f"{value}: ambiguous feature (matches {len(matches)})")
             wanted.add(matches[0].name)
-        directories = [path for path in directories if path.name in wanted]
+        directories = [path for path in all_directories if path.name in wanted]
     features = [load_feature(path) for path in directories]
+    all_features = [load_feature(path) for path in all_directories]
 
     constitution_issues, principles, _gates, _meta = check_constitution(root)
     report = CheckReport(root=root)
     report.constitution_issues = constitution_issues
-    report.roadmap_issues = check_roadmap(root, features)
+    report.roadmap_issues = check_roadmap(root, all_features)
     for feature in features:
         contract = load_contract(root, feature)
         report.features.append(_check_feature(feature, principles, contract, root))

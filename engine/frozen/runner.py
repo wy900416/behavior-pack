@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from engine.compare import Difference, compare
@@ -27,6 +27,9 @@ class RunResult:
     cases: int
     failures: tuple[Failure, ...]
     total_cases: int | None = None
+    actuals: dict[str, dict] = field(default_factory=dict)
+    selected: tuple[str, ...] = ()
+    filters: dict = field(default_factory=dict)
 
     def ok(self) -> bool:
         return not self.failures
@@ -66,6 +69,19 @@ def run_suite(
         len(cases),
         tuple(failures),
         total_cases=len(suite.cases),
+        actuals=actuals,
+        selected=tuple(case.trace for case in cases),
+        filters={
+            "trace": (
+                [trace_ids] if isinstance(trace_ids, str)
+                else list(trace_ids) if trace_ids is not None else []
+            ),
+            "behavior": (
+                [behaviors] if isinstance(behaviors, str)
+                else list(behaviors) if behaviors is not None else []
+            ),
+            "limit": limit,
+        },
     )
 
 

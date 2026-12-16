@@ -22,6 +22,7 @@ from pathlib import Path
 from engine.corpus import Trace
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
+RUNNER_VERSION = "engine.runner@1"
 
 # Variables the child may legitimately need: executable lookup, temporary
 # storage, locale, and Python's own knobs. Everything else is dropped.
