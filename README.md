@@ -161,10 +161,10 @@ The full walkthrough, formats, and command reference are in
 | `bp spec trace [feature]` | FR → story/task/BEH/TR matrix and gaps |
 | `bp spec next` | Next stage for each unfinished feature |
 | `bp spec prompt <stage> <feature>` | Brief stage prompt; `--full` embeds the constitution and artifacts |
-| `bp spec gate <feature>` | Evaluate the feature-kind acceptance policy against bound evidence |
+| `bp spec gate <feature>` / `--all --evidence-dir DIR` | Evaluate one feature or every accepted feature against its policy |
 | `bp check [--feature] [--trace ID] [--behavior ID] [--limit N]` | Run boundary + behaviors + corpus against the source; filters shorten execution, not validation |
 | `bp reconcile [--feature]` | Compare declared commands/outcomes/behaviors/stores with the source and corpus |
-| `bp evidence record [--feature]` | Run required checks and bind observations/results to exact candidate inputs |
+| `bp evidence record [--feature]` / `--all --out-dir DIR` | Record full bound evidence for one feature or every accepted feature |
 | `bp evidence verify [--feature] [--evidence PATH]` | Recompute input identity and reject stale, filtered, or edited evidence |
 | `bp freeze [--feature]` | Freeze the current contract into `tests/frozen/` |
 | `bp discover [--feature] --source PATH` | Emit the brownfield discovery prompt for an existing implementation |
@@ -284,6 +284,11 @@ is changed.
   `release` environment. `bp hostcheck` verifies the live or captured host
   state read-only. The governance feature is accepted at
   `specs/004-github-host-protection/`.
+- **Continuous acceptance (B-076)** — `bp evidence record --all` writes
+  per-feature evidence for every accepted feature into an identity-excluded
+  directory, and `bp spec gate --all` applies the docs-only/executable policy
+  to that whole accepted set. CI no longer hard-codes feature IDs; accepted
+  governance feature: `specs/005-continuous-acceptance-ci/`.
 - **Round 3 (pack@4)** passed: two independent implementations 24/24, held-out
   3/3 each, ambiguity 0.000 (`ledger/2026-12-05-regen3/`).
 - **Round 4 (pack@5)** closes the `hash-order-independent` gap: `TR-0025` hashes a

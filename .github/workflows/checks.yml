@@ -60,13 +60,10 @@ jobs:
         run: python -m cli reconcile --feature 002-specd-seam
       - name: Frozen oracle (QG-06)
         run: python -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py
-      - name: Record and verify bound acceptance evidence (B-071/B-072)
-        run: |
-          python -m cli evidence record --feature 002-specd-seam --out evidence-002.json
-          python -m cli evidence verify --feature 002-specd-seam --evidence evidence-002.json
-          python -m cli spec gate 002-specd-seam --evidence evidence-002.json
-      - name: Docs-only acceptance policy (B-072)
-        run: python -m cli spec gate 003-acceptance-policy
+      - name: Record bound acceptance evidence for every accepted feature (B-076)
+        run: python -m cli evidence record --all --out-dir ledger/evidence
+      - name: Gate every accepted feature (B-076)
+        run: python -m cli spec gate --all --evidence-dir ledger/evidence --json
       - name: Framework tests (QG-05)
         run: python -m unittest discover -s tests -t .
       - name: Frozen snapshots are LF on this OS

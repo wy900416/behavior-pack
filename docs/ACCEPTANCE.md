@@ -258,6 +258,10 @@ bp spec check <feature>
 bp spec gate <feature>
 bp spec status <feature> accepted
 
+# CI / repository-wide accepted set:
+bp evidence record --all --out-dir ledger/evidence
+bp spec gate --all --evidence-dir ledger/evidence --json
+
 # CI protection (base is trusted):
 bp protect --base origin/main --head HEAD
 ```
@@ -266,3 +270,8 @@ If evidence is stale, missing, filtered, for another commit, or reports a
 regression, acceptance is refused. If a legitimate divergence is covered by an
 accepted exception, the result is attributable and visible as
 `accepted_with_exceptions`, never as an ordinary pass.
+
+`--all` operates only on features whose spec status is `accepted`; it does not
+treat draft or rejected features as accepted. It rejects `--feature`, `--out`,
+`--trace`, `--behavior`, `--limit`, `--change`, and `--allow-proposed` so an
+aggregate result always means full coverage of the accepted set.

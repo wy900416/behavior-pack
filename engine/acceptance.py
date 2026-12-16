@@ -26,9 +26,11 @@ from engine.evidence import (
     EXECUTABLE_REQUIRED_CHECKS,
     EvidenceError,
     EvidenceVerification,
+    accepted_features,
     collect_evidence,
     verify_evidence_record,
 )
+from sdd.model import ArtifactError
 from sdd.workspace import load_contract, resolve_feature
 
 ACCEPTANCE_POLICY = "behavior-pack.acceptance/v1"
@@ -117,6 +119,7 @@ def evaluate_acceptance(
     evidence_path: str | Path | None = None,
     exceptions_path: str | Path | None = None,
     trusted_exceptions=None,
+    exclude_paths=(),
     today: date | None = None,
 ) -> AcceptanceDecision:
     """Evaluate the acceptance policy for one feature."""
@@ -145,6 +148,7 @@ def evaluate_acceptance(
                 evidence_path=path,
                 exceptions_path=exceptions_path,
                 trusted_exceptions=trusted_exceptions,
+                exclude_paths=exclude_paths,
                 today=today,
             )
         else:
@@ -156,6 +160,7 @@ def evaluate_acceptance(
                     root,
                     feature.feature_id,
                     exceptions_path=exceptions_path,
+                    exclude_paths=exclude_paths,
                     today=today,
                 )
             except (EvidenceError, OSError, ValueError) as exc:
@@ -166,6 +171,7 @@ def evaluate_acceptance(
                 feature.feature_id,
                 exceptions_path=exceptions_path,
                 trusted_exceptions=trusted_exceptions,
+                exclude_paths=exclude_paths,
                 today=today,
             )
         return _from_verification(verification, required)
@@ -211,6 +217,101 @@ def evaluate_acceptance(
         evidence_path=candidate,
         exceptions_path=exceptions_path,
         trusted_exceptions=trusted_exceptions,
+        exclude_paths=exclude_paths,
         today=today,
     )
     return _from_verification(verification, required)
+
+
+def _compact_decision(decision: AcceptanceDecision) -> dict:
+    data = decision.to_dict()
+    data["checks"] = [
+        {
+            "name": check.get("name"),
+            "required": bool(check.get("required")),
+            "status": check.get("status"),
+            "underlying_status": check.get("underlying_status"),
+            "exit_code": check.get("exit_code"),
+            "summary": check.get("summary") if isinstance(check.get("summary"), dict) else {},
+            "errors": list(check.get("errors") or []),
+        }
+        for check in data.get("checks") or []
+        if isinstance(check, dict)
+    ]
+    data["candidate"] = {
+        "commit": (data.get("candidate") or {}).get("commit"),
+        "content_sha256": (data.get("candidate") or {}).get("content_sha256"),
+    }
+    return data
+
+
+def evaluate_all_acceptance(
+    root: str | Path,
+    *,
+    evidence_dir: str | Path = "ledger/evidence",
+    exceptions_path: str | Path | None = None,
+    trusted_exceptions=None,
+    today: date | None = None,
+) -> dict:
+    """Evaluate the acceptance policy for every feature claiming `accepted`."""
+    root = Path(root).resolve()
+    if not (root / "specs").is_dir():
+        raise ArtifactError(f"{root}: no specs/ directory (run `bp spec init`)")
+    evidence_root = Path(evidence_dir)
+    if not evidence_root.is_absolute():
+        evidence_root = root / evidence_root
+    evidence_root = evidence_root.resolve()
+    features = accepted_features(root)
+    decisions: list[dict] = []
+    for feature in features:
+        contract = load_contract(root, feature)
+        evidence_file = evidence_root / f"{feature.feature_id}.json"
+        supplied = evidence_file if (contract is not None or evidence_file.is_file()) else None
+        try:
+            decision = evaluate_acceptance(
+                root,
+                feature.feature_id,
+                evidence_path=supplied,
+                exceptions_path=exceptions_path,
+                trusted_exceptions=trusted_exceptions,
+                exclude_paths=[evidence_root],
+                today=today,
+            )
+            decisions.append(_compact_decision(decision))
+        except (ArtifactError, EvidenceError, OSError, ValueError) as exc:
+            decisions.append({
+                "feature": feature.feature_id,
+                "kind": "unknown",
+                "ok": False,
+                "ordinary": False,
+                "decision": "rejected",
+                "evidence_id": None,
+                "errors": [str(exc)],
+                "stale_reasons": [],
+                "exceptions": [],
+                "required_checks": [],
+                "checks": [],
+            })
+    counts = {
+        "accepted": sum(1 for item in decisions if item.get("decision") == "accepted"),
+        "accepted_with_exceptions": sum(
+            1 for item in decisions if item.get("decision") == "accepted_with_exceptions"
+        ),
+        "rejected": sum(1 for item in decisions if not item.get("ok")),
+    }
+    ok = all(item.get("ok") for item in decisions)
+    return {
+        "policy": ACCEPTANCE_POLICY,
+        "scope": "accepted features",
+        "evidence_dir": evidence_root.relative_to(root).as_posix()
+        if evidence_root.is_relative_to(root)
+        else evidence_root.as_posix(),
+        "ok": ok,
+        "ordinary": ok and all(item.get("ordinary") for item in decisions),
+        "summary": {
+            "features": len(decisions),
+            **counts,
+        },
+        "features": decisions,
+        "authority": "local verification only; merge/release requires host approval",
+    }

@@ -58,6 +58,8 @@ bp reconcile --feature <feature>
 bp evidence record --feature <feature>
 bp evidence verify --feature <feature>
 bp spec gate <feature>
+bp evidence record --all --out-dir ledger/evidence
+bp spec gate --all --evidence-dir ledger/evidence
 python3 -m engine.frozen run tests/frozen/<suite> --source <impl>
 bp metrics --mutants mutations/<seam>.yaml --source <impl>
 ```

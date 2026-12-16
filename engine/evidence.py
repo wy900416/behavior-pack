@@ -71,6 +71,7 @@ from sdd.model import (
     Feature,
     declared_criteria,
     declared_requirements,
+    discover_features,
     load_feature,
     parse_criteria_evidence,
     parse_requirement_evidence,
@@ -220,8 +221,12 @@ def _digest_file(path: Path, *, rel: str | None = None) -> str:
 
 
 def _is_excluded(rel: str, extra_excludes: set[str]) -> bool:
-    if rel in EXCLUDED_EXACT or rel in extra_excludes:
+    if rel in EXCLUDED_EXACT:
         return True
+    for extra in extra_excludes:
+        prefix = str(extra).rstrip("/")
+        if prefix and (rel == prefix or rel.startswith(prefix + "/")):
+            return True
     if any(rel.startswith(prefix) for prefix in EXCLUDED_PREFIXES):
         return True
     path = Path(rel)
@@ -230,6 +235,25 @@ def _is_excluded(rel: str, extra_excludes: set[str]) -> bool:
     if any(part.endswith(".egg-info") for part in path.parts):
         return True
     return path.suffix in {".pyc", ".pyo"}
+
+
+def _normalize_excludes(root: Path, values) -> set[str]:
+    normalized: set[str] = set()
+    for value in values or ():
+        if not value:
+            continue
+        candidate = Path(value).expanduser()
+        if candidate.is_absolute():
+            try:
+                rel = candidate.resolve().relative_to(root.resolve()).as_posix()
+            except ValueError:
+                rel = candidate.as_posix()
+        else:
+            rel = candidate.as_posix()
+        rel = rel.strip("/")
+        if rel and rel != ".":
+            normalized.add(rel)
+    return normalized
 
 
 def _iter_files(root: Path, extra_excludes: set[str]):
@@ -299,7 +323,7 @@ def _parse_status_z(raw: bytes) -> list[tuple[str, str]]:
 def candidate_identity(root: str | Path, extra_excludes=()) -> dict:
     """Return the exact candidate identity used by evidence."""
     root = Path(root).resolve()
-    excludes = {str(item).replace("\\", "/") for item in extra_excludes}
+    excludes = _normalize_excludes(root, extra_excludes)
     inside_git, commit = _git_commit(root)
     changes: list[dict] = []
     if inside_git:
@@ -1197,13 +1221,9 @@ def collect_evidence(
         "limit": limit,
         "allow_proposed": bool(allow_proposed),
     }
-    extra_excludes = [str(item) for item in exclude_paths]
+    extra_excludes = list(exclude_paths)
     if out_path:
-        output = _resolve(out_path, root)
-        try:
-            extra_excludes.append(output.relative_to(root).as_posix())
-        except ValueError:
-            pass
+        extra_excludes.append(str(_resolve(out_path, root)))
     exception_file = (
         _resolve(exceptions_path, root)
         if exceptions_path
@@ -1566,6 +1586,7 @@ def verify_evidence_record(
     evidence_path: str | Path | None = None,
     exceptions_path: str | Path | None = None,
     trusted_exceptions: list[ExceptionGrant] | None = None,
+    exclude_paths=(),
     today: date | None = None,
 ) -> EvidenceVerification:
     """Recompute input identity and validate one evidence record."""
@@ -1607,13 +1628,9 @@ def verify_evidence_record(
     if (record.get("result") or {}).get("status") == "preview":
         errors.append("proposed-scope preview is not acceptance evidence")
 
-    extra_excludes: list[str] = []
+    extra_excludes = list(exclude_paths)
     if evidence_path:
-        path = _resolve(evidence_path, root)
-        try:
-            extra_excludes.append(path.relative_to(root).as_posix())
-        except ValueError:
-            pass
+        extra_excludes.append(str(_resolve(evidence_path, root)))
     current_candidate = candidate_identity(root, extra_excludes)
     recorded_candidate = record.get("candidate") or {}
     if recorded_candidate.get("commit") != current_candidate.get("commit"):
@@ -1950,3 +1967,84 @@ def write_evidence(record: dict, path: str | Path) -> Path:
         newline="\n",
     )
     return path
+
+
+def accepted_features(root: str | Path) -> list[Feature]:
+    """Return feature records whose local spec status claims acceptance."""
+    root = Path(root).resolve()
+    features = [
+        load_feature(directory)
+        for directory in discover_features(root)
+    ]
+    return [feature for feature in features if feature.status == "accepted"]
+
+
+def collect_all_evidence(
+    root: str | Path,
+    *,
+    out_dir: str | Path = "ledger/evidence",
+    exceptions_path: str | Path | None = None,
+    known_deviations_path: str | Path | None = None,
+    today: date | None = None,
+) -> dict:
+    """Record full evidence for every accepted feature.
+
+    The entire output directory is excluded from candidate identity so writing
+    one feature's evidence does not invalidate another feature's record.
+    """
+    root = Path(root).resolve()
+    if not (root / "specs").is_dir():
+        raise EvidenceError(f"{root}: no specs/ directory (run `bp spec init`)")
+    day = today or date.today()
+    out = _resolve(out_dir, root)
+    records: list[dict] = []
+    input_errors = 0
+    for feature in accepted_features(root):
+        path = out / f"{feature.feature_id}.json"
+        try:
+            record = collect_evidence(
+                root,
+                feature.feature_id,
+                out_path=path,
+                exclude_paths=[out],
+                exceptions_path=exceptions_path,
+                known_deviations_path=known_deviations_path,
+                today=day,
+            )
+        except (EvidenceError, ArtifactError, OSError, ValueError) as exc:
+            input_errors += 1
+            records.append({
+                "feature": feature.feature_id,
+                "ok": False,
+                "error": str(exc),
+            })
+            continue
+        write_evidence(record, path)
+        result = record.get("result") or {}
+        records.append({
+            "feature": feature.feature_id,
+            "kind": record.get("kind"),
+            "ok": bool(result.get("acceptance_eligible")),
+            "ordinary": bool(result.get("ordinary")),
+            "status": result.get("status"),
+            "evidence_id": record.get("evidence_id"),
+            "path": _relative(path, root),
+            "errors": list(result.get("errors") or []),
+        })
+
+    recorded = sum(1 for item in records if item.get("evidence_id"))
+    eligible = sum(1 for item in records if item.get("ok"))
+    failed = recorded - eligible
+    return {
+        "scope": "accepted features",
+        "out_dir": _relative(out, root),
+        "ok": input_errors == 0 and failed == 0,
+        "summary": {
+            "features": len(records),
+            "recorded": recorded,
+            "eligible": eligible,
+            "failed": failed,
+            "input_errors": input_errors,
+        },
+        "records": records,
+    }

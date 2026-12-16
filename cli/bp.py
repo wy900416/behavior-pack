@@ -396,6 +396,7 @@ def cmd_evidence(args) -> int:
     """Record or verify content-addressed verification evidence."""
     from engine.evidence import (
         EvidenceError,
+        collect_all_evidence,
         collect_evidence,
         verify_evidence_record,
         write_evidence,
@@ -409,6 +410,67 @@ def cmd_evidence(args) -> int:
         print(f"bp: error: --today: {exc}", file=sys.stderr)
         return 2
     if args.evidence_command == "record":
+        if getattr(args, "all", False):
+            bad_flags = []
+            if args.feature:
+                bad_flags.append("--feature")
+            if args.out:
+                bad_flags.append("--out")
+            if args.trace:
+                bad_flags.append("--trace")
+            if args.behavior:
+                bad_flags.append("--behavior")
+            if args.limit is not None:
+                bad_flags.append("--limit")
+            if args.change:
+                bad_flags.append("--change")
+            if args.allow_proposed:
+                bad_flags.append("--allow-proposed")
+            if bad_flags:
+                print(
+                    "bp: error: --all cannot be combined with "
+                    + ", ".join(bad_flags),
+                    file=sys.stderr,
+                )
+                return 2
+            try:
+                summary = collect_all_evidence(
+                    root,
+                    out_dir=args.out_dir or "ledger/evidence",
+                    exceptions_path=args.exceptions,
+                    known_deviations_path=args.known_deviations,
+                    today=today,
+                )
+            except (EvidenceError, OSError, ValueError) as exc:
+                print(f"bp: error: {exc}", file=sys.stderr)
+                return 2
+            for item in summary["records"]:
+                if item.get("evidence_id"):
+                    print(
+                        f"recorded {item['feature']} evidence {item['evidence_id']} "
+                        f"({item.get('status')}; "
+                        f"ordinary={str(bool(item.get('ordinary'))).lower()}) "
+                        f"at {item.get('path')}"
+                    )
+                else:
+                    print(
+                        f"error: {item.get('feature')}: {item.get('error')}",
+                        file=sys.stderr,
+                    )
+                for error in item.get("errors") or []:
+                    print(f"error: {item['feature']}: {error}", file=sys.stderr)
+            counts = summary["summary"]
+            print(
+                f"{counts['features']} accepted feature(s): "
+                f"{counts['recorded']} recorded, {counts['eligible']} eligible, "
+                f"{counts['failed']} failed"
+            )
+            if summary["ok"]:
+                return 0
+            return 1 if counts["input_errors"] == 0 else 2
+        if args.out_dir:
+            print("bp: error: --out-dir is only valid with --all", file=sys.stderr)
+            return 2
         try:
             feature = (
                 default_feature(root)
@@ -712,8 +774,17 @@ def _add_behavior_commands(sub) -> None:
     record.add_argument("--root", default=".", help="project root (default: current directory)")
     record.add_argument("--feature")
     record.add_argument(
+        "--all",
+        action="store_true",
+        help="record full evidence for every feature whose spec status is `accepted`",
+    )
+    record.add_argument(
         "--out",
         help="evidence JSON output (default: ledger/evidence/<feature>.json)",
+    )
+    record.add_argument(
+        "--out-dir",
+        help="per-feature evidence directory for --all (default: ledger/evidence)",
     )
     record.add_argument("--change", help="change scope YAML for the classification preview")
     record.add_argument("--known-deviations", help="known-deviations ledger YAML")

@@ -297,6 +297,14 @@ feature's behavior contract, corpus, and frozen suite.
   and rejects missing/weakened protection. Evidence:
   `tests/engine/test_hostprotection.py` and the accepted
   `specs/004-github-host-protection/spec.md`.
+- [x] **B-076 Gate every accepted feature in CI** — `bp evidence record --all
+  --out-dir DIR` records full evidence for every accepted feature and excludes
+  the aggregate evidence directory from candidate identity; `bp spec gate --all
+  --evidence-dir DIR` evaluates the docs-only/executable policy for the same
+  discovered set, reports compact per-feature decisions, and rejects filters or
+  previews. CI no longer hard-codes accepted feature IDs. Evidence:
+  `tests/engine/test_continuous_acceptance.py` and the accepted
+  `specs/005-continuous-acceptance-ci/spec.md`.
 
 ## Decisions (2026-12-07)
 

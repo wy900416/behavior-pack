@@ -118,12 +118,65 @@ def cmd_status(args) -> int:
 
 
 def cmd_gate(args) -> int:
-    from engine.acceptance import evaluate_acceptance
+    from engine.acceptance import evaluate_acceptance, evaluate_all_acceptance
 
     try:
         today = date.fromisoformat(args.today) if args.today else None
     except ValueError as exc:
         print(f"bp spec: error: --today: {exc}", file=sys.stderr)
+        return 2
+    if args.all:
+        if args.feature or args.evidence:
+            print(
+                "bp spec: error: --all cannot be combined with FEATURE or --evidence",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            report = evaluate_all_acceptance(
+                _root(args.root),
+                evidence_dir=args.evidence_dir or "ledger/evidence",
+                exceptions_path=args.exceptions,
+                today=today,
+            )
+        except (ArtifactError, CheckError, ValueError) as exc:
+            print(f"bp spec: error: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            sys.stdout.write(
+                json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+            )
+        else:
+            summary = report["summary"]
+            print(
+                f"acceptance gate: {summary['features']} accepted feature(s), "
+                f"{summary['accepted']} accepted, "
+                f"{summary['accepted_with_exceptions']} accepted with exceptions, "
+                f"{summary['rejected']} rejected"
+            )
+            for item in report["features"]:
+                label = (
+                    "accepted (ordinary)" if item.get("ordinary")
+                    else "accepted with exceptions" if item.get("ok")
+                    else "rejected"
+                )
+                print(
+                    f"{item['feature']} [{item.get('kind', 'unknown')}]: {label} "
+                    f"(evidence={item.get('evidence_id') or '-'})"
+                )
+                for error in item.get("errors") or []:
+                    print(f"error: {item['feature']}: {error}", file=sys.stderr)
+            print(f"evidence dir: {report['evidence_dir']}")
+            print(f"authority: {report['authority']}")
+        return 0 if report["ok"] else 1
+    if not args.feature:
+        print("bp spec: error: pass FEATURE or --all", file=sys.stderr)
+        return 2
+    if args.evidence_dir:
+        print(
+            "bp spec: error: --evidence-dir is only valid with --all",
+            file=sys.stderr,
+        )
         return 2
     try:
         decision = evaluate_acceptance(
@@ -236,9 +289,18 @@ def build_parser() -> argparse.ArgumentParser:
         "gate",
         help="evaluate the acceptance policy for a feature using bound evidence",
     )
-    gate.add_argument("feature", metavar="FEATURE")
+    gate.add_argument("feature", nargs="?", metavar="FEATURE")
+    gate.add_argument(
+        "--all",
+        action="store_true",
+        help="evaluate every feature whose spec status is `accepted`",
+    )
     gate.add_argument("--root", default=DEFAULT_ROOT)
     gate.add_argument("--evidence", help="verification evidence JSON")
+    gate.add_argument(
+        "--evidence-dir",
+        help="per-feature evidence directory for --all (default: ledger/evidence)",
+    )
     gate.add_argument(
         "--exceptions",
         help="authorized exception ledger YAML (default: ledger/exceptions.yaml)",
