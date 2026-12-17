@@ -42,10 +42,17 @@ def run_suite(
     root: str | Path | None = None,
     *,
     interpreter: Sequence[str] | None = None,
+    env: dict[str, str] | None = None,
     trace_ids: Iterable[str] | str | None = None,
     behaviors: Iterable[str] | str | None = None,
     limit: int | None = None,
 ) -> RunResult:
+    """Run the selected cases against one implementation.
+
+    `env` is an optional child-environment override forwarded to the runner;
+    callers that need isolation (for example mutation runs needing clean Python
+    bytecode state) can pass it without changing the default allowlist.
+    """
     ordered = [suite.trace(case.trace) for case in suite.cases]
     selected = select_traces(
         ordered,
@@ -58,7 +65,9 @@ def run_suite(
     cases = [case for case in suite.cases if case.trace in selected_ids]
     by_id = {trace.id: trace for trace in selected}
     with suite.execution_root(root) as base:
-        actuals = run_cli(source, selected, base, command_prefix=interpreter)
+        actuals = run_cli(
+            source, selected, base, command_prefix=interpreter, env=env,
+        )
     comparators = suite.boundary["comparators"]
     failures: list[Failure] = []
     for case in cases:

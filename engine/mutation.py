@@ -25,7 +25,7 @@ import yaml
 
 from engine.compare import ComparatorError
 from engine.frozen import Suite, SuiteError, load_suite, run_suite
-from engine.runner import RunnerError
+from engine.runner import RunnerError, is_python_runner
 
 
 class MutationError(ValueError):
@@ -95,6 +95,36 @@ def apply_mutation(source: str, mutation: Mutation) -> str:
             f"{mutation.find!r}, found {occurrences}"
         )
     return source.replace(mutation.find, mutation.replace, mutation.count)
+
+
+def _purge_python_cache(root: Path, keep: set[Path] | None = None) -> None:
+    """Remove Python bytecode caches generated inside the isolated mirror.
+
+    `keep` holds `.pyc`/`.pyo` files copied from the project itself (for
+    example a vendored compiled module); those files are preserved even when
+    they live inside a `__pycache__` directory.
+    """
+    preserved = keep or set()
+    for cache in sorted(root.rglob("__pycache__"), reverse=True):
+        if not cache.is_dir():
+            continue
+        if any(cache in path.parents for path in preserved):
+            for compiled in cache.rglob("*"):
+                if compiled.is_file() and compiled not in preserved:
+                    try:
+                        compiled.unlink()
+                    except FileNotFoundError:
+                        pass
+        else:
+            shutil.rmtree(cache, ignore_errors=True)
+    for pattern in ("*.pyc", "*.pyo"):
+        for compiled in root.rglob(pattern):
+            if compiled in preserved or not compiled.is_file():
+                continue
+            try:
+                compiled.unlink()
+            except FileNotFoundError:
+                pass
 
 
 def run_mutations(
@@ -168,6 +198,19 @@ def run_mutations(
         mirror = Path(tmp) / "tree"
         shutil.copytree(project, mirror, ignore=ignore)
         copied_source = mirror / source_rel
+        baseline_bytecode = {
+            compiled
+            for pattern in ("*.pyc", "*.pyo")
+            for compiled in mirror.rglob(pattern)
+        }
+        # Python mutants should not write .pyc caches into the mirror or the
+        # caller's execution root at all. Other runners keep their normal
+        # environment; the purge below still cleans any cache they create.
+        mutation_env = (
+            {"PYTHONDONTWRITEBYTECODE": "1"}
+            if is_python_runner(copied_source, interpreter)
+            else None
+        )
         for mutation in mutations:
             target_rel = targets[mutation.id].relative_to(project)
             target = mirror / target_rel
@@ -182,6 +225,7 @@ def run_mutations(
                         copied_source,
                         root=root,
                         interpreter=interpreter,
+                        env=mutation_env,
                     )
                 except RunnerError as exc:
                     results.append(MutationResult(mutation, True, (), str(exc)))
@@ -190,6 +234,7 @@ def run_mutations(
                 results.append(MutationResult(mutation, bool(run.failures), failing))
             finally:
                 target.write_text(original, encoding="utf-8", newline="\n")
+                _purge_python_cache(mirror, keep=baseline_bytecode)
     killed = sum(1 for result in results if result.killed)
     total = len(results)
     return {

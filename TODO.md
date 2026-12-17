@@ -340,6 +340,20 @@ feature's behavior contract, corpus, and frozen suite.
   CLI pass project root/interpreter correctly; the checkout is never mutated.
   Evidence: `tests/engine/test_multi_file_mutations.py` and the accepted
   `specs/009-multi-file-mutations/spec.md`.
+- [x] **B-081 Isolate Python bytecode caches between mutation runs** — the
+  mutation runner snapshots baseline project bytecode, restores each target,
+  and purges generated `__pycache__`/`.pyc`/`.pyo` caches from the isolated
+  mirror after every mutant for every runner. Python runs (via the
+  `is_python_runner` heuristic) also disable bytecode writing
+  (`PYTHONDONTWRITEBYTECODE=1`) through an explicit child-environment override
+  on `engine.frozen.run_suite`; non-Python child environments and the default
+  allowlist are unchanged, and baseline project bytecode is preserved. Stale
+  bytecode can no longer cause a false kill or a false survivor between
+  same-length mutants, while result schema, failing trace IDs, advisory
+  evidence semantics, and checkout immutability remain intact. Evidence:
+  `tests/engine/test_mutation_cache.py`, `tests/engine/test_runner.py`,
+  `tests/engine/test_nonpython_runner.py`, and
+  `specs/010-mutation-cache-isolation/spec.md`.
 
 ## Decisions (2026-12-07)
 

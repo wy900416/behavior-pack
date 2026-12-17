@@ -253,7 +253,7 @@ is changed.
 | `engine/exceptions.py` | Scoped, attributable, expiring check-waiver ledger |
 | `engine/protection.py` | Base→candidate CI protection for the oracle and approval records |
 | `engine/hostprotection.py` | Read-only GitHub host-protection audit and workflow check-name derivation |
-| `engine/mutation.py` | Declarative mutation runner and mutation score |
+| `engine/mutation.py` | Declarative mutation runner with isolated mirrors and per-mutant bytecode cache cleanup; mutation score |
 | `mutations/` | Mutation definitions for the bundled seam |
 | `cli/bp.py` | The single `bp` CLI: `spec` + behavior commands |
 | `specs/` | Constitution, roadmap, shared boundaries, feature records |
@@ -306,6 +306,15 @@ is changed.
   `mutation-check`, and acceptance records retain it. Survivors require human
   review but remain advisory, not an automatic gate. Accepted governance
   feature: `specs/008-mutation-evidence/`.
+- **Mutation cache isolation (B-081)** — the mutation runner restores each
+  target and purges generated `__pycache__`/`.pyc`/`.pyo` caches from the
+  isolated mirror after every mutant, for every runner, while preserving
+  baseline project bytecode. Python runs (detected by the `is_python_runner`
+  heuristic) also disable bytecode writing (`PYTHONDONTWRITEBYTECODE=1`)
+  through an explicit child-environment override; non-Python child environments
+  are unchanged and other commands keep the default allowlist. Stale bytecode
+  can no longer cause a false kill or a false survivor between same-length
+  mutants. Feature record: `specs/010-mutation-cache-isolation/`.
 - **Round 3 (pack@4)** passed: two independent implementations 24/24, held-out
   3/3 each, ambiguity 0.000 (`ledger/2026-12-05-regen3/`).
 - **Round 4 (pack@5)** closes the `hash-order-independent` gap: `TR-0025` hashes a

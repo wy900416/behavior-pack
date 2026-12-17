@@ -374,6 +374,15 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   file, and runs from the mirrored entrypoint so relative imports in multi-file
   implementations still resolve. Absolute/escaping/missing targets are errors;
   the checkout itself is never modified.
+- The mutation runner restores each target and purges generated
+  `__pycache__`/`.pyc`/`.pyo` caches from the isolated mirror after every
+  mutant, for every runner, while preserving baseline project bytecode. Python
+  runs (detected by the `is_python_runner` heuristic: `.py` source and
+  interpreter basename `py`/`python*`) also disable bytecode writing
+  (`PYTHONDONTWRITEBYTECODE=1`) through an explicit child-environment override
+  passed to `run_suite`. Non-Python child environments and the default allowlist
+  are unchanged, and stale bytecode can no longer produce a false kill or a
+  false survivor between same-length mutants.
 - When `runner.yaml` declares `mutants`, `bp evidence record` runs the
   declarative mutations against the frozen suite and records a bound
   `mutation-check`: counts, score, survivor IDs, and `review_required`.

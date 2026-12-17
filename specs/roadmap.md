@@ -16,3 +16,4 @@ updated: 2026-12-05
 | 1 | 007-configurable-runners | accepted |
 | 1 | 008-mutation-evidence | accepted |
 | 1 | 009-multi-file-mutations | accepted |
+| 1 | 010-mutation-cache-isolation | accepted |
