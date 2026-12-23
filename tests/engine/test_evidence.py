@@ -136,8 +136,36 @@ class EvidenceTest(unittest.TestCase):
         verification = verify_evidence_record(record, self.root, "001-demo")
         self.assertFalse(verification.ok)
         self.assertTrue(
-            any("behavior-check summary" in error or "behavior-check status" in error
+            any("behavior-check" in error and "do not reproduce" in error
                 for error in verification.errors),
+            verification.errors,
+        )
+
+    def test_recomputed_identity_cannot_hide_a_forged_pass(self):
+        """A forged record must reproduce from the current implementation.
+
+        Recomputing candidate identity and the evidence id after breaking the
+        implementation neutralizes the freshness checks, so the only thing left
+        to catch the forgery is actually re-running the implementation.
+        """
+        good = self.record()
+        source = self.root / "legacy/demo.py"
+        source.write_text(
+            source.read_text(encoding="utf-8").replace('print("ok")', 'print("forged")'),
+            encoding="utf-8",
+        )
+        # Rebuild the record's identity from the broken working tree, then keep
+        # the original pass checks: this is the forgery path from the review.
+        from engine.evidence import _record_id
+        broken = collect_evidence(self.root, "001-demo")
+        forged = dict(broken)
+        forged["checks"] = good["checks"]
+        forged["result"] = good["result"]
+        forged["evidence_id"] = _record_id(forged)
+        verification = verify_evidence_record(forged, self.root, "001-demo")
+        self.assertFalse(verification.ok)
+        self.assertTrue(
+            any("do not reproduce" in error for error in verification.errors),
             verification.errors,
         )
 

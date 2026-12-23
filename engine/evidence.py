@@ -1658,6 +1658,32 @@ def _observations_map(check: dict) -> dict[str, dict]:
     }
 
 
+def _compare_replay(
+    errors: list[str],
+    name: str,
+    recorded: dict,
+    fresh: dict,
+) -> None:
+    """Require a fresh run to reproduce the recorded observations and status.
+
+    Recorded observations are untrusted data: `ledger/evidence/*.json` is an
+    agent-writable file, so verification must re-run the implementation instead
+    of replaying a JSON someone else wrote.
+    """
+    recorded_actuals = _observations_map(recorded)
+    fresh_actuals = _observations_map(fresh)
+    if fresh_actuals != recorded_actuals:
+        errors.append(
+            f"{name} observations do not reproduce from the current implementation"
+        )
+    recorded_status = recorded.get("underlying_status", recorded.get("status"))
+    fresh_status = fresh.get("underlying_status", fresh.get("status"))
+    if recorded_status != fresh_status:
+        errors.append(
+            f"{name} status does not match a fresh run of the current implementation"
+        )
+
+
 def _verify_observation_results(
     record: dict,
     root: Path,
@@ -1679,45 +1705,37 @@ def _verify_observation_results(
 
     assert contract is not None and boundary is not None and pack is not None
     filters = (record.get("selection") or {}).get("filters") or {}
-    try:
-        behavior = checks["behavior-check"]
-        if behavior.get("observations"):
-            reconstructed = evaluate_check(
+    source = _resolve(contract.source, root) if contract.source else None
+    trace_ids = list(filters.get("trace") or [])
+    behaviors = list(filters.get("behavior") or [])
+    limit = filters.get("limit")
+    allow_proposed = bool(filters.get("allow_proposed"))
+
+    # Re-run the live checks against the current implementation. Recorded
+    # observations are untrusted data, so reproduce them instead of replaying
+    # the JSON the agent wrote.
+    recorded_behavior = checks.get("behavior-check")
+    if recorded_behavior is not None:
+        try:
+            fresh_behavior = _behavior_check(
                 boundary,
                 pack,
-                contract.corpus_path,
-                actuals=_observations_map(behavior),
+                contract,
+                root,
+                source=source,
                 interpreter=contract.interpreter,
-                root=_resolve(contract.run_root, root),
                 change_path=change_path,
                 known_deviations_path=known_deviations_path,
-                allow_proposed=bool(filters.get("allow_proposed")),
+                trace_ids=trace_ids,
+                behaviors=behaviors,
+                limit=limit,
+                allow_proposed=allow_proposed,
                 today=today,
-                trace_ids=list(filters.get("trace") or []),
-                behaviors=list(filters.get("behavior") or []),
-                limit=filters.get("limit"),
             )
-            expected = reconstructed.report
-            if behavior.get("exit_code") != expected.exit_code:
-                errors.append("behavior-check exit_code does not match its recorded observations")
-            if behavior.get("summary") != expected.summary():
-                errors.append("behavior-check summary does not match its recorded observations")
-            expected_status = (
-                "fail" if expected.has_regressions()
-                else "preview" if (filters.get("allow_proposed") and expected.has_unapproved_changes)
-                else "pass_with_exception" if any(
-                    item.klass in {"known deviation", "declared change"}
-                    for item in expected.results
-                )
-                else "pass"
-            )
-            if behavior.get("underlying_status", behavior.get("status")) != expected_status:
-                errors.append("behavior-check status does not match its recorded observations")
-    except (
-        CorpusError, ValidationError, ComparatorError, SelectionError,
-        ValueError, OSError, KeyError,
-    ) as exc:
-        errors.append(f"behavior-check cannot be reconciled: {exc}")
+        except (OSError, ValueError, KeyError) as exc:
+            errors.append(f"behavior-check cannot be re-run: {exc}")
+        else:
+            _compare_replay(errors, "behavior-check", recorded_behavior, fresh_behavior)
 
     try:
         reconcile_check = checks["reconcile"]
@@ -1755,42 +1773,26 @@ def _verify_observation_results(
     except (CorpusError, OSError, ValueError, KeyError) as exc:
         errors.append(f"reconcile cannot be verified: {exc}")
 
-    try:
-        frozen = checks["frozen-suite"]
-        if suite is not None and frozen.get("observations"):
-            actuals = _observations_map(frozen)
-            selected_traces = [
-                suite.trace(trace_id) for trace_id in frozen.get("selected") or []
-            ]
-            known = known_deviation_entries(
-                known_deviations_path,
-                all_traces=list(suite.traces),
-                boundary=suite.boundary,
-                behavior_ids=suite.behavior_ids,
+    recorded_frozen = checks.get("frozen-suite")
+    if recorded_frozen is not None:
+        try:
+            fresh_frozen = _frozen_check(
+                suite,
+                None,
+                source=source,
+                interpreter=contract.interpreter,
+                root=root,
+                run_root=_resolve(contract.run_root, root),
+                trace_ids=trace_ids,
+                behaviors=behaviors,
+                limit=limit,
+                known_deviations_path=known_deviations_path,
                 today=today,
             )
-            report = classify(
-                selected_traces,
-                {trace.id: actuals[trace.id] for trace in selected_traces},
-                suite.boundary.get("comparators") or [],
-                known_deviations=known,
-                pack=suite.manifest.get("pack"),
-                known_behaviors=suite.behavior_ids,
-                total_traces=len(suite.cases),
-            )
-            failures = sum(1 for item in report.results if item.klass == REGRESSION)
-            exceptions = sum(1 for item in report.results if item.klass == KNOWN_DEVIATION)
-            expected_status = (
-                "fail" if failures
-                else "pass_with_exception" if exceptions
-                else "pass"
-            )
-            if frozen.get("underlying_status", frozen.get("status")) != expected_status:
-                errors.append("frozen-suite status does not match its recorded observations")
-            if (frozen.get("summary") or {}).get("failures") != failures:
-                errors.append("frozen-suite failure count does not match its recorded observations")
-    except (SuiteError, ComparatorError, ClassificationError, DeviationError, KeyError, ValueError) as exc:
-        errors.append(f"frozen-suite cannot be verified: {exc}")
+        except (OSError, ValueError, KeyError) as exc:
+            errors.append(f"frozen-suite cannot be re-run: {exc}")
+        else:
+            _compare_replay(errors, "frozen-suite", recorded_frozen, fresh_frozen)
 
     mutation_check = checks.get("mutation-check")
     if contract.mutants:
