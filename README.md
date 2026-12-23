@@ -252,7 +252,7 @@ is changed.
 | `engine/acceptance.py` | Feature-kind acceptance policy (ordinary vs exception outcomes) |
 | `engine/exceptions.py` | Scoped, attributable, expiring check-waiver ledger |
 | `engine/protection.py` | Base→candidate CI protection for the oracle and approval records |
-| `engine/hostprotection.py` | Read-only GitHub host-protection audit and workflow check-name derivation |
+| `scripts/hostprotection.py` | Read-only GitHub host-protection audit and workflow check-name derivation |
 | `engine/mutation.py` | Declarative mutation runner with isolated mirrors and per-mutant bytecode cache cleanup; mutation score |
 | `mutations/` | Mutation definitions for the bundled seam |
 | `cli/bp.py` | The single `bp` CLI: `spec` + behavior commands |

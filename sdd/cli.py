@@ -103,7 +103,7 @@ def cmd_prompt(args) -> int:
     return 0
 
 
-def cmd_status(args) -> int:
+def cmd_status(args, *, acceptance_evaluator=None) -> int:
     today = date.fromisoformat(args.today) if args.today else None
     set_status(
         _root(args.root),
@@ -113,208 +113,22 @@ def cmd_status(args) -> int:
         evidence_path=args.evidence,
         exceptions_path=args.exceptions,
         today=today,
+        acceptance_evaluator=acceptance_evaluator,
     )
     return 0
 
 
-def cmd_gate(args) -> int:
-    from engine.acceptance import (
-        build_acceptance_record,
-        evaluate_acceptance,
-        evaluate_all_acceptance,
-        verify_acceptance_record,
-        write_acceptance_record,
-    )
-
-    try:
-        today = date.fromisoformat(args.today) if args.today else None
-    except ValueError as exc:
-        print(f"bp spec: error: --today: {exc}", file=sys.stderr)
-        return 2
-    if args.all:
-        if args.feature or args.evidence:
-            print(
-                "bp spec: error: --all cannot be combined with FEATURE or --evidence",
-                file=sys.stderr,
-            )
-            return 2
-        if args.record and args.verify_record:
-            print(
-                "bp spec: error: --record and --verify-record cannot be combined",
-                file=sys.stderr,
-            )
-            return 2
-        root = _root(args.root)
-        if args.verify_record:
-            record_path = Path(args.verify_record)
-            if not record_path.is_absolute():
-                record_path = root / record_path
-            try:
-                record = json.loads(record_path.read_text(encoding="utf-8"))
-                verification = verify_acceptance_record(
-                    record,
-                    root,
-                    evidence_dir=args.evidence_dir,
-                    exceptions_path=args.exceptions,
-                    record_path=record_path,
-                    today=today,
-                )
-            except (ArtifactError, CheckError, OSError, ValueError, json.JSONDecodeError) as exc:
-                print(f"bp spec: error: {exc}", file=sys.stderr)
-                return 2
-            if args.json:
-                sys.stdout.write(
-                    json.dumps(
-                        verification.to_dict(),
-                        ensure_ascii=False,
-                        indent=2,
-                        sort_keys=True,
-                    ) + "\n"
-                )
-            else:
-                print(
-                    f"acceptance record: "
-                    f"{'accepted (ordinary)' if verification.ordinary else 'accepted with exceptions' if verification.ok else 'rejected'}"
-                )
-                print(f"record id: {verification.record_id or '-'}")
-                print(f"issuer: {verification.issuer_kind or '-'}")
-                for error in verification.errors:
-                    print(f"error: {error}", file=sys.stderr)
-                print(
-                    "authority: local verification only; issuer identity and "
-                    "storage trust must be enforced by the repository host"
-                )
-            return 0 if verification.ok else 1
-        try:
-            report = evaluate_all_acceptance(
-                root,
-                evidence_dir=args.evidence_dir or "ledger/evidence",
-                exceptions_path=args.exceptions,
-                today=today,
-            )
-        except (ArtifactError, CheckError, ValueError) as exc:
-            print(f"bp spec: error: {exc}", file=sys.stderr)
-            return 2
-        if args.record:
-            record_path = Path(args.record)
-            if not record_path.is_absolute():
-                record_path = root / record_path
-            record = build_acceptance_record(
-                root,
-                report,
-                evidence_dir=args.evidence_dir or "ledger/evidence",
-                record_path=record_path,
-            )
-            write_acceptance_record(record, record_path)
-            try:
-                display = record_path.resolve().relative_to(root).as_posix()
-            except ValueError:
-                display = str(record_path)
-            report["acceptance_record"] = {
-                "path": display,
-                "record_id": record["record_id"],
-                "issuer_kind": record["issuer"]["kind"],
-            }
-        if args.json:
-            sys.stdout.write(
-                json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-            )
-        else:
-            summary = report["summary"]
-            print(
-                f"acceptance gate: {summary['features']} accepted feature(s), "
-                f"{summary['accepted']} accepted, "
-                f"{summary['accepted_with_exceptions']} accepted with exceptions, "
-                f"{summary['rejected']} rejected"
-            )
-            for item in report["features"]:
-                label = (
-                    "accepted (ordinary)" if item.get("ordinary")
-                    else "accepted with exceptions" if item.get("ok")
-                    else "rejected"
-                )
-                print(
-                    f"{item['feature']} [{item.get('kind', 'unknown')}]: {label} "
-                    f"(evidence={item.get('evidence_id') or '-'})"
-                )
-                for error in item.get("errors") or []:
-                    print(f"error: {item['feature']}: {error}", file=sys.stderr)
-                for check in item.get("checks") or []:
-                    if check.get("advisory") and check.get("status") == "review":
-                        print(
-                            f"warning: {item['feature']}: {check.get('name')} has "
-                            "mutation survivors requiring human review (advisory)",
-                            file=sys.stderr,
-                        )
-            print(f"evidence dir: {report['evidence_dir']}")
-            if report.get("acceptance_record"):
-                record = report["acceptance_record"]
-                print(
-                    f"acceptance record: {record['path']} "
-                    f"({record['record_id']}; issuer={record['issuer_kind']})"
-                )
-            print(f"authority: {report['authority']}")
-        return 0 if report["ok"] else 1
-    if not args.feature:
-        print("bp spec: error: pass FEATURE or --all", file=sys.stderr)
-        return 2
-    if args.evidence_dir:
+def cmd_gate(args, *, gate_handler=None) -> int:
+    if gate_handler is None:
         print(
-            "bp spec: error: --evidence-dir is only valid with --all",
+            "bp spec: error: acceptance gate is not configured; run `bp spec gate`",
             file=sys.stderr,
         )
         return 2
-    if args.record or args.verify_record:
-        print(
-            "bp spec: error: --record/--verify-record are only valid with --all",
-            file=sys.stderr,
-        )
-        return 2
-    try:
-        decision = evaluate_acceptance(
-            _root(args.root),
-            args.feature,
-            evidence_path=args.evidence,
-            exceptions_path=args.exceptions,
-            today=today,
-        )
-    except (ArtifactError, CheckError, ValueError) as exc:
-        print(f"bp spec: error: {exc}", file=sys.stderr)
-        return 2
-    if args.json:
-        sys.stdout.write(
-            json.dumps(decision.to_dict(), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-        )
-    else:
-        label = (
-            "accepted (ordinary)" if decision.ordinary
-            else "accepted with exceptions" if decision.ok
-            else "rejected"
-        )
-        print(f"{decision.feature} [{decision.kind}]: {label}")
-        if decision.exceptions:
-            for item in decision.exceptions:
-                print(
-                    f"exception {item.get('kind')}:{item.get('id')} "
-                    f"check={item.get('check') or '-'} "
-                    f"owner={item.get('owner') or '-'} "
-                    f"expires={item.get('expires') or '-'}"
-                )
-        for error in decision.errors:
-            print(f"error: {error}", file=sys.stderr)
-        for check in decision.checks:
-            if check.get("advisory") and check.get("status") == "review":
-                print(
-                    f"warning: {check.get('name')} has mutation survivors requiring "
-                    "human review (advisory)",
-                    file=sys.stderr,
-                )
-        print(f"policy: {decision.policy}")
-        print(f"authority: {decision.authority}")
-    return 0 if decision.ok else 1
+    return gate_handler(args)
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(*, gate_handler=None, acceptance_evaluator=None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bp spec",
         description="spec-driven development (use `bp spec <command>`)",
@@ -382,7 +196,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="authorized exception ledger YAML (default: ledger/exceptions.yaml)",
     )
     status.add_argument("--today", help="ISO date for exception/known-deviation expiry")
-    status.set_defaults(func=cmd_status)
+    status.set_defaults(
+        func=lambda args: cmd_status(args, acceptance_evaluator=acceptance_evaluator)
+    )
 
     gate = sub.add_parser(
         "gate",
@@ -416,12 +232,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     gate.add_argument("--today", help="ISO date for exception/known-deviation expiry")
     gate.add_argument("--json", action="store_true")
-    gate.set_defaults(func=cmd_gate)
+    gate.set_defaults(func=lambda args: cmd_gate(args, gate_handler=gate_handler))
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
+def main(
+    argv: list[str] | None = None,
+    *,
+    gate_handler=None,
+    acceptance_evaluator=None,
+) -> int:
+    parser = build_parser(
+        gate_handler=gate_handler,
+        acceptance_evaluator=acceptance_evaluator,
+    )
     args = parser.parse_args(argv)
     try:
         return args.func(args)

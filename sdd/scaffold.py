@@ -207,6 +207,7 @@ def set_status(
     evidence_path: str | Path | None = None,
     exceptions_path: str | Path | None = None,
     today: date | None = None,
+    acceptance_evaluator=None,
 ) -> Path:
     root = root.resolve()
     status = status.casefold()
@@ -259,10 +260,21 @@ def set_status(
                     f"refusing accepted: {report.errors} error(s); first: {first}"
                 )
             print(f"forced: accepted with {report.errors} error(s)")
+        elif acceptance_evaluator is None:
+            if not force:
+                spec.write_text(text, encoding="utf-8", newline="\n")
+                if roadmap_text is not None:
+                    roadmap.write_text(roadmap_text, encoding="utf-8", newline="\n")
+                raise ScaffoldError(
+                    "refusing accepted: no acceptance evaluator configured; "
+                    "pass acceptance_evaluator or run `bp spec status`"
+                )
+            print(
+                "forced: accepted without acceptance evaluator; "
+                "local override only, not trusted acceptance"
+            )
         else:
-            from engine.acceptance import evaluate_acceptance
-
-            decision = evaluate_acceptance(
+            decision = acceptance_evaluator(
                 root,
                 directory.name,
                 evidence_path=evidence_path,

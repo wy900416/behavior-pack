@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from cli.bp import main as bp_main
-from engine.hostprotection import (
+from scripts.hostprotection import (
     audit_state,
     required_checks_from_workflow,
 )

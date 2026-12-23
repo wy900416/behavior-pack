@@ -314,7 +314,12 @@ class DocsOnlyAcceptanceTest(unittest.TestCase):
             ["spec-check", "requirement-coverage"],
         )
         self.assertFalse(marker.exists())
-        set_status(self.root, "001-demo", "accepted")
+        set_status(
+            self.root,
+            "001-demo",
+            "accepted",
+            acceptance_evaluator=evaluate_acceptance,
+        )
         self.assertFalse(marker.exists())
         self.assertIn("status: accepted", (self.directory / "spec.md").read_text(encoding="utf-8"))
 
@@ -325,7 +330,21 @@ class DocsOnlyAcceptanceTest(unittest.TestCase):
             encoding="utf-8",
         )
         with self.assertRaises(ScaffoldError):
+            set_status(
+                self.root,
+                "001-demo",
+                "accepted",
+                acceptance_evaluator=evaluate_acceptance,
+            )
+
+    def test_set_status_accepted_requires_evaluator_when_not_forced(self):
+        with self.assertRaises(ScaffoldError) as ctx:
             set_status(self.root, "001-demo", "accepted")
+        self.assertIn("no acceptance evaluator", str(ctx.exception))
+        self.assertNotIn(
+            "status: accepted",
+            (self.directory / "spec.md").read_text(encoding="utf-8"),
+        )
 
 
 if __name__ == "__main__":
