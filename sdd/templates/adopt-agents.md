@@ -9,7 +9,8 @@ Before changing a covered seam:
 1. Run `bp spec next --root .`.
 2. If no matching covered feature exists, run `bp spec new`.
 3. Generate the current-stage prompt with `bp spec prompt`.
-4. Follow that prompt, then run its finish commands.
+4. Follow that prompt, then run its finish commands and `bp gate --root .` to
+   verify all accepted seams stay green.
 5. Never edit `tests/frozen/**`, an accepted corpus, or the known-deviation
    ledger to make a check pass.
 6. Give every behavior at least one discriminating trace whose expected

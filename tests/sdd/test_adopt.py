@@ -88,6 +88,8 @@ class AdoptTest(unittest.TestCase):
         self.assertIn("second happy path", agents)
         self.assertIn("discriminating trace", skill)
         self.assertIn("plausible naive implementation", skill)
+        self.assertIn("bp gate --root .", skill)
+        self.assertIn("bp gate --root .", agents)
         self.assertIn("discriminating trace", agent)
         self.assertIn("naive implementation it rules out", " ".join(agent.split()))
 

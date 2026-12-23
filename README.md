@@ -172,6 +172,7 @@ The full walkthrough, formats, and command reference are in
 | `bp accept` | Audit an old → new suite against a change scope |
 | `bp metrics` | Flaky / ambiguity / diff noise / human minutes / mutation score |
 | `bp obligations plan` | Experimental read-only mapping of Git diff paths to surfaces and required methods |
+| `bp gate [--base REF --head REF]` | Unified repository gate: `protect` + strict `spec check` + `check`, `reconcile`, and frozen suites across all accepted seams |
 | `bp protect --base REF --head REF` | CI guard for suite changes, deviation widening, and accepted scopes |
 | `python3 -m engine.check` | Advanced: explicit boundary/pack/corpus paths and trace filters |
 | `python3 -m engine.frozen run` | Run a frozen suite against an implementation; accepts trace/behavior filters |

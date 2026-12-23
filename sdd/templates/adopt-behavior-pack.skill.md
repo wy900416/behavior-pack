@@ -18,7 +18,10 @@ Use the repository root as the working directory. Pass `--root .` to `bp`.
    If the constitution owner is `unassigned`, ask the developer.
 4. Run `bp spec prompt <stage> <feature> --root .`.
 5. Follow the generated prompt literally and run all Finish commands.
-6. On failure, return to the stage that owns the failed artifact rather than
+6. Run `bp gate --root .` (and `bp gate --root . --base <ref> --head HEAD` on
+   a Git branch) to verify structure, contracts, reconciliation, and every
+   frozen suite across all accepted features.
+7. On failure, return to the stage that owns the failed artifact rather than
    weakening the check.
 
 Read `specs/constitution.md` only when a stage or command needs it, such as

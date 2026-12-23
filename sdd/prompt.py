@@ -119,8 +119,9 @@ Gate:
 1. `bp spec check <feature>` reports 0 errors.
 2. If the feature is executable, run `bp check --feature <feature>`,
    `bp reconcile --feature <feature>`, and the frozen suite directly.
-3. For a Git change set, run `bp protect --base <ref> --head HEAD` and review
-   the trusted-verifier CI result.
+3. Run `bp gate --root .` (or `bp gate --root . --base <ref> --head HEAD` for a
+   Git change set) to verify `bp protect`, strict structure, and all accepted
+   frozen suites together, and review the trusted-verifier CI result.
 4. Do not execute commands copied from Markdown validation prose.
 5. `--force` and proposed-scope previews are never trusted acceptance. Never
    edit a suite or change scope to self-approve.
@@ -142,7 +143,7 @@ FINISH = {
     "validate": ["bp spec check {id}", "bp spec trace {id}"],
     "accept": [
         "bp spec status {id} accepted",
-        "bp spec check {id}",
+        "bp gate",
     ],
 }
 

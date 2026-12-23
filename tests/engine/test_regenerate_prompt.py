@@ -28,6 +28,24 @@ class RegenerationPromptTest(unittest.TestCase):
         self.assertIn("repository root", prompt)
         self.assertIn("`git`: `\"present\"`", prompt)
         self.assertIn("en_US.UTF-8", prompt)
+        self.assertIn("upstream protocol: `cli`", prompt)
+
+    def test_http_stateful_downstream_prompt_describes_service_and_stores(self):
+        boundary = load_yaml(self.repo / "specs/systems/taskhub.boundary.yaml")
+        pack = load_yaml(self.repo / "specs/015-factory-gate-and-seam2/behaviors.yaml")
+        prompt = build_prompt(
+            boundary,
+            pack,
+            "specs/015-factory-gate-and-seam2/corpus.jsonl",
+        )
+        self.assertIn("upstream protocol: `http`", prompt)
+        self.assertIn("## Isolated mutable state (`mode: inside`)", prompt)
+        self.assertIn("`tasks_db`: `kind: sqlite`, workspace target `tasks.db`", prompt)
+        self.assertIn("## Downstream HTTP endpoints (`mode: outside`)", prompt)
+        self.assertIn("`webhook`: base URL in `$WEBHOOK_BASE_URL`", prompt)
+        self.assertIn("standalone HTTP service program", prompt)
+        self.assertIn("tests/frozen/taskhub.http@1", prompt)
+        self.assertNotIn("legacy/taskhub/taskhub.py", prompt)
 
     def test_cli_writes_a_file(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -13,6 +13,9 @@ import sys
 from pathlib import Path
 
 from engine.frozen.suite import slug
+from engine.http_runner import is_http_boundary
+from engine.replay import http_downstream_faces
+from engine.state import inside_stores
 from engine.validate import boundary_id, load_yaml
 
 
@@ -26,6 +29,9 @@ def build_prompt(boundary: dict, pack: dict, corpus_path: str) -> str:
     outcomes = list((boundary.get("outcomes") or {}).keys())
     env = boundary.get("env") or {}
     suite = slug(pack["pack"], pack["version"])
+    http_seam = is_http_boundary(boundary)
+    mutable_stores = inside_stores(boundary)
+    downstream_faces = http_downstream_faces(boundary)
 
     lines = [
         "# Regenerate an implementation from a behavior pack",
@@ -37,6 +43,7 @@ def build_prompt(boundary: dict, pack: dict, corpus_path: str) -> str:
         "## System",
         "",
         f"- boundary: `{boundary_id(boundary)}`",
+        f"- upstream protocol: `{'http' if http_seam else 'cli'}`",
         f"- upstream operations: {', '.join(f'`{c}`' for c in commands)}",
         f"- user observables: {', '.join(f'`{o}`' for o in observables)}",
         f"- outcome classes: {', '.join(f'`{o}`' for o in outcomes)}",
@@ -49,6 +56,30 @@ def build_prompt(boundary: dict, pack: dict, corpus_path: str) -> str:
     ]
     for key, value in env.items():
         lines.append(f"- `{key}`: `{json.dumps(value, ensure_ascii=False)}`")
+    if mutable_stores:
+        lines += [
+            "",
+            "## Isolated mutable state (`mode: inside`)",
+            "",
+            "Each trace runs in an isolated workspace with these stores materialized before",
+            "execution and inspected afterward:",
+            "",
+        ]
+        for store_name, decl in mutable_stores.items():
+            lines.append(
+                f"- `{store_name}`: `kind: {decl['kind']}`, workspace target `{decl['target']}`"
+            )
+    if downstream_faces:
+        lines += [
+            "",
+            "## Downstream HTTP endpoints (`mode: outside`)",
+            "",
+            "Each trace injects ephemeral localhost replay URLs via environment variables and",
+            "records all outbound HTTP requests:",
+            "",
+        ]
+        for face in downstream_faces:
+            lines.append(f"- `{face['name']}`: base URL in `${face['base_url_env']}`")
     lines += [
         "",
         "## Behaviors",
@@ -73,8 +104,19 @@ def build_prompt(boundary: dict, pack: dict, corpus_path: str) -> str:
         "",
         "## Deliverable",
         "",
-        "Write one standalone Python 3 program with the same command-line surface as the upstream",
-        "operations. Then run:",
+    ]
+    if http_seam:
+        lines += [
+            "Write one standalone HTTP service program exposing the declared upstream routes",
+            "on `127.0.0.1` (accepting `--port <PORT>` and/or reading `PORT` from the",
+            "environment). Then run:",
+        ]
+    else:
+        lines += [
+            "Write one standalone Python 3 program with the same command-line surface as the upstream",
+            "operations. Then run:",
+        ]
+    lines += [
         "",
         "```bash",
         f"python3 -m engine.frozen run tests/frozen/{suite} --source <your-file>",

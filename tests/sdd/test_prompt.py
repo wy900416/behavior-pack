@@ -79,6 +79,7 @@ class PromptTest(unittest.TestCase):
         self.assertIn("Requirement evidence: 1/1", prompt)
         self.assertIn("Open questions: none", prompt)
         self.assertIn("Behavior contract: absent", prompt)
+        self.assertIn("bp gate", prompt)
 
     def test_unknown_mode(self):
         with self.assertRaises(ArtifactError):
