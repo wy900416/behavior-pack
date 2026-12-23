@@ -411,6 +411,21 @@ def cmd_metrics(args) -> int:
     return 0
 
 
+def cmd_obligations(args) -> int:
+    """Plan verification obligations without executing their methods."""
+    from engine.obligations import plan_obligations, render
+
+    plan = plan_obligations(
+        _root(args),
+        base=args.base,
+        head=args.head,
+        policy_path=args.policy,
+        declaration_paths=args.declaration,
+    )
+    _write(render(plan, args.format), args.out, _root(args))
+    return 0 if plan["mapping"]["complete"] else 1
+
+
 def cmd_evidence(args) -> int:
     """Record or verify content-addressed verification evidence."""
     from engine.evidence import (
@@ -796,6 +811,42 @@ def _add_behavior_commands(sub) -> None:
     metrics.add_argument("--format", choices=["json", "markdown"], default="json")
     metrics.add_argument("--out")
     metrics.set_defaults(func=cmd_metrics)
+
+    obligations = sub.add_parser(
+        "obligations",
+        help="plan obligations for a Git change set without running verification methods",
+    )
+    obligations_sub = obligations.add_subparsers(
+        dest="obligations_command", required=True
+    )
+    obligation_plan = obligations_sub.add_parser(
+        "plan",
+        help="map changed paths to declared surfaces and required methods",
+    )
+    obligation_plan.add_argument(
+        "--root", default=".", help="repository root (default: current directory)"
+    )
+    obligation_plan.add_argument(
+        "--base", required=True, help="Git object at the base side of the change"
+    )
+    obligation_plan.add_argument(
+        "--head", default="HEAD", help="candidate Git object (default: HEAD)"
+    )
+    obligation_plan.add_argument(
+        "--policy", required=True, help="verification policy YAML supplied by the caller"
+    )
+    obligation_plan.add_argument(
+        "--declaration",
+        action="append",
+        required=True,
+        metavar="PATH",
+        help="candidate declaration path; repeat for more than one feature",
+    )
+    obligation_plan.add_argument(
+        "--format", choices=["json", "markdown"], default="json"
+    )
+    obligation_plan.add_argument("--out")
+    obligation_plan.set_defaults(func=cmd_obligations)
 
     evidence = sub.add_parser(
         "evidence",
