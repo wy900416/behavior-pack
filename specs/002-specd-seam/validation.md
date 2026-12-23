@@ -20,18 +20,18 @@ clock is real but confined to one normalized JSON field.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `bp check --feature 002-specd-seam` → clean check traces; frozen suite `@6` 25/25 |
-| FR-002 | `bp check --feature 002-specd-seam` → block lines match on stderr, exit 1 |
-| FR-003 | `bp check --feature 002-specd-seam` → exit 2 and `--allow-empty` exit 0 |
-| FR-004 | `bp check --feature 002-specd-seam` → sha256 line exact; `TR-0025` proves the same digest over a reordered fixture |
-| FR-005 | `bp check --feature 002-specd-seam` → slf/card outputs exact; `CHG-2`/`CHG-3`/`CHG-4` audit clean |
-| FR-006 | `bp check --feature 002-specd-seam` → render output exact |
-| FR-007 | `bp check --feature 002-specd-seam` → ok/stale/tampered/unusable exit codes match |
-| FR-008 | `bp check --feature 002-specd-seam` → generated_at normalized, rows sorted |
-| FR-009 | `bp check --feature 002-specd-seam` → digest/2 header and records exact |
-| FR-010 | `bp check --feature 002-specd-seam` → unchanged/changed exit codes and field labels |
-| FR-011 | `bp check --feature 002-specd-seam` → risks ordering exact |
-| FR-012 | `bp check --feature 002-specd-seam` → exit 2 and stderr exact |
+| FR-001 | `bp check --feature 002-specd-seam` → clean check traces; frozen suite `@6` 25/25; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-002 | `bp check --feature 002-specd-seam` → block lines match on stderr, exit 1; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-003 | `bp check --feature 002-specd-seam` → exit 2 and `--allow-empty` exit 0; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-004 | `bp check --feature 002-specd-seam` → sha256 line exact; `TR-0025` proves the same digest over a reordered fixture; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-005 | `bp check --feature 002-specd-seam` → slf/card outputs exact; `CHG-2`/`CHG-3`/`CHG-4` audit clean; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-006 | `bp check --feature 002-specd-seam` → render output exact; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-007 | `bp check --feature 002-specd-seam` → ok/stale/tampered/unusable exit codes match; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-008 | `bp check --feature 002-specd-seam` → generated_at normalized, rows sorted; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-009 | `bp check --feature 002-specd-seam` → digest/2 header and records exact; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-010 | `bp check --feature 002-specd-seam` → unchanged/changed exit codes and field labels; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-011 | `bp check --feature 002-specd-seam` → risks ordering exact; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
+| FR-012 | `bp check --feature 002-specd-seam` → exit 2 and stderr exact; `tests/engine/test_check.py::CheckCommandTest::test_end_to_end_against_specd` |
 
 ## Success criteria evidence
 

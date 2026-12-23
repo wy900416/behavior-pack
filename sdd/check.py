@@ -531,8 +531,20 @@ def _check_evidence(
     evidence: str,
     check: FeatureCheck,
     ast_cache: dict[Path, ast.Module | str] | None = None,
+    *,
+    requirement_id: str | None = None,
+    row_priority: str | None = None,
 ) -> None:
-    for reference in _test_references(evidence):
+    references = _test_references(evidence)
+    if not references and row_priority == "must":
+        label = requirement_id or "requirement"
+        check.add(
+            "error",
+            "sdd.validation.no_test_reference",
+            f"{where}: {label} cites no test symbol; "
+            "use tests/.../test_*.py::Class::test_method",
+        )
+    for reference in references:
         problem = _resolve_test_reference(root, reference, ast_cache=ast_cache)
         if problem:
             check.add("error", "sdd.validation.evidence_unresolved", f"{where}: {problem}")
@@ -612,7 +624,11 @@ def _check_validation(
     if not _at_least(feature, "implemented"):
         return
     _check_placeholders(where, body, check.issues, "sdd.validation.placeholder")
-    requirements = {row["id"] for row in declared_requirements(feature.spec_body)}
+    requirement_priorities = {
+        row["id"]: row["priority"].casefold()
+        for row in declared_requirements(feature.spec_body)
+    }
+    requirements = set(requirement_priorities)
     criteria = {row["id"] for row in declared_criteria(feature.spec_body)}
     rows = parse_requirement_evidence(body)
     seen_rows: set[str] = set()
@@ -632,7 +648,15 @@ def _check_validation(
         if not row["evidence"]:
             check.add("error", "sdd.validation.evidence", f"{where}: {rid} has no evidence")
         else:
-            _check_evidence(root, where, row["evidence"], check, ast_cache=ast_cache)
+            _check_evidence(
+                root,
+                where,
+                row["evidence"],
+                check,
+                ast_cache=ast_cache,
+                requirement_id=rid,
+                row_priority=requirement_priorities[rid],
+            )
         if contract:
             for behavior_id in contract.behaviors_for_requirement(rid):
                 behaviors.add(behavior_id)

@@ -186,7 +186,17 @@ updated: {DATE}
 """
 
 
-def validation(evidence: str = "unit test") -> str:
+TEST_DEMO = """\
+import unittest
+
+
+class DemoTest(unittest.TestCase):
+    def test_demo(self):
+        self.assertEqual(1 + 1, 2)
+"""
+
+
+def validation(evidence: str = "tests/test_demo.py::DemoTest::test_demo") -> str:
     return f"""\
 ---
 feature: 001-demo
@@ -251,6 +261,7 @@ def project(
     write(directory / "plan.md", plan())
     write(directory / "tasks.md", tasks())
     write(directory / "validation.md", validation())
+    write(root / "tests/test_demo.py", TEST_DEMO)
     if contract:
         write(root / "specs/systems/demo.boundary.yaml", BOUNDARY)
         write(directory / "behaviors.yaml", BEHAVIORS)

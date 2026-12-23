@@ -111,7 +111,7 @@ Behavior check.
 ## Evidence
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `bp check --feature {slug}` |
+| FR-001 | `bp check --feature {slug}`; `tests/test_demo.py::DemoTest::test_demo` |
 
 ## Success criteria evidence
 | Criterion | Evidence |
@@ -229,7 +229,7 @@ Behavior check.
 ## Evidence
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `bp check --feature 001-demo` |
+| FR-001 | `bp check --feature 001-demo`; `tests/test_demo.py::DemoTest::test_demo` |
 
 ## Success criteria evidence
 | Criterion | Evidence |

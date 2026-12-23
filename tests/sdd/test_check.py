@@ -312,13 +312,49 @@ class ValidationTest(unittest.TestCase):
 
     def test_missing_evidence_row(self):
         text = validation().replace(
-            "| FR-001 | unit test |",
-            "| FR-999 | unit test |",
+            "| FR-001 |",
+            "| FR-999 |",
         )
         (self.directory / "validation.md").write_text(text, encoding="utf-8")
         report = check_root(self.root)
         self.assertIn("sdd.validation.unknown_requirement", codes(report))
         self.assertIn("sdd.validation.unmapped", codes(report))
+
+    def test_must_requirement_requires_test_reference(self):
+        (self.directory / "validation.md").write_text(
+            validation(evidence="`bp check` -> TR-0001 clean"),
+            encoding="utf-8",
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.no_test_reference", codes(report))
+        messages = [issue.message for issue in report.features[0].issues]
+        self.assertTrue(
+            any("FR-001 cites no test symbol" in message for message in messages),
+            messages,
+        )
+
+    def test_should_requirement_allows_prose_evidence(self):
+        spec_path = self.directory / "spec.md"
+        spec_path.write_text(
+            spec_path.read_text(encoding="utf-8").replace("| must | US-001 |", "| should | US-001 |"),
+            encoding="utf-8",
+        )
+        (self.directory / "validation.md").write_text(
+            validation(evidence="`bp check` -> TR-0001 clean"),
+            encoding="utf-8",
+        )
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertNotIn("sdd.validation.no_test_reference", codes(report))
+
+    def test_unresolved_reference_does_not_also_emit_no_test_reference(self):
+        (self.directory / "validation.md").write_text(
+            validation(evidence="tests/test_demo.py::DemoTest::test_missing"),
+            encoding="utf-8",
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.evidence_unresolved", codes(report))
+        self.assertNotIn("sdd.validation.no_test_reference", codes(report))
 
     def test_missing_criterion_evidence(self):
         text = validation().replace("| SC-001 | unit test |", "| SC-001 |  |")
