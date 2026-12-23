@@ -117,18 +117,16 @@ failing stage.
 Gate:
 
 1. `bp spec check <feature>` reports 0 errors.
-2. `bp spec gate <feature>` evaluates the feature-kind policy.
-3. If the feature is executable, record fresh evidence with
-   `bp evidence record --feature <feature>`; it must cover the full corpus and
-   frozen suite and reconcile requirement coverage with the oracle.
-4. Docs-only features follow their structural/coverage policy and do not run
-   commands copied from Markdown validation prose.
-5. `--force`, proposed-scope previews, known deviations, and waivers are not
-   ordinary passes. Never edit a suite, change scope, or approval record to
-   self-approve.
+2. If the feature is executable, run `bp check --feature <feature>`,
+   `bp reconcile --feature <feature>`, and the frozen suite directly.
+3. For a Git change set, run `bp protect --base <ref> --head HEAD` and review
+   the trusted-verifier CI result.
+4. Do not execute commands copied from Markdown validation prose.
+5. `--force` and proposed-scope previews are never trusted acceptance. Never
+   edit a suite or change scope to self-approve.
 
-Only then accept the feature. A local `status: accepted` field is not merge or
-release authorization; host review and CI must enforce that.""",
+Only then mark the feature `accepted`. A local `status: accepted` field is not
+merge or release authorization; host review and CI must enforce that.""",
 }
 
 FINISH = {
@@ -143,7 +141,6 @@ FINISH = {
     ],
     "validate": ["bp spec check {id}", "bp spec trace {id}"],
     "accept": [
-        "bp spec gate {id}",
         "bp spec status {id} accepted",
         "bp spec check {id}",
     ],

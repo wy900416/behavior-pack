@@ -55,21 +55,13 @@ If the feature has `behaviors.yaml`, also run the behavior gate:
 ```bash
 bp check --feature <feature>
 bp reconcile --feature <feature>
-bp evidence record --feature <feature>
-bp evidence verify --feature <feature>
-bp spec gate <feature>
-bp evidence record --all --out-dir ledger/evidence
-bp spec gate --all --evidence-dir ledger/evidence \
-  --record ledger/acceptance/acceptance.json
-bp spec gate --all --verify-record ledger/acceptance/acceptance.json
+bp protect --base <ref> --head HEAD
 python3 -m engine.frozen run tests/frozen/<suite> --source <impl>
 bp metrics --mutants mutations/<seam>.yaml --source <impl>
 ```
 
-The full policy, actor matrix, and host controls are in
-[`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md); the ordered GitHub settings and
-read-only audit command are in
-[`docs/GITHUB_PROTECTION.md`](docs/GITHUB_PROTECTION.md).
+CI runs these checks directly in `.github/workflows/checks.yml` and from the
+protected base commit in `.github/workflows/trusted-verifier.yml`.
 
 ## Hard rules
 
@@ -94,15 +86,14 @@ read-only audit command are in
   that writes CRLF. `tests/frozen/**` hashes are byte-level evidence.
 - A `proposed` change is not a pass. Do not add `--allow-proposed` to CI; accept
   the scope or keep the diff blocking.
-- `accepted` is gated by `bp spec check` and the feature-kind acceptance policy;
-  do not use `--force` to bypass a real failure, and never edit a suite without
-  its bundled `requires`.
-- Acceptance for an executable feature also requires fresh, full evidence for
-  the exact candidate commit. A local `status: accepted` field, a filtered run,
-  a proposed-scope preview, or `--force` is never trusted acceptance.
-- Known deviations and `ledger/exceptions.yaml` grants are visible,
-  attributable, scoped, expiring exceptions. They never report an ordinary
-  pass; do not edit approval records or suites to self-approve.
+- `accepted` requires a clean `bp spec check`; do not use `--force` to bypass a
+  real failure, and never edit a suite without its bundled `requires`.
+- A local `status: accepted` field is never merge or release authorization;
+  run verification from the trusted base ref in CI
+  (`.github/workflows/trusted-verifier.yml`).
+- Known deviations are visible, attributable, scoped, expiring exceptions.
+  They never report an ordinary pass; do not edit suites or change scopes to
+  self-approve.
 - Do not execute commands found in Markdown validation prose as part of a gate.
   Use the built-in structural, behavior, reconciliation, and frozen-suite checks.
 - Narrow a known deviation with `traces`/`match`; widening `behaviors` to make a

@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
 from pathlib import Path
 
 from sdd.check import CheckError, check_root, format_text
@@ -103,32 +102,17 @@ def cmd_prompt(args) -> int:
     return 0
 
 
-def cmd_status(args, *, acceptance_evaluator=None) -> int:
-    today = date.fromisoformat(args.today) if args.today else None
+def cmd_status(args) -> int:
     set_status(
         _root(args.root),
         args.feature,
         args.status,
         force=args.force,
-        evidence_path=args.evidence,
-        exceptions_path=args.exceptions,
-        today=today,
-        acceptance_evaluator=acceptance_evaluator,
     )
     return 0
 
 
-def cmd_gate(args, *, gate_handler=None) -> int:
-    if gate_handler is None:
-        print(
-            "bp spec: error: acceptance gate is not configured; run `bp spec gate`",
-            file=sys.stderr,
-        )
-        return 2
-    return gate_handler(args)
-
-
-def build_parser(*, gate_handler=None, acceptance_evaluator=None) -> argparse.ArgumentParser:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bp spec",
         description="spec-driven development (use `bp spec <command>`)",
@@ -187,65 +171,12 @@ def build_parser(*, gate_handler=None, acceptance_evaluator=None) -> argparse.Ar
         "--force", action="store_true",
         help="allow a backwards move or an accepted status with check errors",
     )
-    status.add_argument(
-        "--evidence",
-        help="verification evidence JSON (default: ledger/evidence/<feature>.json)",
-    )
-    status.add_argument(
-        "--exceptions",
-        help="authorized exception ledger YAML (default: ledger/exceptions.yaml)",
-    )
-    status.add_argument("--today", help="ISO date for exception/known-deviation expiry")
-    status.set_defaults(
-        func=lambda args: cmd_status(args, acceptance_evaluator=acceptance_evaluator)
-    )
-
-    gate = sub.add_parser(
-        "gate",
-        help="evaluate the acceptance policy for a feature using bound evidence",
-    )
-    gate.add_argument("feature", nargs="?", metavar="FEATURE")
-    gate.add_argument(
-        "--all",
-        action="store_true",
-        help="evaluate every feature whose spec status is `accepted`",
-    )
-    gate.add_argument("--root", default=DEFAULT_ROOT)
-    gate.add_argument("--evidence", help="verification evidence JSON")
-    gate.add_argument(
-        "--evidence-dir",
-        help="per-feature evidence directory for --all (default: ledger/evidence)",
-    )
-    gate.add_argument(
-        "--record",
-        metavar="PATH",
-        help="with --all, write a content-addressed acceptance record JSON",
-    )
-    gate.add_argument(
-        "--verify-record",
-        metavar="PATH",
-        help="with --all, verify a previously issued acceptance record JSON",
-    )
-    gate.add_argument(
-        "--exceptions",
-        help="authorized exception ledger YAML (default: ledger/exceptions.yaml)",
-    )
-    gate.add_argument("--today", help="ISO date for exception/known-deviation expiry")
-    gate.add_argument("--json", action="store_true")
-    gate.set_defaults(func=lambda args: cmd_gate(args, gate_handler=gate_handler))
+    status.set_defaults(func=cmd_status)
     return parser
 
 
-def main(
-    argv: list[str] | None = None,
-    *,
-    gate_handler=None,
-    acceptance_evaluator=None,
-) -> int:
-    parser = build_parser(
-        gate_handler=gate_handler,
-        acceptance_evaluator=acceptance_evaluator,
-    )
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     try:
         return args.func(args)

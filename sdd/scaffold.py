@@ -204,10 +204,6 @@ def set_status(
     feature_id: str,
     status: str,
     force: bool = False,
-    evidence_path: str | Path | None = None,
-    exceptions_path: str | Path | None = None,
-    today: date | None = None,
-    acceptance_evaluator=None,
 ) -> Path:
     root = root.resolve()
     status = status.casefold()
@@ -260,54 +256,6 @@ def set_status(
                     f"refusing accepted: {report.errors} error(s); first: {first}"
                 )
             print(f"forced: accepted with {report.errors} error(s)")
-        elif acceptance_evaluator is None:
-            if not force:
-                spec.write_text(text, encoding="utf-8", newline="\n")
-                if roadmap_text is not None:
-                    roadmap.write_text(roadmap_text, encoding="utf-8", newline="\n")
-                raise ScaffoldError(
-                    "refusing accepted: no acceptance evaluator configured; "
-                    "pass acceptance_evaluator or run `bp spec status`"
-                )
-            print(
-                "forced: accepted without acceptance evaluator; "
-                "local override only, not trusted acceptance"
-            )
-        else:
-            decision = acceptance_evaluator(
-                root,
-                directory.name,
-                evidence_path=evidence_path,
-                exceptions_path=exceptions_path,
-                today=today,
-            )
-            if not decision.ok:
-                if not force:
-                    spec.write_text(text, encoding="utf-8", newline="\n")
-                    if roadmap_text is not None:
-                        roadmap.write_text(roadmap_text, encoding="utf-8", newline="\n")
-                    first = decision.errors[0] if decision.errors else "acceptance gate failed"
-                    raise ScaffoldError(
-                        f"refusing accepted: {len(decision.errors)} acceptance error(s); "
-                        f"first: {first}"
-                    )
-                print(
-                    f"forced: accepted with {len(decision.errors)} acceptance error(s); "
-                    "local override only, not trusted acceptance"
-                )
-            elif decision.ordinary:
-                print(
-                    f"accepted: ordinary verification pass "
-                    f"(evidence {decision.evidence_id})"
-                )
-            else:
-                ids = ", ".join(
-                    str(item.get("id") or "?") for item in decision.exceptions
-                ) or "authorized waiver"
-                print(
-                    f"accepted with exceptions: {ids} "
-                    f"(evidence {decision.evidence_id}; not an ordinary pass)"
-                )
     print(f"{directory.name}: status -> {status}")
     return directory
 

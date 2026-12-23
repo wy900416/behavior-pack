@@ -66,8 +66,6 @@ jobs:
         run: |
           set -euo pipefail
           candidate="$GITHUB_WORKSPACE/candidate"
-          evidence_dir="$RUNNER_TEMP/trusted-evidence"
-          mkdir -p "$evidence_dir"
 
           python -m cli protect \
             --root "$candidate" \
@@ -76,12 +74,6 @@ jobs:
           python -m cli spec check --root "$candidate"
           python -m cli check --root "$candidate" --feature 002-specd-seam
           python -m cli reconcile --root "$candidate" --feature 002-specd-seam
-          python -m cli evidence record \
-            --root "$candidate" \
-            --all \
-            --out-dir "$evidence_dir"
-          python -m cli spec gate \
-            --root "$candidate" \
-            --all \
-            --evidence-dir "$evidence_dir" \
-            --json
+          python -m engine.frozen run \
+            "$candidate/tests/frozen/specd.cli@6" \
+            --source "$candidate/legacy/specd/specd.py"

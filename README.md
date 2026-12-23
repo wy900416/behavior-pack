@@ -162,19 +162,16 @@ The full walkthrough, formats, and command reference are in
 | `bp spec trace [feature]` | FR → story/task/BEH/TR matrix and gaps |
 | `bp spec next` | Next stage for each unfinished feature |
 | `bp spec prompt <stage> <feature>` | Brief stage prompt; `--full` embeds the constitution and artifacts |
-| `bp spec gate <feature>` / `--all --evidence-dir DIR [--record PATH]` | Evaluate the accepted set and emit or verify a content-addressed acceptance record (`--verify-record PATH`) |
 | `bp check [--feature] [--trace ID] [--behavior ID] [--limit N]` | Run boundary + behaviors + corpus against the source; filters shorten execution, not validation |
 | `bp reconcile [--feature]` | Compare declared commands/outcomes/behaviors/stores with the source and corpus |
-| `bp evidence record [--feature]` / `--all --out-dir DIR` | Record full bound evidence for one feature or every accepted feature |
-| `bp evidence verify [--feature] [--evidence PATH]` | Recompute input identity and reject stale, filtered, or edited evidence |
 | `bp freeze [--feature]` | Freeze the current contract into `tests/frozen/` |
 | `bp discover [--feature] --source PATH` | Emit the brownfield discovery prompt for an existing implementation |
 | `bp diff --impl a=... --impl b=...` | Pairwise divergence / ambiguity |
 | `bp regen` | Pack-only regeneration prompt |
 | `bp accept` | Audit an old → new suite against a change scope |
 | `bp metrics` | Flaky / ambiguity / diff noise / human minutes / mutation score |
-| `bp protect --base REF --head REF` | CI guard for suite changes, deviation widening, accepted scopes, and approval records |
-| `bp hostcheck [--repo OWNER/REPO] [--state PATH]` | Read-only audit of GitHub rulesets, CODEOWNERS review, Actions permissions, and release environment protection |
+| `bp obligations plan` | Experimental read-only mapping of Git diff paths to surfaces and required methods |
+| `bp protect --base REF --head REF` | CI guard for suite changes, deviation widening, and accepted scopes |
 | `python3 -m engine.check` | Advanced: explicit boundary/pack/corpus paths and trace filters |
 | `python3 -m engine.frozen run` | Run a frozen suite against an implementation; accepts trace/behavior filters |
 | `python3 -m engine.reconcile` | Advanced: explicit reconcile inputs |
@@ -248,11 +245,8 @@ is changed.
 | `engine/frozen/` | Generate, load, run, and audit content-addressed suites |
 | `engine/regenerate/` | Pairwise ambiguity measurement and a pack-only prompt |
 | `engine/known.py` | Known-deviation ledger, narrowing, and expiry review |
-| `engine/evidence.py` | Content-addressed verification evidence and freshness verification |
-| `engine/acceptance.py` | Feature-kind acceptance policy (ordinary vs exception outcomes) |
-| `engine/exceptions.py` | Scoped, attributable, expiring check-waiver ledger |
-| `engine/protection.py` | Base→candidate CI protection for the oracle and approval records |
-| `scripts/hostprotection.py` | Read-only GitHub host-protection audit and workflow check-name derivation |
+| `engine/obligations.py` | Experimental read-only obligation planner over Git diffs |
+| `engine/protection.py` | Base→candidate CI protection for suites and known deviations |
 | `engine/mutation.py` | Declarative mutation runner with isolated mirrors and per-mutant bytecode cache cleanup; mutation score |
 | `mutations/` | Mutation definitions for the bundled seam |
 | `cli/bp.py` | The single `bp` CLI: `spec` + behavior commands |
@@ -272,40 +266,16 @@ is changed.
 - **P3 CLI** available: `bp check|reconcile|diff|regen|accept|metrics`.
 - **P4 SDD** merged into the feature directory: behaviors link requirements
   directly; validation is evidence only; one `bp` entry point.
-- **Trusted acceptance (B-070–B-074)** — `docs/ACCEPTANCE.md` defines the four
-  decision layers and trust boundary; `bp evidence record|verify` binds checks
-  to exact candidate inputs; `bp spec status ... accepted` gates executable
-  features on fresh full evidence and reconciles requirement coverage with the
-  frozen oracle; overrides and waivers never become ordinary passes;
-  `bp protect` + CODEOWNERS + CI protect suites and approval records. The
-  governance feature is accepted at `specs/003-acceptance-policy/`.
-- **GitHub host protection (B-075)** — `docs/GITHUB_PROTECTION.md` gives exact
-  UI/API setup, ordering, rollback, and troubleshooting for rulesets, required
-  matrix checks, CODEOWNERS review, read-only Actions tokens, and the protected
-  `release` environment. `bp hostcheck` verifies the live or captured host
-  state read-only. The governance feature is accepted at
-  `specs/004-github-host-protection/`.
-- **Continuous acceptance (B-076)** — `bp evidence record --all` writes
-  per-feature evidence for every accepted feature into an identity-excluded
-  directory, and `bp spec gate --all` applies the docs-only/executable policy
-  to that whole accepted set. CI no longer hard-codes feature IDs; accepted
-  governance feature: `specs/005-continuous-acceptance-ci/`.
-- **Acceptance records (B-077)** — `bp spec gate --all --record PATH` emits a
-  deterministic `behavior-pack.acceptance-record/v1` attestation tying the
-  accepted set to candidate identity and evidence IDs;
-  `--verify-record PATH` rejects tampered, stale, or disagrees-with-fresh-gate
-  records. CI issues, verifies, and uploads the record while host review
-  remains authoritative. Accepted governance feature:
-  `specs/006-acceptance-records/`.
+- **Clean v2 baseline** — the v1 acceptance governance layer
+  (`evidence.py`, `acceptance.py`, `exceptions.py`, `hostprotection.py`, and
+  governance specs `003`–`006`, `008`) has been removed in favor of direct
+  deterministic checks, `bp protect`, the dual-checkout
+  `.github/workflows/trusted-verifier.yml` workflow, and the experimental
+  `bp obligations plan` planner.
 - **Configurable runners (B-078)** — `runner.yaml` can declare an interpreter
   argv prefix and explicit top-level commands for non-Python CLI seams; check,
-  reconcile, frozen suite, evidence, and acceptance share the same runner.
-  Accepted governance feature: `specs/007-configurable-runners/`.
-- **Mutation evidence (B-079)** — a feature can declare `mutants` in
-  `runner.yaml`; evidence binds mutation score and survivor IDs as an advisory
-  `mutation-check`, and acceptance records retain it. Survivors require human
-  review but remain advisory, not an automatic gate. Accepted governance
-  feature: `specs/008-mutation-evidence/`.
+  reconcile, and frozen suite share the same runner. Feature record:
+  `specs/007-configurable-runners/`.
 - **Mutation cache isolation (B-081)** — the mutation runner restores each
   target and purges generated `__pycache__`/`.pyc`/`.pyo` caches from the
   isolated mirror after every mutant, for every runner, while preserving

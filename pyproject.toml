@@ -17,7 +17,7 @@ bp = "cli.bp:main"
 include-package-data = true
 
 [tool.setuptools.packages.find]
-include = ["cli*", "engine*", "sdd*", "scripts*"]
+include = ["cli*", "engine*", "sdd*"]
 
 [tool.setuptools.package-data]
 sdd = ["templates/*.md"]

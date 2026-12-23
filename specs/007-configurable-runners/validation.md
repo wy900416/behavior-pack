@@ -15,24 +15,23 @@ end-to-end non-Python behavior is verified by unit/CLI tests.
 | Requirement | Evidence |
 |---|---|
 | FR-001 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_contract_loads_interpreter_and_explicit_commands`; `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_invalid_interpreter_and_commands_are_contract_errors` |
-| FR-002 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_check_reconcile_evidence_and_gate_use_configured_runner`; `tests/engine/test_runner.py::RunnerHardeningTest::test_explicit_command_prefix_runs_non_python_style_source` |
+| FR-002 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_check_and_reconcile_use_configured_runner`; `tests/engine/test_runner.py::RunnerHardeningTest::test_explicit_command_prefix_runs_non_python_style_source` |
 | FR-003 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_non_python_reconcile_requires_explicit_commands` |
-| FR-004 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_runner_metadata_change_invalidates_evidence`; `engine/evidence.py` |
+| FR-004 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_contract_loads_interpreter_and_explicit_commands`; `sdd/workspace.py` |
 | FR-005 | `README.md` runner/limitations sections; `docs/WORKFLOW.md` runner section; `tests/sdd/test_discover.py::DiscoverPromptTest::test_prompt_describes_brownfield_discovery_and_gates` |
 
 ## Success criteria evidence
 
 | Criterion | Evidence |
 |---|---|
-| SC-001 | `test_check_reconcile_evidence_and_gate_use_configured_runner` runs a non-`.py` source with explicit interpreter and commands through check, reconcile, evidence, and gate |
+| SC-001 | `test_check_and_reconcile_use_configured_runner` runs a non-`.py` source with explicit interpreter and commands through check and reconcile |
 | SC-002 | `test_non_python_reconcile_requires_explicit_commands` and `test_invalid_interpreter_and_commands_are_contract_errors` cover missing/malformed metadata |
-| SC-003 | `tests/engine/test_runner.py` checks prefix/direct execution, and `test_runner_metadata_change_invalidates_evidence` checks stale evidence |
+| SC-003 | `tests/engine/test_runner.py` checks prefix/direct execution; v1 evidence invalidation removed with v1 governance |
 
 ## Commands
 
 ```bash
 bp spec check 007-configurable-runners
-bp spec gate 007-configurable-runners --json
 python3 -m unittest tests.engine.test_runner tests.engine.test_nonpython_runner
 ```
 
