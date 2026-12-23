@@ -1,0 +1,8 @@
+change: CHG-7
+pack: taskhub/http@1
+boundary: taskhub@1
+behaviors: [BEH-TASKHUB-001, BEH-TASKHUB-002, BEH-TASKHUB-003, BEH-TASKHUB-004, BEH-TASKHUB-005, BEH-TASKHUB-006]
+reason: introduce second worked HTTP + SQLite + downstream-webhook seam (taskhub/http@1)
+owner: yukun-wang
+status: accepted
+declared_at: 2026-12-23
