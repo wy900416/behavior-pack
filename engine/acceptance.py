@@ -233,7 +233,6 @@ def _compact_decision(decision: AcceptanceDecision) -> dict:
         {
             "name": check.get("name"),
             "required": bool(check.get("required")),
-            "advisory": bool(check.get("advisory")),
             "status": check.get("status"),
             "underlying_status": check.get("underlying_status"),
             "exit_code": check.get("exit_code"),

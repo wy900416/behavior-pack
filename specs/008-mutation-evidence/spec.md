@@ -9,6 +9,11 @@ updated: 2026-12-16
 ---
 # Feature: Bind mutation evidence to verification and acceptance
 
+> **Status note (2026-12-23):** Decoupled under Verification v2 Slice 5.
+> Mutation checks are no longer executed or bound inside `evidence.py` or
+> `acceptance.json`. Mutation testing remains available as an independent
+> diagnostic through `bp metrics --mutants`.
+
 ## Why
 
 The project treats mutation score as advisory evidence of oracle strength, not

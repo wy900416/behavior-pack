@@ -8,13 +8,14 @@ the exact candidate content and the exact inputs used to produce it:
   implementation source, fixtures, suite manifest/files/requires, change scope,
   and known-deviation ledger;
 * the runner version and environment identity;
-* selected cases, raw observations, check results, and any exceptions.
+* selected cases, check summaries/violations, and any exceptions (raw
+  stdout/stderr observations are intentionally omitted; verification always
+  re-runs the implementation to reproduce status, summary, and violations).
 
-Verification recomputes the identity and re-checks recorded observations
-against the current inputs. Changing code, a fixture, a comparator, the
-contract, corpus, suite, runner, or environment makes old evidence inapplicable.
-A filtered run is recorded as such and can never stand in for required full
-coverage.
+Verification recomputes the identity and re-runs the checks against the current
+inputs. Changing code, a fixture, a comparator, the contract, corpus, suite,
+runner, or environment makes old evidence inapplicable. A filtered run is
+recorded as such and can never stand in for required full coverage.
 """
 
 from __future__ import annotations
@@ -62,7 +63,6 @@ from engine.frozen.suite import (
     sha256_text,
 )
 from engine.known import DeviationError, load_deviations
-from engine.mutation import MutationError, load_mutations, run_mutations
 from engine.reconcile import reconcile, scan_cli_commands_file
 from engine.runner import RUNNER_VERSION, RunnerError, build_env, is_python_runner
 from engine.selection import SelectionError, select_traces
@@ -81,7 +81,7 @@ from sdd.model import (
 from sdd.trace import trace_feature
 from sdd.workspace import Contract, load_contract, resolve_feature, requirements
 
-EVIDENCE_SCHEMA = "behavior-pack.evidence/v1"
+EVIDENCE_SCHEMA = "behavior-pack.evidence/v2"
 EXECUTABLE_REQUIRED_CHECKS = (
     "spec-check",
     "requirement-coverage",
@@ -422,7 +422,6 @@ def _input_snapshot(
         "change": None,
         "known_deviations": None,
         "exceptions": None,
-        "mutants": None,
     }
 
     if change_path:
@@ -466,16 +465,6 @@ def _input_snapshot(
     snapshot["corpus"] = _file_ref(corpus_path, root) if corpus_path and corpus_path.is_file() else None
     snapshot["runner"] = _file_ref(runner_path, root) if runner_path and runner_path.is_file() else None
     snapshot["source"] = _file_ref(source, root) if source and source.is_file() else None
-    if contract.mutants:
-        mutants_path = _resolve(contract.mutants, root)
-        if mutants_path.is_file():
-            snapshot["mutants"] = _file_ref(mutants_path, root)
-        else:
-            snapshot["mutants"] = {
-                "path": _relative(mutants_path, root),
-                "sha256": None,
-                "missing": True,
-            }
 
     if boundary_path and boundary_path.is_file() and corpus_path and corpus_path.is_file():
         boundary = load_yaml(boundary_path)
@@ -843,14 +832,6 @@ def _behavior_check(
         errors.append(f"{summary['regression']} behavioral regression(s)")
     if unapproved and not allow_proposed:
         errors.append("declared change is not covered by an accepted change scope")
-    observations = [
-        {
-            "trace": trace.id,
-            "behavior": trace.behavior,
-            "actual": outcome.actuals[trace.id],
-        }
-        for trace in outcome.traces
-    ]
     return {
         "name": "behavior-check",
         "required": True,
@@ -862,7 +843,6 @@ def _behavior_check(
         "selected": [trace.id for trace in outcome.traces],
         "total": len(outcome.all_traces),
         "preview": preview,
-        "observations": observations,
         "exceptions": [
             {
                 "kind": "known-deviation",
@@ -1043,16 +1023,6 @@ def _frozen_check(
         if item.klass == KNOWN_DEVIATION and item.known_deviation
     ]
     status = "fail" if failures else "pass_with_exception" if exceptions else "pass"
-    observations = [
-        {
-            "trace": trace_id,
-            "behavior": next(
-                case.behavior for case in suite.cases if case.trace == trace_id
-            ),
-            "actual": result.actuals[trace_id],
-        }
-        for trace_id in result.selected
-    ]
     return {
         "name": "frozen-suite",
         "required": True,
@@ -1072,115 +1042,7 @@ def _frozen_check(
         "violations": violations,
         "selected": list(result.selected),
         "total": result.total_cases,
-        "observations": observations,
         "exceptions": exceptions,
-    }
-
-
-def _mutation_check(
-    contract: Contract,
-    source: Path | None,
-    suite: Suite | None,
-    *,
-    root: Path,
-    run_root: Path,
-    interpreter: Sequence[str] | None,
-) -> dict | None:
-    if not contract.mutants:
-        return None
-    if source is None or not source.is_file():
-        return {
-            "name": "mutation-check",
-            "required": False,
-            "advisory": True,
-            "status": "fail",
-            "exit_code": 2,
-            "summary": {"error": "missing runner"},
-            "errors": ["missing runner: configure `source` in runner.yaml or pass --source"],
-            "survivors": [],
-            "results": [],
-        }
-    mutants_path = _resolve(contract.mutants, root)
-    if not mutants_path.is_file():
-        return {
-            "name": "mutation-check",
-            "required": False,
-            "advisory": True,
-            "status": "fail",
-            "exit_code": 2,
-            "summary": {"error": "missing mutations file"},
-            "errors": [f"missing mutation file: {contract.mutants}"],
-            "survivors": [],
-            "results": [],
-        }
-    if suite is None:
-        return {
-            "name": "mutation-check",
-            "required": False,
-            "advisory": True,
-            "status": "fail",
-            "exit_code": 2,
-            "summary": {"error": "missing suite"},
-            "errors": ["mutation check needs a frozen behavior suite"],
-            "survivors": [],
-            "results": [],
-        }
-    execution_root = None if suite.requires else run_root
-    try:
-        mutations = load_mutations(mutants_path)
-        data = run_mutations(
-            source,
-            suite,
-            mutations,
-            root=execution_root,
-            project_root=root,
-            interpreter=interpreter,
-        )
-    except (
-        MutationError, SuiteError, RunnerError, ComparatorError,
-        OSError, ValueError,
-    ) as exc:
-        return {
-            "name": "mutation-check",
-            "required": False,
-            "advisory": True,
-            "status": "fail",
-            "exit_code": 2,
-            "summary": {"error": str(exc)},
-            "errors": [str(exc)],
-            "survivors": [],
-            "results": [],
-        }
-    survivors = [
-        result["id"]
-        for result in data.get("results") or []
-        if not result.get("killed")
-    ]
-    return {
-        "name": "mutation-check",
-        "required": False,
-        "advisory": True,
-        "status": "pass" if not survivors else "review",
-        "exit_code": 0,
-        "summary": {
-            "suite": data.get("suite"),
-            "total": data.get("total", 0),
-            "killed": data.get("killed", 0),
-            "survived": data.get("survived", 0),
-            "mutation_score": data.get("mutation_score", 0.0),
-            "review_required": bool(survivors),
-        },
-        "errors": [],
-        "survivors": survivors,
-        "results": [
-            {
-                "id": result.get("id"),
-                "killed": bool(result.get("killed")),
-                "failing": list(result.get("failing") or []),
-                "error": result.get("error"),
-            }
-            for result in data.get("results") or []
-        ],
     }
 
 
@@ -1406,7 +1268,6 @@ def collect_evidence(
     source: Path | None = None
     interpreter: list[str] | None = None
     implementation_commands: list[str] | None = None
-    mutants: str | None = None
     run_root = root
     change_file = _resolve(change_path, root) if change_path else None
     kd_path = (
@@ -1467,7 +1328,6 @@ def collect_evidence(
         source = _resolve(contract.source, root) if contract.source else None
         interpreter = contract.interpreter
         implementation_commands = contract.implementation_commands
-        mutants = contract.mutants
 
         checks.append(_coverage_check(feature, contract, kind))
         checks.append(_oracle_reconciliation(
@@ -1509,16 +1369,6 @@ def collect_evidence(
             known_deviations_path=kd_file,
             today=day,
         ))
-        mutation_check = _mutation_check(
-            contract,
-            source,
-            suite,
-            root=root,
-            run_root=run_root,
-            interpreter=interpreter,
-        )
-        if mutation_check is not None:
-            checks.append(mutation_check)
 
     grants = _load_optional_exceptions(exception_file)
     exceptions: list[dict] = []
@@ -1566,12 +1416,6 @@ def collect_evidence(
         )
     if any(check.get("preview") for check in checks):
         errors.append("proposed-scope preview is not acceptance evidence")
-    mutation = by_name.get("mutation-check")
-    if mutation and mutation.get("status") == "fail":
-        errors.extend(
-            f"mutation-check: {error}"
-            for error in mutation.get("errors") or ["failed"]
-        )
 
     deduped: list[dict] = []
     seen_exceptions: set[tuple] = set()
@@ -1603,26 +1447,12 @@ def collect_evidence(
         result_status = "preview"
     else:
         result_status = "fail"
-    review_required = any(
-        check.get("advisory") and check.get("status") == "review"
-        for check in checks
-    )
-    advisory = [
-        {
-            "name": check.get("name"),
-            "status": check.get("status"),
-            "summary": check.get("summary") if isinstance(check.get("summary"), dict) else {},
-        }
-        for check in checks
-        if check.get("advisory")
-    ]
 
     runner_snapshot = {
         "version": RUNNER_VERSION,
         "source": inputs.get("source"),
         "interpreter": interpreter,
         "implementation_commands": implementation_commands,
-        "mutants": mutants,
         "run_root": _relative(run_root, root) if kind == "executable" else None,
         "config": inputs.get("runner"),
     }
@@ -1641,21 +1471,11 @@ def collect_evidence(
             "status": result_status,
             "ordinary": ordinary,
             "acceptance_eligible": eligible,
-            "review_required": review_required,
-            "advisory": advisory,
             "errors": errors,
         },
     }
     record["evidence_id"] = _record_id(record)
     return record
-
-
-def _observations_map(check: dict) -> dict[str, dict]:
-    return {
-        item["trace"]: item["actual"]
-        for item in check.get("observations") or []
-        if isinstance(item, dict) and item.get("trace") and "actual" in item
-    }
 
 
 def _compare_replay(
@@ -1664,23 +1484,32 @@ def _compare_replay(
     recorded: dict,
     fresh: dict,
 ) -> None:
-    """Require a fresh run to reproduce the recorded observations and status.
+    """Require a fresh run to reproduce the recorded status, summary, and violations.
 
-    Recorded observations are untrusted data: `ledger/evidence/*.json` is an
-    agent-writable file, so verification must re-run the implementation instead
-    of replaying a JSON someone else wrote.
+    Evidence files are untrusted JSON: raw observations are omitted, and
+    verification always re-runs the implementation to confirm the claim.
     """
-    recorded_actuals = _observations_map(recorded)
-    fresh_actuals = _observations_map(fresh)
-    if fresh_actuals != recorded_actuals:
-        errors.append(
-            f"{name} observations do not reproduce from the current implementation"
-        )
     recorded_status = recorded.get("underlying_status", recorded.get("status"))
     fresh_status = fresh.get("underlying_status", fresh.get("status"))
     if recorded_status != fresh_status:
         errors.append(
             f"{name} status does not match a fresh run of the current implementation"
+        )
+    if recorded.get("exit_code") != fresh.get("exit_code"):
+        errors.append(
+            f"{name} exit_code does not match a fresh run of the current implementation"
+        )
+    if recorded.get("summary") != fresh.get("summary"):
+        errors.append(
+            f"{name} summary does not match a fresh run of the current implementation"
+        )
+    if recorded.get("selected") != fresh.get("selected"):
+        errors.append(
+            f"{name} selected traces do not match a fresh run of the current implementation"
+        )
+    if (recorded.get("violations") or []) != (fresh.get("violations") or []):
+        errors.append(
+            f"{name} violations do not match a fresh run of the current implementation"
         )
 
 
@@ -1793,45 +1622,6 @@ def _verify_observation_results(
             errors.append(f"frozen-suite cannot be re-run: {exc}")
         else:
             _compare_replay(errors, "frozen-suite", recorded_frozen, fresh_frozen)
-
-    mutation_check = checks.get("mutation-check")
-    if contract.mutants:
-        if mutation_check is None:
-            errors.append("missing mutation-check evidence for configured mutants")
-        elif mutation_check.get("status") == "fail":
-            errors.append(
-                "mutation-check failed: "
-                + "; ".join(mutation_check.get("errors") or ["unusable mutation input"])
-            )
-        else:
-            results = mutation_check.get("results") or []
-            total = len(results)
-            killed = sum(1 for item in results if item.get("killed"))
-            survived = total - killed
-            expected_status = "pass" if survived == 0 else "review"
-            summary = mutation_check.get("summary") or {}
-            if total == 0:
-                errors.append("mutation-check has no mutation results")
-            if summary.get("total") != total or summary.get("killed") != killed:
-                errors.append("mutation-check counts do not match its recorded results")
-            if summary.get("survived") != survived:
-                errors.append("mutation-check survivor count does not match its results")
-            expected_score = round(killed / total, 4) if total else 0.0
-            if summary.get("mutation_score") != expected_score:
-                errors.append("mutation-check score does not match its results")
-            if summary.get("review_required") != bool(survived):
-                errors.append("mutation-check review flag does not match its survivors")
-            if mutation_check.get("status") != expected_status:
-                errors.append("mutation-check status does not match its recorded results")
-            actual_survivors = sorted(
-                str(item.get("id"))
-                for item in results
-                if not item.get("killed")
-            )
-            if sorted(mutation_check.get("survivors") or []) != actual_survivors:
-                errors.append("mutation-check survivor list does not match its results")
-    elif mutation_check is not None:
-        errors.append("mutation-check evidence is present without runner.yaml mutants")
     return errors
 
 
@@ -1946,8 +1736,6 @@ def verify_evidence_record(
             stale.append("runner interpreter changed since evidence was recorded")
         if recorded_runner.get("implementation_commands") != contract.implementation_commands:
             stale.append("runner implementation commands changed since evidence was recorded")
-        if recorded_runner.get("mutants") != contract.mutants:
-            stale.append("runner mutation file changed since evidence was recorded")
 
     boundary = pack = suite = None
     if kind == "executable":
@@ -2291,7 +2079,6 @@ def collect_all_evidence(
             "kind": record.get("kind"),
             "ok": bool(result.get("acceptance_eligible")),
             "ordinary": bool(result.get("ordinary")),
-            "review_required": bool(result.get("review_required")),
             "status": result.get("status"),
             "evidence_id": record.get("evidence_id"),
             "path": _relative(path, root),
@@ -2311,9 +2098,6 @@ def collect_all_evidence(
             "eligible": eligible,
             "failed": failed,
             "input_errors": input_errors,
-            "review_required": sum(
-                1 for item in records if item.get("review_required")
-            ),
         },
         "records": records,
     }

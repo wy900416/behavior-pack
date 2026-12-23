@@ -49,8 +49,11 @@ class EvidenceTest(unittest.TestCase):
         )
         self.assertTrue(record["selection"]["full"])
         behavior = next(c for c in record["checks"] if c["name"] == "behavior-check")
-        self.assertEqual(behavior["observations"][0]["trace"], "TR-0001")
-        self.assertEqual(behavior["observations"][0]["actual"]["stdout"], "ok\n")
+        self.assertNotIn("observations", behavior)
+        self.assertEqual(behavior["selected"], ["TR-0001"])
+        self.assertEqual(behavior["summary"]["clean"], 1)
+        frozen = next(c for c in record["checks"] if c["name"] == "frozen-suite")
+        self.assertNotIn("observations", frozen)
         self.assertTrue(record["result"]["ordinary"])
 
         second = self.record()
@@ -129,14 +132,14 @@ class EvidenceTest(unittest.TestCase):
         self.assertTrue(any("evidence_id" in error for error in verification.errors))
 
         behavior = next(c for c in record["checks"] if c["name"] == "behavior-check")
-        behavior["observations"][0]["actual"]["stdout"] = "tampered\n"
-        # Recompute the id so freshness alone cannot hide a false observation.
+        behavior["summary"]["clean"] = 99
+        # Recompute the id so freshness alone cannot hide a false summary.
         from engine.evidence import _record_id
         record["evidence_id"] = _record_id(record)
         verification = verify_evidence_record(record, self.root, "001-demo")
         self.assertFalse(verification.ok)
         self.assertTrue(
-            any("behavior-check" in error and "do not reproduce" in error
+            any("behavior-check" in error and "does not match a fresh run" in error
                 for error in verification.errors),
             verification.errors,
         )
@@ -165,7 +168,7 @@ class EvidenceTest(unittest.TestCase):
         verification = verify_evidence_record(forged, self.root, "001-demo")
         self.assertFalse(verification.ok)
         self.assertTrue(
-            any("do not reproduce" in error for error in verification.errors),
+            any("does not match a fresh run" in error for error in verification.errors),
             verification.errors,
         )
 

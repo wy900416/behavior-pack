@@ -1,3 +1,5 @@
+"""Tests confirming mutation diagnostics stay decoupled from evidence and acceptance."""
+
 import io
 import json
 import tempfile
@@ -66,52 +68,17 @@ class MutationEvidenceTest(unittest.TestCase):
             "--out", str(self.evidence),
         )
 
-    def mutation_check(self, record):
-        return next(
-            check for check in record["checks"]
-            if check["name"] == "mutation-check"
-        )
-
-    def test_killed_mutation_is_advisory_and_bound_to_evidence(self):
-        code, out, err = self.record()
-        self.assertEqual(code, 0, err)
-        record = json.loads(self.evidence.read_text(encoding="utf-8"))
-        mutation = self.mutation_check(record)
-        self.assertTrue(mutation["advisory"])
-        self.assertFalse(mutation["required"])
-        self.assertEqual(mutation["status"], "pass")
-        self.assertEqual(mutation["summary"]["total"], 1)
-        self.assertEqual(mutation["summary"]["killed"], 1)
-        self.assertEqual(mutation["summary"]["survived"], 0)
-        self.assertEqual(mutation["summary"]["mutation_score"], 1.0)
-        self.assertFalse(mutation["summary"]["review_required"])
-        self.assertEqual(mutation["results"][0]["failing"], ["TR-0001"])
-        self.assertTrue(record["result"]["ordinary"])
-        self.assertFalse(record["result"]["review_required"])
-        self.assertEqual(record["runner"]["mutants"], "mutations/demo.yaml")
-
-        verification = verify_evidence_record(
-            record,
-            self.root,
-            "001-demo",
-            evidence_path=self.evidence,
-        )
-        self.assertTrue(verification.ok, verification.errors)
-
-    def test_surviving_mutation_requires_review_but_does_not_fake_failure(self):
-        write(self.mutations, SURVIVOR_MUTATION)
+    def test_evidence_and_acceptance_do_not_include_mutation_check(self):
         code, _, err = self.record()
         self.assertEqual(code, 0, err)
-        self.assertIn("human review required", err)
         record = json.loads(self.evidence.read_text(encoding="utf-8"))
-        mutation = self.mutation_check(record)
-        self.assertEqual(mutation["status"], "review")
-        self.assertEqual(mutation["summary"]["survived"], 1)
-        self.assertTrue(mutation["summary"]["review_required"])
-        self.assertEqual(mutation["survivors"], ["neutral-comment"])
-        self.assertTrue(record["result"]["acceptance_eligible"])
+        names = [check["name"] for check in record["checks"]]
+        self.assertNotIn("mutation-check", names)
+        self.assertNotIn("mutants", record["inputs"])
+        self.assertNotIn("mutants", record["runner"])
+        self.assertNotIn("review_required", record["result"])
+        self.assertNotIn("advisory", record["result"])
         self.assertTrue(record["result"]["ordinary"])
-        self.assertTrue(record["result"]["review_required"])
 
         record_path = self.root / "ledger/acceptance/acceptance.json"
         code, out, err = run_bp(
@@ -121,81 +88,56 @@ class MutationEvidenceTest(unittest.TestCase):
             "--json",
         )
         self.assertEqual(code, 0, err)
-        gate = json.loads(out)
-        self.assertTrue(gate["ordinary"])
         acceptance = json.loads(record_path.read_text(encoding="utf-8"))
-        checks = acceptance["features"][0]["checks"]
-        mutation_record = next(item for item in checks if item["name"] == "mutation-check")
-        self.assertEqual(mutation_record["status"], "review")
-        self.assertEqual(mutation_record["summary"]["survived"], 1)
+        check_names = [item["name"] for item in acceptance["features"][0]["checks"]]
+        self.assertNotIn("mutation-check", check_names)
 
-    def test_missing_mutation_file_blocks_evidence_and_acceptance(self):
-        self.runner.write_text(
-            self.runner.read_text(encoding="utf-8").replace(
-                "mutations/demo.yaml",
-                "mutations/missing.yaml",
-                1,
-            ),
-            encoding="utf-8",
-        )
+    def test_surviving_or_missing_mutation_file_does_not_affect_evidence(self):
+        write(self.mutations, SURVIVOR_MUTATION)
         code, _, err = self.record()
-        self.assertEqual(code, 1)
-        self.assertIn("missing mutation file", err)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("human review required", err)
         record = json.loads(self.evidence.read_text(encoding="utf-8"))
-        self.assertFalse(record["result"]["acceptance_eligible"])
-        self.assertTrue(
-            any("missing mutation file" in error for error in record["result"]["errors"]),
-            record["result"]["errors"],
+        self.assertTrue(record["result"]["ordinary"])
+
+        # Modifying the mutation file is not tracked as a verification input.
+        self.mutations.unlink()
+        stale = verify_evidence_record(
+            record,
+            self.root,
+            "001-demo",
+            evidence_path=self.evidence,
         )
-        code, _, _ = run_bp(
-            "spec", "gate", "001-demo",
+        self.assertFalse(any("mutants" in reason for reason in stale.stale_reasons), stale.stale_reasons)
+        self.assertFalse(any("verification inputs changed" in reason for reason in stale.stale_reasons), stale.stale_reasons)
+
+        # Even with a missing mutation file, evidence recording succeeds cleanly.
+        code, _, err = self.record()
+        self.assertEqual(code, 0, err)
+        record = json.loads(self.evidence.read_text(encoding="utf-8"))
+        self.assertTrue(record["result"]["ordinary"])
+        verification = verify_evidence_record(
+            record,
+            self.root,
+            "001-demo",
+            evidence_path=self.evidence,
+        )
+        self.assertTrue(verification.ok, verification.errors)
+
+    def test_metrics_still_runs_mutation_diagnostics_independently(self):
+        write(self.mutations, SURVIVOR_MUTATION)
+        code, out, err = run_bp(
+            "metrics",
             "--root", str(self.root),
-            "--evidence", str(self.evidence),
+            "--feature", "001-demo",
+            "--mutants", "mutations/demo.yaml",
+            "--format", "json",
         )
-        self.assertEqual(code, 1)
-
-    def test_mutation_file_change_invalidates_evidence(self):
-        code, _, err = self.record()
         self.assertEqual(code, 0, err)
-        record = json.loads(self.evidence.read_text(encoding="utf-8"))
-        self.mutations.write_text(
-            KILLED_MUTATION + "\n# changed mutation input\n",
-            encoding="utf-8",
-        )
-        verification = verify_evidence_record(
-            record,
-            self.root,
-            "001-demo",
-            evidence_path=self.evidence,
-        )
-        self.assertFalse(verification.ok)
-        self.assertTrue(
-            any("mutants" in reason for reason in verification.stale_reasons),
-            verification.stale_reasons,
-        )
-
-    def test_edited_mutation_summary_is_rejected(self):
-        code, _, err = self.record()
-        self.assertEqual(code, 0, err)
-        from engine.evidence import _record_id
-        record = json.loads(self.evidence.read_text(encoding="utf-8"))
-        mutation = self.mutation_check(record)
-        mutation["status"] = "review"
-        mutation["summary"]["survived"] = 1
-        mutation["survived"] = 1
-        mutation["survivors"] = ["forged"]
-        record["evidence_id"] = _record_id(record)
-        verification = verify_evidence_record(
-            record,
-            self.root,
-            "001-demo",
-            evidence_path=self.evidence,
-        )
-        self.assertFalse(verification.ok)
-        self.assertTrue(
-            any("mutation-check" in error for error in verification.errors),
-            verification.errors,
-        )
+        data = json.loads(out)
+        self.assertEqual(data["mutation"]["total"], 1)
+        self.assertEqual(data["mutation"]["survived"], 1)
+        self.assertEqual(data["mutation"]["mutation_score"], 0.0)
 
 
 if __name__ == "__main__":

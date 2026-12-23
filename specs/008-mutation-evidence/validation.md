@@ -15,19 +15,19 @@ worked example.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_killed_mutation_is_advisory_and_bound_to_evidence`; `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_mutation_file_change_invalidates_evidence` |
-| FR-002 | `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_killed_mutation_is_advisory_and_bound_to_evidence` |
-| FR-003 | `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_surviving_mutation_requires_review_but_does_not_fake_failure` |
-| FR-004 | `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_missing_mutation_file_blocks_evidence_and_acceptance`; `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_edited_mutation_summary_is_rejected` |
-| FR-005 | `specs/002-specd-seam/runner.yaml`; `.github/CODEOWNERS`; `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_surviving_mutation_requires_review_but_does_not_fake_failure` |
+| FR-001 | `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_evidence_and_acceptance_do_not_include_mutation_check`; `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_surviving_or_missing_mutation_file_does_not_affect_evidence` |
+| FR-002 | `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_metrics_still_runs_mutation_diagnostics_independently` |
+| FR-003 | `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_surviving_or_missing_mutation_file_does_not_affect_evidence` |
+| FR-004 | `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_surviving_or_missing_mutation_file_does_not_affect_evidence` |
+| FR-005 | `specs/002-specd-seam/runner.yaml`; `.github/CODEOWNERS`; `tests/engine/test_mutation_evidence.py::MutationEvidenceTest::test_evidence_and_acceptance_do_not_include_mutation_check` |
 
 ## Success criteria evidence
 
 | Criterion | Evidence |
 |---|---|
-| SC-001 | `test_killed_mutation_is_advisory_and_bound_to_evidence` and `test_surviving_mutation_requires_review_but_does_not_fake_failure` cover advisory pass/review and acceptance record visibility |
-| SC-002 | `test_missing_mutation_file_blocks_evidence_and_acceptance`, `test_mutation_file_change_invalidates_evidence`, and `test_edited_mutation_summary_is_rejected` |
-| SC-003 | `bp evidence record --all` includes `mutation-check` for `002-specd-seam`; tests cover the standard mutation result shape |
+| SC-001 | Decoupled under Verification v2 Slice 5: `test_evidence_and_acceptance_do_not_include_mutation_check` and `test_metrics_still_runs_mutation_diagnostics_independently` verify mutation diagnostics stay outside evidence and acceptance |
+| SC-002 | Decoupled under Verification v2 Slice 5: `test_surviving_or_missing_mutation_file_does_not_affect_evidence` confirms missing/edited mutation files no longer affect acceptance evidence |
+| SC-003 | `bp metrics --mutants` remains the standalone diagnostic entry point for the worked example's nine mutants |
 
 ## Commands
 
