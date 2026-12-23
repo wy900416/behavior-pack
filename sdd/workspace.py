@@ -88,6 +88,58 @@ class Contract:
         return None
 
     @property
+    def implementation_routes(self) -> list[str] | None:
+        """Optional declared HTTP routes (`METHOD /path`) for reconciliation."""
+        raw = self.runner.get("routes")
+        if isinstance(raw, list):
+            return [str(value) for value in raw]
+        return None
+
+    @property
+    def protocol(self) -> str | None:
+        raw = self.runner.get("protocol")
+        return str(raw).strip().lower() if isinstance(raw, str) and raw.strip() else None
+
+    @property
+    def serve_args(self) -> list[str] | None:
+        raw = self.runner.get("serve_args")
+        if isinstance(raw, list):
+            return [str(value) for value in raw]
+        return None
+
+    @property
+    def port_env(self) -> str | None:
+        raw = self.runner.get("port_env")
+        return str(raw).strip() if isinstance(raw, str) and raw.strip() else None
+
+    @property
+    def health_path(self) -> str | None:
+        raw = self.runner.get("health_path")
+        return str(raw).strip() if isinstance(raw, str) and raw.strip() else None
+
+    @property
+    def startup_timeout(self) -> float | None:
+        raw = self.runner.get("startup_timeout")
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw > 0:
+            return float(raw)
+        return None
+
+    def runner_config(self) -> dict:
+        """Return optional protocol/HTTP runner settings from runner.yaml."""
+        cfg: dict = {}
+        if self.protocol is not None:
+            cfg["protocol"] = self.protocol
+        if self.serve_args is not None:
+            cfg["serve_args"] = list(self.serve_args)
+        if self.port_env is not None:
+            cfg["port_env"] = self.port_env
+        if self.health_path is not None:
+            cfg["health_path"] = self.health_path
+        if self.startup_timeout is not None:
+            cfg["startup_timeout"] = self.startup_timeout
+        return cfg
+
+    @property
     def mutants(self) -> str | None:
         """Optional repository-relative declarative mutation file."""
         raw = self.runner.get("mutants")
@@ -122,6 +174,8 @@ class Contract:
             "source": self.source or None,
             "interpreter": self.interpreter,
             "commands": self.implementation_commands,
+            "routes": self.implementation_routes,
+            "protocol": self.protocol,
             "mutants": self.mutants,
             "run_root": self.run_root,
             "runner": str(self.runner_path) if self.runner_path else None,
@@ -338,6 +392,49 @@ def load_contract(root: Path, feature: Feature) -> Contract | None:
                     if not isinstance(mutants, str) or not mutants.strip():
                         contract.errors.append(
                             f"{runner_path}: mutants must be a non-empty repository-relative path"
+                        )
+                if "protocol" in runner:
+                    proto = runner.get("protocol")
+                    if not isinstance(proto, str) or not proto.strip():
+                        contract.errors.append(
+                            f"{runner_path}: protocol must be a non-empty string"
+                        )
+                if "serve_args" in runner:
+                    serve_args = runner.get("serve_args")
+                    if not isinstance(serve_args, list) or not all(
+                        isinstance(value, str) for value in serve_args
+                    ):
+                        contract.errors.append(
+                            f"{runner_path}: serve_args must be a list of strings"
+                        )
+                if "port_env" in runner:
+                    port_env = runner.get("port_env")
+                    if not isinstance(port_env, str) or not port_env.strip():
+                        contract.errors.append(
+                            f"{runner_path}: port_env must be a non-empty string"
+                        )
+                if "health_path" in runner:
+                    health_path = runner.get("health_path")
+                    if not isinstance(health_path, str) or not health_path.startswith("/"):
+                        contract.errors.append(
+                            f"{runner_path}: health_path must be a string starting with '/'"
+                        )
+                if "startup_timeout" in runner:
+                    st = runner.get("startup_timeout")
+                    if not isinstance(st, (int, float)) or isinstance(st, bool) or st <= 0:
+                        contract.errors.append(
+                            f"{runner_path}: startup_timeout must be a positive number"
+                        )
+                if "routes" in runner:
+                    routes = runner.get("routes")
+                    if (
+                        not isinstance(routes, list)
+                        or not routes
+                        or not all(isinstance(value, str) and value.strip() for value in routes)
+                        or len(set(routes)) != len(routes)
+                    ):
+                        contract.errors.append(
+                            f"{runner_path}: routes must be a non-empty list of unique route strings"
                         )
     return contract
 

@@ -25,7 +25,7 @@ from engine.classify import ClassificationError, ChangeError, classify, load_cha
 from engine.known import DeviationError, load_deviations
 from engine.compare import ComparatorError
 from engine.corpus import CorpusError, Trace, load_corpus
-from engine.runner import run_cli
+from engine.runner import run_traces
 from engine.selection import select_traces
 from engine.validate import ValidationError, load_yaml, validate
 
@@ -128,6 +128,7 @@ def evaluate_check(
     *,
     source: str | Path | None = None,
     interpreter: Sequence[str] | None = None,
+    runner_config: dict | None = None,
     actuals: Mapping[str, dict] | None = None,
     root: str | Path = ".",
     change_path: str | Path | None = None,
@@ -166,8 +167,13 @@ def evaluate_check(
         else:
             observations = dict(actuals)
     elif source:
-        observations = run_cli(
-            source, traces, root, boundary=boundary, command_prefix=interpreter,
+        observations = run_traces(
+            source,
+            traces,
+            root,
+            boundary=boundary,
+            command_prefix=interpreter,
+            runner_config=runner_config,
         )
     else:
         raise ValueError("one of --source or --actuals is required")
@@ -216,6 +222,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--interpreter-json",
         help="JSON argv prefix placed before --source (default: sys.executable)",
+    )
+    parser.add_argument(
+        "--runner-config-json",
+        help="JSON object configuring protocol/HTTP runner settings",
     )
     parser.add_argument("--actuals", help="recorded actuals JSONL instead of running --source")
     parser.add_argument("--change", help="change scope YAML (changes/<id>.yaml)")
@@ -277,12 +287,21 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "--interpreter-json must be a JSON list of non-empty strings"
                 )
+        runner_config = None
+        if args.runner_config_json is not None:
+            try:
+                runner_config = json.loads(args.runner_config_json)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"--runner-config-json is invalid JSON: {exc}") from exc
+            if not isinstance(runner_config, dict):
+                raise ValueError("--runner-config-json must be a JSON object")
         outcome = evaluate_check(
             boundary,
             pack,
             args.corpus,
             source=args.source,
             interpreter=interpreter,
+            runner_config=runner_config,
             actuals=observations,
             root=args.root,
             change_path=args.change,

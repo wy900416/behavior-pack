@@ -88,6 +88,18 @@ def _parse_interpreter_json(raw: str | None) -> list[str] | None:
     return value
 
 
+def _parse_runner_config_json(raw: str | None) -> dict | None:
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"--runner-config-json is invalid JSON: {exc}") from exc
+    if not isinstance(value, dict):
+        raise ValueError("--runner-config-json must be a JSON object")
+    return value
+
+
 def _write(text: str, out: str | None, root: Path) -> None:
     if out:
         path = _resolve(out, root)
@@ -123,6 +135,13 @@ def cmd_check(args) -> int:
     argv = [str(boundary), str(pack), str(corpus), "--root", str(run_root), "--format", args.format]
     if contract and contract.interpreter is not None:
         argv += ["--interpreter-json", json.dumps(contract.interpreter)]
+    runner_config = (
+        _parse_runner_config_json(args.runner_config_json)
+        if args.runner_config_json is not None
+        else (contract.runner_config() if contract else None)
+    )
+    if runner_config:
+        argv += ["--runner-config-json", json.dumps(runner_config)]
     if args.actuals:
         argv += ["--actuals", str(_resolve(args.actuals, root))]
     elif source:
@@ -176,17 +195,22 @@ def cmd_reconcile(args) -> int:
         str(corpus),
         "--root", str(run_root),
     ]
-    if contract and contract.implementation_commands is not None:
+    declared_impl = (
+        contract.implementation_routes
+        if (contract and contract.implementation_routes is not None)
+        else (contract.implementation_commands if contract else None)
+    )
+    if declared_impl is not None:
         reconcile_argv += [
             "--actual-commands-json",
-            json.dumps(contract.implementation_commands),
+            json.dumps(declared_impl),
         ]
     elif contract and not is_python_runner(
         _resolve(source, root),
         contract.interpreter,
     ):
         raise ValueError(
-            "non-Python runner must declare `commands` in runner.yaml for reconciliation"
+            "non-Python runner must declare `commands` (or `routes`) in runner.yaml for reconciliation"
         )
     else:
         reconcile_argv += ["--source", str(_resolve(source, root))]
@@ -212,11 +236,17 @@ def cmd_diff(args) -> int:
         if args.interpreter_json is not None
         else (contract.interpreter if contract else None)
     )
+    runner_config = (
+        _parse_runner_config_json(args.runner_config_json)
+        if args.runner_config_json is not None
+        else (contract.runner_config() if contract else None)
+    )
     report = compare_implementations(
         suite,
         _impl_map(args.impl, root),
         root=_suite_execution_root(suite, root),
         interpreter=interpreter,
+        runner_config=runner_config,
     )
     if args.format == "json":
         _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out, root)
@@ -382,6 +412,11 @@ def cmd_metrics(args) -> int:
         if args.interpreter_json is not None
         else (contract.interpreter if contract else None)
     )
+    runner_config = (
+        _parse_runner_config_json(args.runner_config_json)
+        if args.runner_config_json is not None
+        else (contract.runner_config() if contract else None)
+    )
     data: dict = {
         "suite": suite.suite_id,
         "cases": len(suite.cases),
@@ -397,6 +432,7 @@ def cmd_metrics(args) -> int:
             runs=args.runs,
             root=_suite_execution_root(suite, root),
             interpreter=interpreter,
+            runner_config=runner_config,
         )
     if args.impl:
         data["ambiguity"] = compare_implementations(
@@ -404,6 +440,7 @@ def cmd_metrics(args) -> int:
             _impl_map(args.impl, root),
             root=_suite_execution_root(suite, root),
             interpreter=interpreter,
+            runner_config=runner_config,
         ).to_dict()
     if args.report:
         data["diff_noise"] = diff_noise(json.loads(_resolve(args.report, root).read_text(encoding="utf-8")))
@@ -419,6 +456,7 @@ def cmd_metrics(args) -> int:
             root=_suite_execution_root(suite, root),
             project_root=root,
             interpreter=interpreter,
+            runner_config=runner_config,
         )
         data["mutation_score"] = data["mutation"]["mutation_score"]
     if "mutation" in data:
@@ -555,6 +593,10 @@ def _add_behavior_commands(sub) -> None:
     check.add_argument("--pack")
     check.add_argument("--corpus")
     check.add_argument("--source")
+    check.add_argument(
+        "--runner-config-json",
+        help="JSON object configuring protocol/HTTP runner settings",
+    )
     check.add_argument("--actuals")
     check.add_argument("--change")
     check.add_argument("--known-deviations")
@@ -591,6 +633,10 @@ def _add_behavior_commands(sub) -> None:
     diff.add_argument(
         "--interpreter-json",
         help="JSON argv prefix placed before each implementation (overrides runner.yaml)",
+    )
+    diff.add_argument(
+        "--runner-config-json",
+        help="JSON object configuring protocol/HTTP runner settings",
     )
     diff.add_argument("--format", choices=["json", "markdown"], default="json")
     diff.add_argument("--out")
@@ -640,6 +686,10 @@ def _add_behavior_commands(sub) -> None:
     metrics.add_argument(
         "--interpreter-json",
         help="JSON argv prefix placed before implementation(s) (overrides runner.yaml)",
+    )
+    metrics.add_argument(
+        "--runner-config-json",
+        help="JSON object configuring protocol/HTTP runner settings",
     )
     metrics.add_argument("--report")
     metrics.add_argument("--human-minutes")

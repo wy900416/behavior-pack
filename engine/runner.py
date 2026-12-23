@@ -208,6 +208,45 @@ def run_cli(
     return actuals
 
 
+def run_traces(
+    source: str | Path,
+    traces,
+    root: str | Path = ".",
+    *,
+    boundary: dict | None = None,
+    command_prefix: Sequence[str] | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT_SECONDS,
+    env: dict[str, str] | None = None,
+    verify_state: bool = True,
+    runner_config: dict | None = None,
+) -> dict[str, dict]:
+    """Dispatch execution to `run_http` or `run_cli` from boundary/runner metadata."""
+    from engine.http_runner import is_http_boundary, run_http
+
+    if is_http_boundary(boundary, runner_config):
+        return run_http(
+            source,
+            traces,
+            root,
+            boundary=boundary,
+            command_prefix=command_prefix,
+            timeout=timeout,
+            env=env,
+            verify_state=verify_state,
+            runner_config=runner_config,
+        )
+    return run_cli(
+        source,
+        traces,
+        root,
+        boundary=boundary,
+        command_prefix=command_prefix,
+        timeout=timeout,
+        env=env,
+        verify_state=verify_state,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Ad-hoc runner: `python3 -m engine.runner --source FILE TRACE_JSONL`."""
     import argparse

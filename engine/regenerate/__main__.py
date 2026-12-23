@@ -27,6 +27,10 @@ def main(argv: list[str] | None = None) -> int:
         "--interpreter-json",
         help="JSON argv prefix placed before each implementation (default: sys.executable)",
     )
+    parser.add_argument(
+        "--runner-config-json",
+        help="JSON object configuring protocol/HTTP runner settings",
+    )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     args = parser.parse_args(argv)
 
@@ -51,9 +55,21 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "--interpreter-json must be a JSON list of non-empty strings"
                 )
+        runner_config = None
+        if args.runner_config_json is not None:
+            try:
+                runner_config = json.loads(args.runner_config_json)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"--runner-config-json is invalid JSON: {exc}") from exc
+            if not isinstance(runner_config, dict):
+                raise ValueError("--runner-config-json must be a JSON object")
         suite = load_suite(args.suite)
         report = compare_implementations(
-            suite, implementations, root=args.root, interpreter=interpreter,
+            suite,
+            implementations,
+            root=args.root,
+            interpreter=interpreter,
+            runner_config=runner_config,
         )
     except (SuiteError, AmbiguityError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

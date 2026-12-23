@@ -109,6 +109,7 @@ def compare_implementations(
     *,
     interpreter: Sequence[str] | None = None,
     interpreters: Mapping[str, Sequence[str] | None] | None = None,
+    runner_config: dict | None = None,
 ) -> AmbiguityReport:
     if len(implementations) < 2:
         raise AmbiguityError("need at least two implementations to measure ambiguity")
@@ -121,7 +122,11 @@ def compare_implementations(
                 else interpreter
             )
             actuals[name] = run_suite(
-                suite, path, root=base, interpreter=prefix,
+                suite,
+                path,
+                root=base,
+                interpreter=prefix,
+                runner_config=runner_config,
             ).actuals
     comparators = suite.boundary["comparators"]
     names = list(implementations)

@@ -27,6 +27,7 @@ def flaky_rate(
     runs: int = 3,
     root: str | Path | None = None,
     interpreter: Sequence[str] | None = None,
+    runner_config: dict | None = None,
 ) -> dict:
     if runs < 2:
         raise ValueError("flaky_rate needs at least 2 runs")
@@ -34,7 +35,13 @@ def flaky_rate(
     failures_per_run: list[int] = []
     with suite.execution_root(root) as base:
         for _ in range(runs):
-            result = run_suite(suite, source, root=base, interpreter=interpreter)
+            result = run_suite(
+                suite,
+                source,
+                root=base,
+                interpreter=interpreter,
+                runner_config=runner_config,
+            )
             failed = {failure.trace for failure in result.failures}
             failures_per_run.append(len(failed))
             for case in suite.cases:

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from engine.compare import Difference, compare
 from engine.frozen.suite import Suite, SuiteError, load_suite
-from engine.runner import RunnerError, run_cli
+from engine.runner import RunnerError, run_traces
 from engine.selection import SelectionError, select_traces
 
 
@@ -42,6 +42,7 @@ def run_suite(
     root: str | Path | None = None,
     *,
     interpreter: Sequence[str] | None = None,
+    runner_config: dict | None = None,
     env: dict[str, str] | None = None,
     trace_ids: Iterable[str] | str | None = None,
     behaviors: Iterable[str] | str | None = None,
@@ -65,13 +66,14 @@ def run_suite(
     cases = [case for case in suite.cases if case.trace in selected_ids]
     by_id = {trace.id: trace for trace in selected}
     with suite.execution_root(root) as base:
-        actuals = run_cli(
+        actuals = run_traces(
             source,
             selected,
             base,
             boundary=suite.boundary,
             command_prefix=interpreter,
             env=env,
+            runner_config=runner_config,
         )
     comparators = suite.boundary["comparators"]
     failures: list[Failure] = []
@@ -110,6 +112,10 @@ def main(argv: list[str] | None = None) -> int:
         help="JSON argv prefix placed before --source (default: sys.executable)",
     )
     parser.add_argument(
+        "--runner-config-json",
+        help="JSON object configuring protocol/HTTP runner settings",
+    )
+    parser.add_argument(
         "--root",
         default=None,
         help="explicit execution root (default: an isolated root materialized from a self-contained suite)",
@@ -139,11 +145,17 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "--interpreter-json must be a JSON list of non-empty strings"
                 )
+        runner_config = None
+        if args.runner_config_json is not None:
+            runner_config = json.loads(args.runner_config_json)
+            if not isinstance(runner_config, dict):
+                raise ValueError("--runner-config-json must be a JSON object")
         result = run_suite(
             suite,
             args.source,
             args.root,
             interpreter=interpreter,
+            runner_config=runner_config,
             trace_ids=args.trace,
             behaviors=args.behavior,
             limit=args.limit,

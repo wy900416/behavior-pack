@@ -135,6 +135,7 @@ def run_mutations(
     *,
     project_root: str | Path | None = None,
     interpreter: Sequence[str] | None = None,
+    runner_config: dict | None = None,
 ) -> dict:
     path = Path(source).resolve()
     try:
@@ -225,6 +226,7 @@ def run_mutations(
                         copied_source,
                         root=root,
                         interpreter=interpreter,
+                        runner_config=runner_config,
                         env=mutation_env,
                     )
                 except RunnerError as exc:
@@ -294,6 +296,10 @@ def main(argv: list[str] | None = None) -> int:
         "--interpreter-json",
         help="JSON argv prefix placed before the mutated source",
     )
+    parser.add_argument(
+        "--runner-config-json",
+        help="JSON object configuring protocol/HTTP runner settings",
+    )
     args = parser.parse_args(argv)
     try:
         suite = load_suite(args.suite)
@@ -307,6 +313,11 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "--interpreter-json must be a JSON list of non-empty strings"
                 )
+        runner_config = None
+        if args.runner_config_json is not None:
+            runner_config = json.loads(args.runner_config_json)
+            if not isinstance(runner_config, dict):
+                raise ValueError("--runner-config-json must be a JSON object")
         data = run_mutations(
             args.source,
             suite,
@@ -314,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
             root=args.root,
             project_root=args.project_root,
             interpreter=interpreter,
+            runner_config=runner_config,
         )
     except (MutationError, SuiteError, RunnerError, ComparatorError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -22,12 +22,14 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 from engine.corpus import Trace, load_corpus
+from engine.http_runner import is_http_boundary
 from engine.validate import load_yaml
 
 
@@ -44,18 +46,31 @@ def boundary_id(boundary: dict) -> str:
     return f"{boundary.get('system')}@{boundary.get('version')}"
 
 
+def _normalize_http_op(operation: str) -> str:
+    parts = str(operation).strip().split(maxsplit=1)
+    if len(parts) == 2:
+        return f"{parts[0].upper()} {parts[1].strip()}"
+    return str(operation).strip()
+
+
 def declared_commands(boundary: dict) -> set[str]:
     commands: set[str] = set()
     for face in (boundary.get("faces") or {}).get("upstream") or []:
+        is_http = isinstance(face, dict) and str(face.get("protocol") or "").lower() == "http"
         for operation in face.get("operations") or []:
-            token = str(operation).strip().split(" ")[0].strip("[](),")
-            if token:
-                commands.add(token)
+            if is_http:
+                normalized = _normalize_http_op(str(operation))
+                if normalized:
+                    commands.add(normalized)
+            else:
+                token = str(operation).strip().split(" ")[0].strip("[](),")
+                if token:
+                    commands.add(token)
     return commands
 
 
 def command_exclusions(boundary: dict) -> list[dict]:
-    """Return exclusions whose `what` names a command or command pattern."""
+    """Return exclusions whose `what` names a command/route or pattern."""
     exclusions = []
     for item in boundary.get("exclude") or []:
         if not isinstance(item, dict):
@@ -68,11 +83,21 @@ def command_exclusions(boundary: dict) -> list[dict]:
             continue
         exclusions.append({
             "pattern": pattern,
+            "raw": what.strip("`'\""),
             "what": what,
             "why": str(item.get("why") or "").strip(),
             "risk_owner": str(item.get("risk_owner") or "").strip(),
         })
     return exclusions
+
+
+def _matches_exclusion(command: str, exclusion: dict) -> bool:
+    if fnmatchcase(command, exclusion["pattern"]):
+        return True
+    raw = exclusion.get("raw", "")
+    if " " in command and " " in raw:
+        return fnmatchcase(command.upper(), raw.upper())
+    return False
 
 
 COMMAND_ARG_NAMES = {"cmd", "command", "action", "subcommand"}
@@ -177,6 +202,108 @@ def scan_cli_commands_file(path: str | Path) -> set[str]:
     return scan_cli_commands(Path(path).read_text(encoding="utf-8"))
 
 
+_HTTP_DECORATOR_METHODS = frozenset({"get", "post", "put", "patch", "delete", "options", "head"})
+
+
+def _extract_route_entry(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        parts = node.value.strip().split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith("/"):
+            return f"{parts[0].upper()} {parts[1]}"
+    if (
+        isinstance(node, (ast.Tuple, ast.List))
+        and len(node.elts) == 2
+        and isinstance(node.elts[0], ast.Constant)
+        and isinstance(node.elts[1], ast.Constant)
+        and isinstance(node.elts[0].value, str)
+        and isinstance(node.elts[1].value, str)
+        and node.elts[1].value.startswith("/")
+    ):
+        return f"{node.elts[0].value.upper()} {node.elts[1].value}"
+    return None
+
+
+def scan_http_routes(source_text: str) -> set[str]:
+    """Extract statically declared HTTP routes (`METHOD /path`) from Python source.
+
+    Recognizes module-level `ROUTES = [...]` / `{...}` collections and common
+    `@app.route("/path", methods=[...])` or `@app.<method>("/path")` decorators.
+    Dynamic dispatch tables must supply explicit `routes:` in `runner.yaml`.
+    """
+    try:
+        tree = ast.parse(source_text)
+    except SyntaxError as exc:
+        raise ValueError(f"cannot parse HTTP source: {exc.msg}") from exc
+
+    routes: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            names = _assigned_names(node)
+            if "ROUTES" in names and node.value is not None:
+                if isinstance(node.value, (ast.List, ast.Tuple, ast.Set)):
+                    for item in node.value.elts:
+                        entry = _extract_route_entry(item)
+                        if entry:
+                            routes.add(entry)
+                elif isinstance(node.value, ast.Dict):
+                    for key in node.value.keys:
+                        if key is not None:
+                            entry = _extract_route_entry(key)
+                            if entry:
+                                routes.add(entry)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                if not isinstance(dec, ast.Call) or not isinstance(dec.func, ast.Attribute):
+                    continue
+                attr = dec.func.attr.lower()
+                if not dec.args or not isinstance(dec.args[0], ast.Constant) or not isinstance(dec.args[0].value, str):
+                    continue
+                path = dec.args[0].value
+                if not path.startswith("/"):
+                    continue
+                if attr == "route":
+                    methods_node = next(
+                        (kw.value for kw in dec.keywords if kw.arg == "methods"),
+                        None,
+                    )
+                    methods = _string_values(methods_node) if methods_node is not None else ["GET"]
+                    for method in methods:
+                        routes.add(f"{method.upper()} {path}")
+                elif attr in _HTTP_DECORATOR_METHODS:
+                    routes.add(f"{attr.upper()} {path}")
+    return routes
+
+
+def scan_http_routes_file(path: str | Path) -> set[str]:
+    return scan_http_routes(Path(path).read_text(encoding="utf-8"))
+
+
+def _http_op_pattern(operation: str) -> tuple[str, re.Pattern[str]] | None:
+    parts = operation.strip().split(maxsplit=1)
+    if len(parts) != 2 or not parts[1].startswith("/"):
+        return None
+    method, template = parts[0].upper(), parts[1]
+    escaped = re.escape(template)
+    regex = re.sub(r"\\\{[^/}]+\\\}", r"[^/]+", escaped)
+    return method, re.compile(f"^{regex}$")
+
+
+def _trace_http_requests(traces: list[Trace]) -> list[tuple[str, str]]:
+    observed: list[tuple[str, str]] = []
+    for trace in traces:
+        inbound = trace.inbound if isinstance(trace.inbound, dict) else {}
+        entries = inbound["requests"] if isinstance(inbound.get("requests"), list) else [inbound]
+        for req in entries:
+            if not isinstance(req, dict):
+                continue
+            method = req.get("method")
+            path = req.get("path")
+            if isinstance(method, str) and method.strip() and isinstance(path, str):
+                clean_path = path.split("?", 1)[0]
+                observed.append((method.strip().upper(), clean_path))
+    return observed
+
+
 def reconcile(
     boundary: dict,
     pack: dict,
@@ -193,7 +320,7 @@ def reconcile(
         for command in sorted(declared):
             overlaps = [
                 exclusion for exclusion in exclusions
-                if fnmatchcase(command, exclusion["pattern"])
+                if _matches_exclusion(command, exclusion)
             ]
             if overlaps:
                 result.errors.append(
@@ -205,7 +332,7 @@ def reconcile(
         for command in sorted(actual_commands - declared):
             matches = [
                 exclusion for exclusion in exclusions
-                if fnmatchcase(command, exclusion["pattern"])
+                if _matches_exclusion(command, exclusion)
             ]
             if matches:
                 exclusion = matches[0]
@@ -219,6 +346,21 @@ def reconcile(
                 )
             else:
                 result.errors.append(f"implementation command {command!r} is not declared")
+
+    if is_http_boundary(boundary):
+        seen_requests = _trace_http_requests(traces)
+        for operation in sorted(declared):
+            parsed = _http_op_pattern(operation)
+            if parsed is None:
+                continue
+            method, path_re = parsed
+            if not any(
+                req_method == method and path_re.fullmatch(req_path)
+                for req_method, req_path in seen_requests
+            ):
+                result.errors.append(
+                    f"declared HTTP operation {operation!r} has no corpus trace"
+                )
 
     declared_outcomes = set(boundary.get("outcomes") or {})
     seen_outcomes = {trace.outcome for trace in traces}
@@ -293,7 +435,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         actual = set(actual)
     elif args.source:
-        actual = scan_cli_commands_file(args.source)
+        actual = (
+            scan_http_routes_file(args.source)
+            if is_http_boundary(boundary)
+            else scan_cli_commands_file(args.source)
+        )
     result = reconcile(boundary, pack, traces, actual_commands=actual)
     for warning in result.warnings:
         print(f"warning: {warning}")
