@@ -14,3 +14,4 @@ updated: 2026-12-23
 | 1 | 009-multi-file-mutations | accepted |
 | 1 | 010-mutation-cache-isolation | accepted |
 | 1 | 011-clean-v2-and-diff | accepted |
+| 1 | 012-stateful-seams | accepted |

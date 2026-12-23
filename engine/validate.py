@@ -135,8 +135,34 @@ def validate_boundary(boundary: dict) -> list[str]:
             if mode not in STATE_MODES:
                 errors.append(f"{where}: mode must be one of {sorted(STATE_MODES)}, got {mode!r}")
                 continue
-            if mode == "inside" and not (decl.get("snapshot") and decl.get("reset")):
-                errors.append(f"{where}: inside needs `snapshot` and `reset`")
+            if mode == "inside":
+                has_legacy = bool(decl.get("snapshot") and decl.get("reset"))
+                has_modern = bool(decl.get("kind") and decl.get("target"))
+                if not (has_legacy or has_modern):
+                    errors.append(
+                        f"{where}: inside needs `snapshot` and `reset` (or `kind` and `target`)"
+                    )
+                if "kind" in decl or "target" in decl:
+                    kind = decl.get("kind")
+                    if kind not in {"fs", "sqlite"}:
+                        errors.append(
+                            f"{where}: inside `kind` must be 'fs' or 'sqlite', got {kind!r}"
+                        )
+                    target = decl.get("target")
+                    if not isinstance(target, str) or not target.strip():
+                        errors.append(
+                            f"{where}: inside `target` must be a non-empty relative path"
+                        )
+                    else:
+                        target_path = Path(target)
+                        if (
+                            target_path.is_absolute()
+                            or ".." in target_path.parts
+                            or target_path.as_posix() in (".", "")
+                        ):
+                            errors.append(
+                                f"{where}: inside `target` must be a relative path inside the workspace: {target!r}"
+                            )
             if mode == "outside" and not (decl.get("replay") and decl.get("contract")):
                 errors.append(f"{where}: outside needs `replay` and `contract`")
             if mode == "shared" and not decl.get("contract"):

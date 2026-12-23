@@ -66,7 +66,12 @@ def run_suite(
     by_id = {trace.id: trace for trace in selected}
     with suite.execution_root(root) as base:
         actuals = run_cli(
-            source, selected, base, command_prefix=interpreter, env=env,
+            source,
+            selected,
+            base,
+            boundary=suite.boundary,
+            command_prefix=interpreter,
+            env=env,
         )
     comparators = suite.boundary["comparators"]
     failures: list[Failure] = []

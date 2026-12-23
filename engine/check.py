@@ -166,7 +166,9 @@ def evaluate_check(
         else:
             observations = dict(actuals)
     elif source:
-        observations = run_cli(source, traces, root, command_prefix=interpreter)
+        observations = run_cli(
+            source, traces, root, boundary=boundary, command_prefix=interpreter,
+        )
     else:
         raise ValueError("one of --source or --actuals is required")
 

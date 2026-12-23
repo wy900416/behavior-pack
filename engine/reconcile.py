@@ -247,12 +247,13 @@ def reconcile(
             if not read_only:
                 result.errors.append(f"trace {trace.id}: read-only paths but no read-only store is declared")
             used.update(read_only)
-        else:
-            for store in trace.state:
-                if store not in stores:
-                    result.errors.append(f"trace {trace.id}: store {store!r} is not declared")
-                else:
-                    used.add(store)
+        for store in trace.state:
+            if store == "paths":
+                continue
+            if store not in stores:
+                result.errors.append(f"trace {trace.id}: store {store!r} is not declared")
+            else:
+                used.add(store)
 
     for name in sorted(set(stores) - used):
         result.warnings.append(f"declared store {name!r} has no corpus usage")

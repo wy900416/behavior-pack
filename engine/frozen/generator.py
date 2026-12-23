@@ -64,16 +64,19 @@ def sanitize_pack(pack: dict) -> dict:
 
 
 def collect_required_files(traces, root: str | Path) -> dict[str, Path]:
-    """Expand every trace's declared read-only inputs into repo-relative files.
+    """Expand every trace's declared inputs into repo-relative files.
 
-    `state.paths` is the complete input declaration in MODEL §3, so it is the
-    set the suite must bundle. A path that escapes the root or does not exist is
-    a freeze error, not a later runtime surprise.
+    Collects read-only `state.paths` entries and non-`"empty"` named store
+    snapshot references (`state.<store>`). A path that escapes the root or does
+    not exist is a freeze error, not a later runtime surprise.
     """
     root = Path(root).resolve()
     required: dict[str, Path] = {}
     for trace in traces:
-        for relative in trace.state_paths:
+        declared = list(trace.state_paths) + [
+            ref for ref in trace.state_stores.values() if ref != "empty"
+        ]
+        for relative in declared:
             candidate = Path(relative)
             if candidate.is_absolute():
                 raise SuiteError([f"trace {trace.id}: state path must be relative: {relative!r}"])

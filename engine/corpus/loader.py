@@ -56,6 +56,15 @@ class Trace:
         paths = self.state.get("paths")
         return tuple(paths) if isinstance(paths, list) else ()
 
+    @property
+    def state_stores(self) -> dict[str, str]:
+        """Named store snapshot references (excluding read-only `paths`)."""
+        return {
+            str(store): str(ref)
+            for store, ref in self.state.items()
+            if store != "paths" and isinstance(ref, str)
+        }
+
 
 def boundary_id(boundary: dict) -> str:
     return f"{boundary['system']}@{boundary['version']}"
@@ -83,15 +92,16 @@ def _check_state(raw: dict, boundary: dict, where: str) -> list[str]:
     if not isinstance(state, dict) or not state:
         return [f"{where}: missing or empty `state`"]
     read_only = _read_only_stores(boundary)
+    declared = boundary.get("state") or {}
     if "paths" in state:
         if not read_only:
             errors.append(f"{where}: state.paths used but boundary declares no read-only store")
         paths = state["paths"]
         if not isinstance(paths, list) or not all(isinstance(p, str) and p for p in paths):
             errors.append(f"{where}: state.paths must be a list of paths")
-        return errors
-    declared = boundary.get("state") or {}
     for store, ref in state.items():
+        if store == "paths":
+            continue
         if store not in declared:
             errors.append(f"{where}: store {store!r} is not declared in boundary.state")
         if not isinstance(ref, str) or not ref:
@@ -240,10 +250,21 @@ def load_corpus(
             errors.append(f"{b_id}: declared outcome {outcome!r} has no corpus trace")
 
     if check_paths:
+        base = Path(root)
         for trace in traces:
             for rel in trace.state_paths:
-                if not (Path(root) / rel).exists():
+                if not (base / rel).exists():
                     errors.append(f"trace {trace.id}: missing fixture: {rel!r} (under {root})")
+            for store, ref in trace.state_stores.items():
+                if ref == "empty":
+                    continue
+                ref_path = Path(ref)
+                if ref_path.is_absolute() or ".." in ref_path.parts:
+                    errors.append(
+                        f"trace {trace.id}: state[{store!r}] fixture must be relative inside root: {ref!r}"
+                    )
+                elif not (base / ref_path).exists():
+                    errors.append(f"trace {trace.id}: missing fixture: {ref!r} (under {root})")
 
     if errors:
         raise CorpusError(errors)

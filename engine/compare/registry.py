@@ -156,9 +156,15 @@ def resolve(observation: dict, path: str) -> Any:
     if not isinstance(observation, dict):
         raise ComparatorError(f"observation must be an object, got {type(observation).__name__}")
     current: Any = observation
-    for part in path.split("."):
+    parts = path.split(".")
+    for idx, part in enumerate(parts):
         if isinstance(current, dict) and part in current:
             current = current[part]
+        elif isinstance(current, dict):
+            remainder = ".".join(parts[idx:])
+            if remainder in current:
+                return current[remainder]
+            raise ComparatorError(f"path {path!r} not found at segment {part!r}")
         elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
             current = current[int(part)]
         else:

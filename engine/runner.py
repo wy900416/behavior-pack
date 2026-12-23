@@ -21,6 +21,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from engine.corpus import Trace
+from engine.state import inside_stores, observe_state, prepare_trace_workspace
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
 RUNNER_VERSION = "engine.runner@2"
@@ -114,18 +115,22 @@ def run_cli(
     traces,
     root: str | Path = ".",
     *,
+    boundary: dict | None = None,
     command_prefix: Sequence[str] | None = None,
     timeout: float | None = DEFAULT_TIMEOUT_SECONDS,
     env: dict[str, str] | None = None,
     verify_state: bool = True,
 ) -> dict[str, dict]:
-    """Run `[prefix...] <source> <argv...>` for every trace, cwd = root.
+    """Run `[prefix...] <source> <argv...>` for every trace.
 
     `command_prefix=None` preserves the historical Python default
     (`sys.executable`). An explicit list such as `["node"]` selects another
     interpreter; an empty list executes the source path directly.
 
-    Returns `{trace_id: {"exit_code", "stdout", "stderr"}}`.
+    Returns `{trace_id: {"exit_code", "stdout", "stderr", ...}}`. When
+    `boundary` declares runnable `mode: inside` stores, each trace executes in
+    its own isolated temporary directory and `"state"` is attached to the
+    returned observation.
     """
     if timeout is not None and timeout <= 0:
         raise RunnerError("timeout must be positive or None")
@@ -135,54 +140,59 @@ def run_cli(
     if command_prefix is not None and any(not item for item in prefix):
         raise RunnerError("command_prefix entries must be non-empty strings")
     environment = build_env(env)
+    has_inside = bool(inside_stores(boundary))
     actuals: dict[str, dict] = {}
     for trace in traces:
         argv = trace.inbound.get("argv") if isinstance(trace.inbound, dict) else None
         if not isinstance(argv, list) or not argv:
             raise RunnerError(f"trace {trace.id}: inbound.argv must be a non-empty list")
-        try:
-            before = state_fingerprint(trace, base) if verify_state else None
-        except OSError as exc:
-            raise RunnerError(
-                f"trace {trace.id}: cannot fingerprint read-only state: {exc}"
-            ) from exc
-        try:
-            proc = subprocess.run(
-                [*prefix, str(source), *argv],
-                cwd=base,
-                env=environment,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise RunnerError(
-                f"trace {trace.id}: timed out after {timeout:g}s"
-            ) from exc
-        except OSError as exc:
-            executable = prefix[0] if prefix else str(source)
-            raise RunnerError(
-                f"trace {trace.id}: could not start {executable}: {exc}"
-            ) from exc
-        if verify_state and before is not None:
+        with prepare_trace_workspace(trace, base, boundary) as work_dir:
             try:
-                after = state_fingerprint(trace, base)
+                before = state_fingerprint(trace, work_dir) if verify_state else None
             except OSError as exc:
                 raise RunnerError(
-                    f"trace {trace.id}: cannot fingerprint read-only state after the run: {exc}"
+                    f"trace {trace.id}: cannot fingerprint read-only state: {exc}"
                 ) from exc
-            changed = _changed_state(before, after)
-            if changed:
-                raise RunnerError(
-                    f"trace {trace.id}: read-only state changed: {', '.join(changed)}"
+            try:
+                proc = subprocess.run(
+                    [*prefix, str(source), *argv],
+                    cwd=work_dir,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
                 )
-        actuals[trace.id] = {
-            "exit_code": proc.returncode,
-            "stdout": proc.stdout,
-            "stderr": proc.stderr,
-        }
+            except subprocess.TimeoutExpired as exc:
+                raise RunnerError(
+                    f"trace {trace.id}: timed out after {timeout:g}s"
+                ) from exc
+            except OSError as exc:
+                executable = prefix[0] if prefix else str(source)
+                raise RunnerError(
+                    f"trace {trace.id}: could not start {executable}: {exc}"
+                ) from exc
+            if verify_state and before is not None:
+                try:
+                    after = state_fingerprint(trace, work_dir)
+                except OSError as exc:
+                    raise RunnerError(
+                        f"trace {trace.id}: cannot fingerprint read-only state after the run: {exc}"
+                    ) from exc
+                changed = _changed_state(before, after)
+                if changed:
+                    raise RunnerError(
+                        f"trace {trace.id}: read-only state changed: {', '.join(changed)}"
+                    )
+            observation: dict = {
+                "exit_code": proc.returncode,
+                "stdout": proc.stdout,
+                "stderr": proc.stderr,
+            }
+            if has_inside:
+                observation["state"] = observe_state(work_dir, boundary)
+            actuals[trace.id] = observation
     return actuals
 
 
@@ -208,7 +218,13 @@ def main(argv: list[str] | None = None) -> int:
         traces = load_corpus(
             args.corpus, boundary=boundary, pack=pack, check_paths=True, root=args.root,
         )
-        actuals = run_cli(args.source, traces, args.root, timeout=args.timeout)
+        actuals = run_cli(
+            source=args.source,
+            traces=traces,
+            root=args.root,
+            boundary=boundary,
+            timeout=args.timeout,
+        )
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
