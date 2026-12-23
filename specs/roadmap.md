@@ -15,3 +15,4 @@ updated: 2026-12-23
 | 1 | 010-mutation-cache-isolation | accepted |
 | 1 | 011-clean-v2-and-diff | accepted |
 | 1 | 012-stateful-seams | accepted |
+| 1 | 013-downstream-replay | accepted |

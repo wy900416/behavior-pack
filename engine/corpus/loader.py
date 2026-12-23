@@ -118,6 +118,71 @@ def _check_env(raw: dict, where: str) -> list[str]:
     return []
 
 
+def _check_downstream(raw: dict, boundary: dict, where: str) -> list[str]:
+    downstream = raw.get("downstream")
+    if downstream is None:
+        return []
+    if not isinstance(downstream, list):
+        return [f"{where}: downstream must be a list"]
+    declared_faces = (boundary.get("faces") or {}).get("downstream") or []
+    declared_names = {
+        str(face["name"])
+        for face in declared_faces
+        if isinstance(face, dict) and face.get("name")
+    }
+    errors: list[str] = []
+    for index, stub in enumerate(downstream):
+        item_where = f"{where}: downstream[{index}]"
+        if not isinstance(stub, dict):
+            errors.append(f"{item_where} must be an object")
+            continue
+        service = stub.get("service")
+        if not isinstance(service, str) or not service.strip():
+            errors.append(f"{item_where}: missing non-empty `service`")
+        elif declared_names and service not in declared_names:
+            errors.append(
+                f"{item_where}: service {service!r} is not declared in boundary.faces.downstream"
+            )
+        match = stub.get("match")
+        if not isinstance(match, dict):
+            errors.append(f"{item_where}: `match` must be an object")
+        else:
+            if "method" in match and (not isinstance(match["method"], str) or not match["method"].strip()):
+                errors.append(f"{item_where}: match.method must be a non-empty string")
+            if "path" in match and (not isinstance(match["path"], str) or not match["path"].startswith("/")):
+                errors.append(f"{item_where}: match.path must be a string starting with '/'")
+            if "body" in match and not isinstance(match["body"], str):
+                errors.append(f"{item_where}: match.body must be a string")
+            if "headers" in match and not isinstance(match["headers"], dict):
+                errors.append(f"{item_where}: match.headers must be an object")
+        respond = stub.get("respond")
+        if not isinstance(respond, dict):
+            errors.append(f"{item_where}: `respond` must be an object")
+        else:
+            fault = respond.get("fault")
+            if fault is not None:
+                if fault != "close":
+                    errors.append(f"{item_where}: respond.fault must be 'close', got {fault!r}")
+            else:
+                status = respond.get("status")
+                if not isinstance(status, int) or isinstance(status, bool) or not (100 <= status <= 599):
+                    errors.append(
+                        f"{item_where}: respond.status must be an integer between 100 and 599"
+                    )
+            if "headers" in respond and (
+                not isinstance(respond["headers"], dict)
+                or not all(isinstance(k, str) and isinstance(v, str) for k, v in respond["headers"].items())
+            ):
+                errors.append(f"{item_where}: respond.headers must map strings to strings")
+            if "body" in respond and not isinstance(respond["body"], str):
+                errors.append(f"{item_where}: respond.body must be a string")
+            if "delay_ms" in respond:
+                delay = respond["delay_ms"]
+                if not isinstance(delay, (int, float)) or isinstance(delay, bool) or delay < 0:
+                    errors.append(f"{item_where}: respond.delay_ms must be a non-negative number")
+    return errors
+
+
 def load_corpus(
     path: str | Path,
     *,
@@ -217,6 +282,7 @@ def load_corpus(
             errors.append(f"{where}: outbound must be an object")
         errors.extend(_check_state(raw, boundary, where))
         errors.extend(_check_env(raw, where))
+        errors.extend(_check_downstream(raw, boundary, where))
 
         traces.append(Trace(
             id=tid,

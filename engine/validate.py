@@ -102,6 +102,41 @@ def validate_boundary(boundary: dict) -> list[str]:
         downstream = faces.get("downstream")
         if not isinstance(downstream, list):
             errors.append("boundary.faces.downstream must be a list (empty is allowed)")
+        else:
+            seen_names: set[str] = set()
+            seen_envs: set[str] = set()
+            for index, face in enumerate(downstream):
+                where = f"boundary.faces.downstream[{index}]"
+                if not isinstance(face, dict):
+                    errors.append(f"{where} must be a mapping")
+                    continue
+                name = face.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    errors.append(f"{where}: missing non-empty `name`")
+                elif name in seen_names:
+                    errors.append(f"{where}: duplicate downstream name {name!r}")
+                else:
+                    seen_names.add(name)
+                kind = face.get("kind")
+                if not isinstance(kind, str) or not kind.strip():
+                    errors.append(f"{where}: missing non-empty `kind`")
+                    continue
+                if kind == "http":
+                    base_url_env = face.get("base_url_env")
+                    if not isinstance(base_url_env, str) or not base_url_env.strip():
+                        errors.append(f"{where}: http downstream needs non-empty `base_url_env`")
+                    elif base_url_env in seen_envs:
+                        errors.append(f"{where}: duplicate `base_url_env` {base_url_env!r}")
+                    else:
+                        seen_envs.add(base_url_env)
+                    if "record_headers" in face:
+                        rec_headers = face["record_headers"]
+                        if not isinstance(rec_headers, list) or not all(
+                            isinstance(h, str) and h.strip() for h in rec_headers
+                        ):
+                            errors.append(
+                                f"{where}: `record_headers` must be a list of non-empty strings"
+                            )
 
     outcomes = boundary["outcomes"]
     if not isinstance(outcomes, dict) or not outcomes:

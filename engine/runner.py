@@ -18,9 +18,11 @@ import os
 import subprocess
 import sys
 from collections.abc import Sequence
+from contextlib import nullcontext
 from pathlib import Path
 
 from engine.corpus import Trace
+from engine.replay import ReplayContext, http_downstream_faces
 from engine.state import inside_stores, observe_state, prepare_trace_workspace
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
@@ -141,12 +143,20 @@ def run_cli(
         raise RunnerError("command_prefix entries must be non-empty strings")
     environment = build_env(env)
     has_inside = bool(inside_stores(boundary))
+    has_downstream = bool(http_downstream_faces(boundary))
     actuals: dict[str, dict] = {}
     for trace in traces:
         argv = trace.inbound.get("argv") if isinstance(trace.inbound, dict) else None
         if not isinstance(argv, list) or not argv:
             raise RunnerError(f"trace {trace.id}: inbound.argv must be a non-empty list")
-        with prepare_trace_workspace(trace, base, boundary) as work_dir:
+        replay = ReplayContext(boundary, trace) if has_downstream else None
+        with (
+            prepare_trace_workspace(trace, base, boundary) as work_dir,
+            (replay if replay is not None else nullcontext({})) as replay_env,
+        ):
+            trace_env = dict(environment)
+            if replay_env:
+                trace_env.update(replay_env)
             try:
                 before = state_fingerprint(trace, work_dir) if verify_state else None
             except OSError as exc:
@@ -157,7 +167,7 @@ def run_cli(
                 proc = subprocess.run(
                     [*prefix, str(source), *argv],
                     cwd=work_dir,
-                    env=environment,
+                    env=trace_env,
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
@@ -192,6 +202,8 @@ def run_cli(
             }
             if has_inside:
                 observation["state"] = observe_state(work_dir, boundary)
+            if replay is not None:
+                observation["downstream"] = replay.recorded_calls()
             actuals[trace.id] = observation
     return actuals
 
