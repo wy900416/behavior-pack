@@ -541,7 +541,7 @@ def cmd_freeze(args) -> int:
 
 def _freeze_change_warnings(root: Path, contract) -> list[str]:
     """Warn when live pack changes have no matching change scope."""
-    import yaml
+    from engine.validate import safe_load_yaml
 
     changes_dir = root / "changes"
     if not changes_dir.is_dir() or not contract.pack_id or contract.version is None:
@@ -551,7 +551,7 @@ def _freeze_change_warnings(root: Path, contract) -> list[str]:
     matched = False
     for path in sorted(changes_dir.glob("*.yaml")):
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            data = safe_load_yaml(path.read_text(encoding="utf-8")) or {}
         except Exception:  # noqa: BLE001 - an unrelated malformed change is not a freeze blocker
             continue
         if not isinstance(data, dict):

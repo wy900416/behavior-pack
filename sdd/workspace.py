@@ -26,6 +26,7 @@ from sdd.model import (
     discover_features,
     load_feature,
     read_text,
+    safe_load_yaml,
 )
 
 SYSTEMS_DIR = "systems"
@@ -243,7 +244,7 @@ def _load_boundary(root: Path, boundary_id: str) -> tuple[Path | None, dict | No
     wanted = str(boundary_id)
     for path in sorted(systems.glob("*.yaml")):
         try:
-            data = yaml.safe_load(read_text(path)) or {}
+            data = safe_load_yaml(read_text(path)) or {}
         except (OSError, ArtifactError, yaml.YAMLError) as exc:
             return None, None, f"{path}: {exc}"
         if not isinstance(data, dict):
@@ -270,7 +271,7 @@ def load_contract(root: Path, feature: Feature) -> Contract | None:
         return contract
 
     try:
-        raw = yaml.safe_load(read_text(behaviors_path)) or {}
+        raw = safe_load_yaml(read_text(behaviors_path)) or {}
     except (OSError, ArtifactError, yaml.YAMLError) as exc:
         contract.errors.append(f"{behaviors_path}: {exc}")
         return contract
@@ -362,7 +363,7 @@ def load_contract(root: Path, feature: Feature) -> Contract | None:
     runner_path = feature.directory / RUNNER_FILE
     if runner_path.is_file():
         try:
-            runner = yaml.safe_load(read_text(runner_path)) or {}
+            runner = safe_load_yaml(read_text(runner_path)) or {}
         except (OSError, ArtifactError, yaml.YAMLError) as exc:
             contract.errors.append(f"{runner_path}: {exc}")
         else:

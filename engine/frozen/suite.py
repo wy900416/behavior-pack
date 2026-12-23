@@ -77,6 +77,10 @@ class Suite:
     cases: tuple[Case, ...]
     traces: tuple[Trace, ...]
     requires: dict[str, str] = field(default_factory=dict)
+    _trace_index: dict[str, Trace] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_trace_index", {trace.id: trace for trace in self.traces})
 
     @property
     def suite_id(self) -> str:
@@ -129,10 +133,10 @@ class Suite:
             yield base
 
     def trace(self, trace_id: str) -> Trace:
-        for trace in self.traces:
-            if trace.id == trace_id:
-                return trace
-        raise SuiteError([f"trace {trace_id!r} is not in the suite corpus"])
+        found = self._trace_index.get(trace_id)
+        if found is None:
+            raise SuiteError([f"trace {trace_id!r} is not in the suite corpus"])
+        return found
 
     @property
     def behavior_ids(self) -> set[str]:

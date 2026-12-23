@@ -19,6 +19,7 @@ Comparator fields beyond path/mode/rule are passed to the rule as `spec`
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 from dataclasses import dataclass
@@ -74,6 +75,11 @@ def mask_timestamp(value: Any, spec: dict) -> Any:
     return ISO_TIMESTAMP.sub("<ts>", value)
 
 
+@functools.lru_cache(maxsize=64)
+def _json_field_pattern(field: str) -> re.Pattern[str]:
+    return re.compile(r'("' + re.escape(field) + r'"\s*:\s*)"(?:[^"\\]|\\.)*"')
+
+
 @normalizer("mask-json-field")
 def mask_json_field(value: Any, spec: dict) -> Any:
     """Mask one field's value in the first JSON line, leaving every other byte alone."""
@@ -83,8 +89,7 @@ def mask_json_field(value: Any, spec: dict) -> Any:
     if not field or not isinstance(field, str):
         raise ComparatorError(f"{spec.get('path')}: mask-json-field needs a `field` name")
     line, sep, rest = value.partition("\n")
-    pattern = re.compile(r'("' + re.escape(field) + r'"\s*:\s*)"(?:[^"\\]|\\.)*"')
-    return pattern.sub(r'\1"<ts>"', line, count=1) + sep + rest
+    return _json_field_pattern(field).sub(r'\1"<ts>"', line, count=1) + sep + rest
 
 
 @checker("unique")

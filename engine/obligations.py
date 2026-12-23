@@ -22,6 +22,8 @@ from typing import Any, Iterable
 
 import yaml
 
+from engine.validate import safe_load_yaml
+
 
 DECLARATION_SCHEMA = "behavior-pack.verification-declaration/v1"
 POLICY_SCHEMA = "behavior-pack.policy/v1"
@@ -94,7 +96,7 @@ def _text(value: Any, where: str) -> str:
 def _yaml_mapping(data: bytes, where: str) -> dict[str, Any]:
     try:
         decoded = data.decode("utf-8")
-        loaded = yaml.safe_load(decoded)
+        loaded = safe_load_yaml(decoded)
     except (UnicodeDecodeError, yaml.YAMLError) as exc:
         raise ObligationError(f"{where}: invalid UTF-8 YAML ({exc})") from exc
     return _mapping(loaded, where)

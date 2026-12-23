@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from sdd.model import ArtifactError, read_text
+from sdd.model import ArtifactError, read_text, safe_load_yaml
 from sdd.workspace import resolve_feature
 
 STATUS_ORDER = ("draft", "specified", "planned", "tasked", "implemented", "accepted")
@@ -19,7 +19,7 @@ def _source_path(root: Path, feature_dir: Path, value: str | None) -> tuple[str,
     runner = {}
     if runner_path.is_file():
         try:
-            runner = yaml.safe_load(read_text(runner_path)) or {}
+            runner = safe_load_yaml(read_text(runner_path)) or {}
         except (OSError, ArtifactError, yaml.YAMLError) as exc:
             raise ArtifactError(f"{runner_path}: {exc}") from exc
         if not isinstance(runner, dict):

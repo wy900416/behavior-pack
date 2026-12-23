@@ -19,18 +19,21 @@ import json
 import socket
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 from engine.replay import ReplayContext, http_downstream_faces
-from engine.state import inside_stores, observe_state, prepare_trace_workspace
+from engine.state import SeedCache, inside_stores, observe_state, prepare_trace_workspace
 
 DEFAULT_STARTUP_TIMEOUT_SECONDS = 5.0
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 60.0
 DEFAULT_PORT_ENV = "PORT"
+_PORT_LOCK = threading.Lock()
 
 
 def is_http_boundary(
@@ -50,9 +53,10 @@ def is_http_boundary(
 
 
 def _find_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+    with _PORT_LOCK:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
 
 
 def _read_pipe(stream, limit: int = 500) -> str:
@@ -99,7 +103,7 @@ def _wait_until_ready(
     from engine.runner import RunnerError
 
     deadline = time.monotonic() + startup_timeout
-    delays = (0.02, 0.05, 0.1)
+    delays = (0.005, 0.01, 0.01, 0.02, 0.02, 0.05, 0.1)
     attempt = 0
     while True:
         code = proc.poll()
@@ -205,12 +209,22 @@ def run_http(
     env: dict[str, str] | None = None,
     verify_state: bool = True,
     runner_config: dict | None = None,
+    max_workers: int | None = None,
 ) -> dict[str, dict]:
     """Run an HTTP server implementation once per trace and collect observations."""
-    from engine.runner import RunnerError, _changed_state, build_env, state_fingerprint
+    from engine.runner import (
+        RunnerError,
+        _changed_state,
+        _check_batch_state_changes,
+        _fingerprint_paths,
+        _resolve_max_workers,
+        build_env,
+        state_fingerprint,
+    )
 
     if timeout is not None and timeout <= 0:
         raise RunnerError("timeout must be positive or None")
+    trace_list = list(traces)
     req_timeout = DEFAULT_REQUEST_TIMEOUT_SECONDS if timeout is None else float(timeout)
     cfg = runner_config if isinstance(runner_config, dict) else {}
     serve_args = list(cfg.get("serve_args") or ())
@@ -230,9 +244,10 @@ def run_http(
     has_inside = bool(inside_stores(boundary))
     has_downstream = bool(http_downstream_faces(boundary))
     host = "127.0.0.1"
-    actuals: dict[str, dict] = {}
+    workers = _resolve_max_workers(len(trace_list), max_workers)
+    batch_verify = verify_state and not has_inside and workers > 1
 
-    for trace in traces:
+    def _run_one(trace, seed_cache: SeedCache | None) -> dict:
         inbound = trace.inbound if isinstance(trace.inbound, dict) else None
         if inbound is None:
             raise RunnerError(f"trace {trace.id}: inbound must be an object")
@@ -247,12 +262,13 @@ def run_http(
             requests = [inbound]
 
         replay = ReplayContext(boundary, trace) if has_downstream else None
+        check_local_state = verify_state and not batch_verify
         with (
-            prepare_trace_workspace(trace, base, boundary) as work_dir,
+            prepare_trace_workspace(trace, base, boundary, seed_cache=seed_cache) as work_dir,
             (replay if replay is not None else nullcontext({})) as replay_env,
         ):
             try:
-                before = state_fingerprint(trace, work_dir) if verify_state else None
+                before = state_fingerprint(trace, work_dir) if check_local_state else None
             except OSError as exc:
                 raise RunnerError(
                     f"trace {trace.id}: cannot fingerprint read-only state: {exc}"
@@ -306,7 +322,7 @@ def run_http(
             finally:
                 _terminate_process(proc)
 
-            if verify_state and before is not None:
+            if check_local_state and before is not None:
                 try:
                     after = state_fingerprint(trace, work_dir)
                 except OSError as exc:
@@ -326,6 +342,44 @@ def run_http(
                 observation["state"] = observe_state(work_dir, boundary)
             if replay is not None:
                 observation["downstream"] = replay.recorded_calls()
-            actuals[trace.id] = observation
+            return observation
+
+    actuals: dict[str, dict] = {}
+    with (SeedCache() if has_inside else nullcontext(None)) as seed_cache:
+        if workers <= 1:
+            for trace in trace_list:
+                actuals[trace.id] = _run_one(trace, seed_cache)
+            return actuals
+
+        before_map: dict[str, tuple] | None = None
+        if batch_verify:
+            unique_paths = list(dict.fromkeys(rel for tr in trace_list for rel in tr.state_paths))
+            if unique_paths:
+                try:
+                    before_map = _fingerprint_paths(unique_paths, base)
+                except OSError as exc:
+                    for trace in trace_list:
+                        if trace.state_paths:
+                            raise RunnerError(
+                                f"trace {trace.id}: cannot fingerprint read-only state: {exc}"
+                            ) from exc
+                    raise
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = [executor.submit(_run_one, trace, seed_cache) for trace in trace_list]
+            for trace, future in zip(trace_list, futures):
+                actuals[trace.id] = future.result()
+
+        if before_map is not None:
+            try:
+                after_map = _fingerprint_paths(list(before_map), base)
+            except OSError as exc:
+                for trace in trace_list:
+                    if trace.state_paths:
+                        raise RunnerError(
+                            f"trace {trace.id}: cannot fingerprint read-only state after the run: {exc}"
+                        ) from exc
+                raise
+            _check_batch_state_changes(trace_list, before_map, after_map)
 
     return actuals

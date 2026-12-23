@@ -467,7 +467,11 @@ def _test_references(text: str) -> list[str]:
     return [f"{match.group(1)}::{match.group(2)}" for match in TEST_REF_RE.finditer(text)]
 
 
-def _resolve_test_reference(root: Path, reference: str) -> str | None:
+def _resolve_test_reference(
+    root: Path,
+    reference: str,
+    ast_cache: dict[Path, ast.Module | str] | None = None,
+) -> str | None:
     path_part, _, selector = reference.partition("::")
     candidate = (root / path_part).resolve()
     try:
@@ -476,10 +480,21 @@ def _resolve_test_reference(root: Path, reference: str) -> str | None:
         return f"{reference}: path escapes the project root"
     if not candidate.is_file():
         return f"{reference}: file not found"
-    try:
-        tree = ast.parse(candidate.read_text(encoding="utf-8"))
-    except (OSError, SyntaxError) as exc:
-        return f"{reference}: cannot parse ({exc})"
+    cached = ast_cache.get(candidate) if ast_cache is not None else None
+    if isinstance(cached, str):
+        return f"{reference}: {cached}"
+    if cached is not None:
+        tree = cached
+    else:
+        try:
+            tree = ast.parse(candidate.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError) as exc:
+            error = f"cannot parse ({exc})"
+            if ast_cache is not None:
+                ast_cache[candidate] = error
+            return f"{reference}: {error}"
+        if ast_cache is not None:
+            ast_cache[candidate] = tree
 
     parts = selector.split("::")
     body = tree.body
@@ -510,9 +525,15 @@ def _resolve_test_reference(root: Path, reference: str) -> str | None:
     return None
 
 
-def _check_evidence(root: Path, where: str, evidence: str, check: FeatureCheck) -> None:
+def _check_evidence(
+    root: Path,
+    where: str,
+    evidence: str,
+    check: FeatureCheck,
+    ast_cache: dict[Path, ast.Module | str] | None = None,
+) -> None:
     for reference in _test_references(evidence):
-        problem = _resolve_test_reference(root, reference)
+        problem = _resolve_test_reference(root, reference, ast_cache=ast_cache)
         if problem:
             check.add("error", "sdd.validation.evidence_unresolved", f"{where}: {problem}")
 
@@ -580,6 +601,7 @@ def _check_validation(
     check: FeatureCheck,
     contract: Contract | None,
     root: Path,
+    ast_cache: dict[Path, ast.Module | str] | None = None,
 ) -> None:
     path = feature.directory / "validation.md"
     where = str(path)
@@ -610,7 +632,7 @@ def _check_validation(
         if not row["evidence"]:
             check.add("error", "sdd.validation.evidence", f"{where}: {rid} has no evidence")
         else:
-            _check_evidence(root, where, row["evidence"], check)
+            _check_evidence(root, where, row["evidence"], check, ast_cache=ast_cache)
         if contract:
             for behavior_id in contract.behaviors_for_requirement(rid):
                 behaviors.add(behavior_id)
@@ -639,7 +661,7 @@ def _check_validation(
         if not row["evidence"]:
             check.add("error", "sdd.validation.criterion_evidence", f"{where}: {cid} has no evidence")
         else:
-            _check_evidence(root, where, row["evidence"], check)
+            _check_evidence(root, where, row["evidence"], check, ast_cache=ast_cache)
     for cid in sorted(criteria - evidenced):
         check.add("error", "sdd.validation.criterion_unmapped", f"{where}: {cid} has no evidence row")
 
@@ -662,6 +684,7 @@ def _check_feature(
     principles: list[dict],
     contract: Contract | None,
     root: Path,
+    ast_cache: dict[Path, ast.Module | str] | None = None,
 ) -> FeatureCheck:
     check = FeatureCheck(feature=feature, contract=contract)
     for error in feature.errors:
@@ -676,7 +699,7 @@ def _check_feature(
     _check_plan(feature, check, principles)
     _check_tasks(feature, check)
     _check_contract(feature, check, contract)
-    _check_validation(feature, check, contract, root)
+    _check_validation(feature, check, contract, root, ast_cache=ast_cache)
     return check
 
 
@@ -686,7 +709,7 @@ def check_root(root: Path, selected: list[str] | None = None) -> CheckReport:
     if not specs.is_dir():
         raise CheckError(f"{root}: no specs/ directory (run `bp spec init`)")
     all_directories = discover_features(root)
-    directories = list(all_directories)
+    wanted: set[str] | None = None
     if selected:
         wanted = set()
         for value in selected:
@@ -700,17 +723,21 @@ def check_root(root: Path, selected: list[str] | None = None) -> CheckReport:
             if len(matches) > 1:
                 raise CheckError(f"{value}: ambiguous feature (matches {len(matches)})")
             wanted.add(matches[0].name)
-        directories = [path for path in all_directories if path.name in wanted]
-    features = [load_feature(path) for path in directories]
     all_features = [load_feature(path) for path in all_directories]
+    features = (
+        [feature for feature in all_features if feature.directory.name in wanted]
+        if wanted is not None
+        else list(all_features)
+    )
 
     constitution_issues, principles, _gates, _meta = check_constitution(root)
     report = CheckReport(root=root)
     report.constitution_issues = constitution_issues
     report.roadmap_issues = check_roadmap(root, all_features)
+    ast_cache: dict[Path, ast.Module | str] = {}
     for feature in features:
         contract = load_contract(root, feature)
-        report.features.append(_check_feature(feature, principles, contract, root))
+        report.features.append(_check_feature(feature, principles, contract, root, ast_cache=ast_cache))
     return report
 
 

@@ -28,6 +28,13 @@ from pathlib import Path
 
 import yaml
 
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def safe_load_yaml(text: str):
+    """Parse YAML using libyaml's CSafeLoader when available."""
+    return yaml.load(text, Loader=_YAML_LOADER)
+
 STATUSES = [
     "draft",
     "specified",
@@ -81,7 +88,7 @@ def split_front_matter(text: str, where: str = "<text>") -> tuple[dict, str]:
     if not match:
         raise ArtifactError(f"{where}: missing YAML front matter (`---` block)")
     try:
-        data = yaml.safe_load(match.group(1)) or {}
+        data = safe_load_yaml(match.group(1)) or {}
     except yaml.YAMLError as exc:
         raise ArtifactError(f"{where}: invalid front matter ({exc})") from exc
     if not isinstance(data, dict):

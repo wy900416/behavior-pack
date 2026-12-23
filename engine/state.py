@@ -11,6 +11,7 @@ import hashlib
 import shutil
 import sqlite3
 import tempfile
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -68,6 +69,69 @@ def _copy_entry(source: Path, target: Path) -> None:
         raise _runner_error(f"unsupported fixture path: {source}")
 
 
+class SeedCache:
+    """Thread-safe cache of compiled `.sqlite` databases built from `.sql` seeds."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._tmpdir: tempfile.TemporaryDirectory[str] | None = None
+        self._entries: dict[Path, Path] = {}
+
+    def __enter__(self) -> SeedCache:
+        self._tmpdir = tempfile.TemporaryDirectory(prefix="bp-seeds-")
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        tmpdir = self._tmpdir
+        self._tmpdir = None
+        self._entries.clear()
+        if tmpdir is not None:
+            tmpdir.cleanup()
+
+    def materialize_sql(
+        self,
+        source: Path,
+        target: Path,
+        *,
+        trace_id: str,
+        store_name: str,
+        ref: str,
+    ) -> None:
+        if self._tmpdir is None:
+            _init_sqlite_from_sql(source, target, trace_id=trace_id, store_name=store_name, ref=ref)
+            return
+        key = source.resolve()
+        with self._lock:
+            cached = self._entries.get(key)
+            if cached is None:
+                digest = hashlib.sha256(str(key).encode("utf-8")).hexdigest()[:16]
+                cached = Path(self._tmpdir.name) / f"{digest}.sqlite"
+                _init_sqlite_from_sql(source, cached, trace_id=trace_id, store_name=store_name, ref=ref)
+                self._entries[key] = cached
+            shutil.copyfile(cached, target)
+
+
+def _init_sqlite_from_sql(
+    source: Path,
+    target: Path,
+    *,
+    trace_id: str,
+    store_name: str,
+    ref: str,
+) -> None:
+    sql = source.read_text(encoding="utf-8")
+    conn = sqlite3.connect(target)
+    try:
+        conn.executescript(sql)
+        conn.commit()
+    except sqlite3.Error as exc:
+        raise _runner_error(
+            f"trace {trace_id}: failed to initialize sqlite store {store_name!r} from {ref!r}: {exc}"
+        ) from exc
+    finally:
+        conn.close()
+
+
 def _materialize_store(
     *,
     trace_id: str,
@@ -76,6 +140,7 @@ def _materialize_store(
     ref: str,
     root: Path,
     work_dir: Path,
+    seed_cache: SeedCache | None = None,
 ) -> None:
     kind = decl["kind"]
     target_rel = decl["target"]
@@ -112,23 +177,26 @@ def _materialize_store(
             f"trace {trace_id}: missing sqlite fixture for store {store_name!r}: {ref!r}"
         )
     if ref.lower().endswith(".sql"):
-        sql = source.read_text(encoding="utf-8")
-        conn = sqlite3.connect(target)
-        try:
-            conn.executescript(sql)
-            conn.commit()
-        except sqlite3.Error as exc:
-            raise _runner_error(
-                f"trace {trace_id}: failed to initialize sqlite store {store_name!r} from {ref!r}: {exc}"
-            ) from exc
-        finally:
-            conn.close()
+        if seed_cache is not None:
+            seed_cache.materialize_sql(
+                source, target, trace_id=trace_id, store_name=store_name, ref=ref,
+            )
+        else:
+            _init_sqlite_from_sql(
+                source, target, trace_id=trace_id, store_name=store_name, ref=ref,
+            )
     else:
         shutil.copyfile(source, target)
 
 
 @contextmanager
-def prepare_trace_workspace(trace: Trace, root: str | Path, boundary: dict | None):
+def prepare_trace_workspace(
+    trace: Trace,
+    root: str | Path,
+    boundary: dict | None,
+    *,
+    seed_cache: SeedCache | None = None,
+):
     """Yield the execution directory for one trace.
 
     When `boundary` declares runnable `mode: inside` stores, creates a fresh
@@ -171,6 +239,7 @@ def prepare_trace_workspace(trace: Trace, root: str | Path, boundary: dict | Non
                 ref=ref,
                 root=base,
                 work_dir=work_dir,
+                seed_cache=seed_cache,
             )
         yield work_dir
 

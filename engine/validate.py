@@ -14,6 +14,13 @@ from pathlib import Path
 
 import yaml
 
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def safe_load_yaml(text: str):
+    """Parse YAML using libyaml's CSafeLoader when available."""
+    return yaml.load(text, Loader=_YAML_LOADER)
+
 from engine.compare import ComparatorError, validate_comparator
 
 STATE_MODES = {"inside", "outside", "shared", "read-only"}
@@ -28,7 +35,7 @@ class ValidationError(ValueError):
 
 def load_yaml(path: str | Path) -> dict:
     try:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        data = safe_load_yaml(Path(path).read_text(encoding="utf-8"))
     except OSError as exc:
         raise ValidationError([f"{path}: {exc}"]) from exc
     except yaml.YAMLError as exc:

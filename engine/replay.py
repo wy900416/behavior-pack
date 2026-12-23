@@ -235,7 +235,7 @@ class ReplayContext:
                 port = server.server_address[1]
                 thread = threading.Thread(
                     target=server.serve_forever,
-                    kwargs={"poll_interval": 0.05},
+                    kwargs={"poll_interval": 0.005},
                     daemon=True,
                 )
                 self._servers.append(server)

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import yaml
 
+from engine.validate import safe_load_yaml
+
 STATUSES = {"proposed", "accepted", "rejected"}
 
 
@@ -67,7 +69,7 @@ def change_from_dict(data: dict) -> Change:
 
 def load_change(path: str | Path) -> Change:
     try:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        data = safe_load_yaml(Path(path).read_text(encoding="utf-8"))
     except OSError as exc:
         raise ChangeError(f"{path}: {exc}") from exc
     except yaml.YAMLError as exc:

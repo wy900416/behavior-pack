@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -26,6 +27,7 @@ import yaml
 from engine.compare import ComparatorError
 from engine.frozen import Suite, SuiteError, load_suite, run_suite
 from engine.runner import RunnerError, is_python_runner
+from engine.validate import safe_load_yaml
 
 
 class MutationError(ValueError):
@@ -52,7 +54,7 @@ class MutationResult:
 
 def load_mutations(path: str | Path) -> list[Mutation]:
     try:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        data = safe_load_yaml(Path(path).read_text(encoding="utf-8"))
     except OSError as exc:
         raise MutationError(f"{path}: {exc}") from exc
     except yaml.YAMLError as exc:
@@ -105,26 +107,32 @@ def _purge_python_cache(root: Path, keep: set[Path] | None = None) -> None:
     they live inside a `__pycache__` directory.
     """
     preserved = keep or set()
-    for cache in sorted(root.rglob("__pycache__"), reverse=True):
-        if not cache.is_dir():
+    keep_dirs: set[Path] = set()
+    for compiled in preserved:
+        keep_dirs.update(compiled.parents)
+
+    for dirpath, dirnames, filenames in os.walk(root, topdown=False):
+        current = Path(dirpath)
+        if current.name == "__pycache__":
+            if current in keep_dirs:
+                for filename in filenames:
+                    candidate = current / filename
+                    if candidate not in preserved:
+                        try:
+                            candidate.unlink()
+                        except FileNotFoundError:
+                            pass
+            else:
+                shutil.rmtree(current, ignore_errors=True)
             continue
-        if any(cache in path.parents for path in preserved):
-            for compiled in cache.rglob("*"):
-                if compiled.is_file() and compiled not in preserved:
+        for filename in filenames:
+            if filename.endswith((".pyc", ".pyo")):
+                candidate = current / filename
+                if candidate not in preserved:
                     try:
-                        compiled.unlink()
+                        candidate.unlink()
                     except FileNotFoundError:
                         pass
-        else:
-            shutil.rmtree(cache, ignore_errors=True)
-    for pattern in ("*.pyc", "*.pyo"):
-        for compiled in root.rglob(pattern):
-            if compiled in preserved or not compiled.is_file():
-                continue
-            try:
-                compiled.unlink()
-            except FileNotFoundError:
-                pass
 
 
 def run_mutations(
@@ -195,7 +203,7 @@ def run_mutations(
         return ignored
 
     results: list[MutationResult] = []
-    with tempfile.TemporaryDirectory(prefix="bp-mutants-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="bp-mutants-") as tmp, suite.execution_root(root) as exec_base:
         mirror = Path(tmp) / "tree"
         shutil.copytree(project, mirror, ignore=ignore)
         copied_source = mirror / source_rel
@@ -212,10 +220,15 @@ def run_mutations(
             if is_python_runner(copied_source, interpreter)
             else None
         )
+        originals: dict[Path, str] = {}
         for mutation in mutations:
-            target_rel = targets[mutation.id].relative_to(project)
+            source_target = targets[mutation.id]
+            target_rel = source_target.relative_to(project)
             target = mirror / target_rel
-            original = targets[mutation.id].read_text(encoding="utf-8")
+            original = originals.get(source_target)
+            if original is None:
+                original = source_target.read_text(encoding="utf-8")
+                originals[source_target] = original
             mutated = apply_mutation(original, mutation)
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -224,7 +237,7 @@ def run_mutations(
                     run = run_suite(
                         suite,
                         copied_source,
-                        root=root,
+                        root=exec_base,
                         interpreter=interpreter,
                         runner_config=runner_config,
                         env=mutation_env,

@@ -16,20 +16,23 @@ is the authority half. The command is deliberately honest about the boundary:
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import yaml
 
 from engine.classify import Change, ChangeError, change_from_dict
 from engine.frozen.audit import audit_suite_change
 from engine.frozen.suite import SuiteError, load_suite
+from engine.validate import safe_load_yaml
 
 
 @dataclass
@@ -117,18 +120,35 @@ def _paths_at_ref(root: Path, ref: str, prefix: str) -> list[str]:
 
 
 def _materialize_tree(root: Path, ref: str, prefix: str, destination: Path) -> bool:
-    paths = _paths_at_ref(root, ref, prefix)
-    if not paths:
+    proc = _git(root, "archive", "--format=tar", ref, "--", prefix)
+    if proc.returncode != 0 or not proc.stdout:
         return False
-    for full in paths:
-        relative = Path(full).relative_to(prefix)
-        data = _file_at_ref(root, ref, full)
-        if data is None:
-            continue
-        target = destination / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-    return True
+    prefix_path = PurePosixPath(prefix.rstrip("/"))
+    dest_resolved = destination.resolve()
+    extracted = False
+    with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as archive:
+        for member in archive.getmembers():
+            if not member.isfile():
+                continue
+            member_path = PurePosixPath(member.name)
+            if member_path.is_absolute() or ".." in member_path.parts:
+                raise ValueError(f"unsafe archive member path: {member.name!r}")
+            try:
+                relative = member_path.relative_to(prefix_path)
+            except ValueError:
+                continue
+            target = (destination / Path(*relative.parts)).resolve()
+            try:
+                target.relative_to(dest_resolved)
+            except ValueError as exc:
+                raise ValueError(f"archive member escapes destination: {member.name!r}") from exc
+            handle = archive.extractfile(member)
+            if handle is None:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(handle.read())
+            extracted = True
+    return extracted
 
 
 def _suite_dirs_from_paths(paths: list[str]) -> set[str]:
@@ -181,7 +201,7 @@ def _accepted_changes_on_ref(root: Path, ref: str) -> tuple[list[Change], list[s
         if raw is None:
             continue
         try:
-            data = yaml.safe_load(raw.decode("utf-8"))
+            data = safe_load_yaml(raw.decode("utf-8"))
             change = change_from_dict(data)
         except (UnicodeDecodeError, yaml.YAMLError, ChangeError):
             continue
@@ -328,7 +348,7 @@ def _load_raw_deviations(root: Path, ref: str) -> dict[str, dict]:
     if raw is None:
         return {}
     try:
-        rows = yaml.safe_load(raw.decode("utf-8")) or []
+        rows = safe_load_yaml(raw.decode("utf-8")) or []
     except (UnicodeDecodeError, yaml.YAMLError):
         return {}
     return {
@@ -416,7 +436,7 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
         if raw is None:
             continue
         try:
-            data = yaml.safe_load(raw.decode("utf-8"))
+            data = safe_load_yaml(raw.decode("utf-8"))
         except (UnicodeDecodeError, yaml.YAMLError):
             continue
         if isinstance(data, dict) and str(data.get("status") or "") == "accepted":

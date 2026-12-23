@@ -182,16 +182,22 @@ def run_gate(
     default_ledger = project_root / "ledger/known-deviations.yaml"
     known_path = default_ledger if default_ledger.is_file() else None
     verified_features: list[str] = []
+    feature_checks = {fc.feature.feature_id: fc for fc in spec_report.features}
 
     for feature_id in _accepted_roadmap_features(project_root):
         feature_dir = project_root / "specs" / feature_id
         if not feature_dir.is_dir():
             continue
-        try:
-            feature = load_feature(feature_dir)
-            contract = load_contract(project_root, feature)
-        except ArtifactError as exc:
-            raise ValueError(str(exc)) from exc
+        cached = feature_checks.get(feature_id)
+        if cached is not None:
+            feature = cached.feature
+            contract = cached.contract
+        else:
+            try:
+                feature = load_feature(feature_dir)
+                contract = load_contract(project_root, feature)
+            except ArtifactError as exc:
+                raise ValueError(str(exc)) from exc
         if contract is None:
             continue
 
@@ -216,8 +222,12 @@ def run_gate(
 
         source_path = _resolve_path(contract.source, project_root)
         run_root = _resolve_path(contract.run_root, project_root)
-        boundary = load_yaml(contract.boundary_path)
-        pack = load_yaml(contract.path / "behaviors.yaml")
+        boundary = (
+            contract.boundary
+            if contract.boundary is not None
+            else load_yaml(contract.boundary_path)
+        )
+        pack = contract.pack if contract.pack else load_yaml(contract.path / "behaviors.yaml")
         val_errors = validate(boundary, pack)
         if val_errors:
             checks.append(GateCheck(
@@ -229,6 +239,7 @@ def run_gate(
             continue
 
         runner_cfg = contract.runner_config()
+        outcome = None
         try:
             outcome = evaluate_check(
                 boundary,
@@ -276,12 +287,16 @@ def run_gate(
             ))
 
         try:
-            traces = load_corpus(
-                contract.corpus_path,
-                boundary=boundary,
-                pack=pack,
-                check_paths=True,
-                root=run_root,
+            traces = (
+                outcome.all_traces
+                if outcome is not None
+                else load_corpus(
+                    contract.corpus_path,
+                    boundary=boundary,
+                    pack=pack,
+                    check_paths=True,
+                    root=run_root,
+                )
             )
             declared_impl = (
                 contract.implementation_routes

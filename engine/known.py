@@ -24,6 +24,8 @@ from pathlib import Path
 
 import yaml
 
+from engine.validate import safe_load_yaml
+
 REQUIRED = (
     "id", "system", "behaviors", "symptom", "repro", "why_excluded", "risk",
     "owner", "review_by",
@@ -106,7 +108,7 @@ def _check_match(value, where: str) -> tuple[dict | None, list[str]]:
 
 def load_deviations(path: str | Path) -> list[Deviation]:
     try:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        data = safe_load_yaml(Path(path).read_text(encoding="utf-8"))
     except OSError as exc:
         raise DeviationError([f"{path}: {exc}"]) from exc
     except yaml.YAMLError as exc:
