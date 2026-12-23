@@ -23,6 +23,10 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="explicit execution root (default: an isolated root materialized from a self-contained suite)",
     )
+    parser.add_argument(
+        "--interpreter-json",
+        help="JSON argv prefix placed before each implementation (default: sys.executable)",
+    )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     args = parser.parse_args(argv)
 
@@ -35,8 +39,22 @@ def main(argv: list[str] | None = None) -> int:
         implementations[name] = path
 
     try:
+        interpreter = None
+        if args.interpreter_json is not None:
+            try:
+                interpreter = json.loads(args.interpreter_json)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"--interpreter-json is invalid JSON: {exc}") from exc
+            if not isinstance(interpreter, list) or not all(
+                isinstance(item, str) and item for item in interpreter
+            ):
+                raise ValueError(
+                    "--interpreter-json must be a JSON list of non-empty strings"
+                )
         suite = load_suite(args.suite)
-        report = compare_implementations(suite, implementations, root=args.root)
+        report = compare_implementations(
+            suite, implementations, root=args.root, interpreter=interpreter,
+        )
     except (SuiteError, AmbiguityError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

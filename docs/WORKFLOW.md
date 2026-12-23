@@ -168,11 +168,9 @@ Status lives in `spec.md`; the roadmap row must agree. Move it with
 | `accepted` | all four | no open questions, no unfinished tasks, zero errors; `bp spec status` runs the feature-kind acceptance policy |
 | `rejected` | any | terminal |
 
-Moving to `accepted` is gated: `bp spec status <feature> accepted` first runs
-`bp spec check` and then `bp spec gate` for that feature. Executable features
-require fresh, full evidence from `bp evidence record`; docs-only features use
-their explicit structural/coverage policy. A refusal restores the previous
-spec/roadmap. `--force` is a local, non-trusting escape hatch and prints
+Moving to `accepted` is gated: `bp spec status <feature> accepted` runs
+`bp spec check` for that feature. A refusal restores the previous spec/roadmap.
+`--force` is a local, non-trusting escape hatch and prints
 `forced: accepted with N error(s)`; it never becomes ordinary or trusted
 acceptance in CI. Backwards moves also need `--force`.
 
@@ -274,14 +272,13 @@ resolved with AST; a renamed class is a broken evidence row, not a silent pass.
 A feature with no `behaviors.yaml` may use a test reference or command as
 evidence; an executable feature should prefer the engine command.
 
-Validation prose is never executed by the acceptance gate. Built-in checks
-(`spec-check`, `requirement-coverage`, `oracle-reconciliation`,
-`behavior-check`, `reconcile`, `frozen-suite`) run through the CLI and bind
-their results to exact inputs in a `behavior-pack.evidence/v1` record.
+Validation prose is never executed by the gate. Run the built-in checks
+(`bp spec check`, `bp check`, `bp reconcile`, `engine.frozen run`, and
+`bp protect`) directly via the CLI and in CI (`.github/workflows/checks.yml` and
+`.github/workflows/trusted-verifier.yml`).
 
-The complete policy — four decision layers, actors, agent-writable versus
-trusted records, overrides, exceptions, and host-only controls — is in
-[`ACCEPTANCE.md`](ACCEPTANCE.md).
+Historical v1 acceptance-governance manuals are archived under
+`docs/archive/ACCEPTANCE.md` and `docs/archive/GITHUB_PROTECTION.md`.
 
 ## 6. Behavior commands
 
@@ -291,14 +288,8 @@ bp check --feature 002-specd-seam --trace TR-0021
 bp check --feature 002-specd-seam --behavior BEH-SPECD-011 --limit 1
 bp check --actuals actuals.jsonl           # recorded observations instead of --source
 bp reconcile [--feature 002-specd-seam]    # declarations vs source + corpus
-bp evidence record --feature 002-specd-seam
-bp evidence verify --feature 002-specd-seam
-bp spec gate 002-specd-seam                # evaluate the acceptance policy
-bp evidence record --all --out-dir ledger/evidence
-bp spec gate --all --evidence-dir ledger/evidence \
-  --record ledger/acceptance/acceptance.json --json
-bp spec gate --all --verify-record ledger/acceptance/acceptance.json --json
 bp protect --base origin/main --head HEAD  # CI oracle/approval-record guard
+bp obligations plan --base origin/main --head HEAD --policy ... --declaration ...
 bp diff --impl a=... --impl b=...           # pairwise regeneration divergence
 bp regen                                    # emit the pack-only regeneration prompt
 bp freeze --feature 002-specd-seam          # write tests/frozen/specd.cli@6
@@ -383,40 +374,15 @@ bp metrics --mutants mutations/specd.yaml --source legacy/specd/specd.py
   passed to `run_suite`. Non-Python child environments and the default allowlist
   are unchanged, and stale bytecode can no longer produce a false kill or a
   false survivor between same-length mutants.
-- When `runner.yaml` declares `mutants`, `bp evidence record` runs the
-  declarative mutations against the frozen suite and records a bound
-  `mutation-check`: counts, score, survivor IDs, and `review_required`.
-  Survivors stay visible in evidence and acceptance records but do not become
-  an automatic rejection; missing/malformed mutation input or edited mutation
-  summary fails verification.
 - `bp accept` audits an old → new suite against an accepted change scope and
   writes an evidence record under `ledger/`.
-- `bp evidence record` runs the feature-kind required checks and writes a
-  deterministic record of candidate commit/working tree, contract/corpus/suite
-  and fixture hashes, runner version, environment identity, selected cases,
-  observations, and results. `bp evidence verify` recomputes the identity;
-  changing code, a fixture, a comparator, or another relevant input makes old
-  evidence stale. A filtered run is marked `selection.full: false` and cannot
-  satisfy acceptance.
-- `bp spec gate` is the acceptance policy evaluator. It distinguishes
-  `accepted` (ordinary), `accepted_with_exceptions`, `preview`, and `rejected`.
-  A local `status: accepted` field is not identity.
-- Aggregate runs discover every feature whose spec status is `accepted`.
-  `bp evidence record --all --out-dir DIR` writes
-  `DIR/<feature>.json` for each and excludes the entire directory from
-  candidate identity; `bp spec gate --all --evidence-dir DIR` evaluates the
-  same discovered set. Filter and preview flags are rejected with `--all`, and
-  one rejected feature makes the aggregate exit nonzero.
-- `bp spec gate --all --record PATH` writes a content-addressed
-  `behavior-pack.acceptance-record/v1` attestation; `--verify-record PATH`
-  recomputes its ID, candidate identity, evidence directory, and fresh gate.
-  Issuer metadata (`local` or `ci`) is audit context, not merge/release
-  authority.
 - `bp protect` compares trusted base and candidate Git objects, runs the
   existing suite-change audit against accepted change scopes that already exist
   on the base branch, blocks suite deletion/mutation and deviation widening,
   and rejects candidate edits to acceptance/exception records. Protected-path
   review requirements are reported for host enforcement.
+- `bp obligations plan` maps changed Git paths to declared surfaces and required
+  verification methods without executing them (see [`OBLIGATIONS.md`](OBLIGATIONS.md)).
 
 ## 7. Change protocol
 
@@ -495,9 +461,7 @@ verdict.
 - run: python3 -m unittest discover -s tests -t .
 - run: bp check --feature 002-specd-seam
 - run: bp reconcile --feature 002-specd-seam
-- run: bp evidence record --all --out-dir ledger/evidence
-- run: bp spec gate --all --evidence-dir ledger/evidence --record ledger/acceptance/acceptance.json --json
-- run: bp spec gate --all --verify-record ledger/acceptance/acceptance.json --json
+- run: python3 -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py
 ```
 
 `--strict` promotes warnings (for example a task without a file path) to a
@@ -506,9 +470,9 @@ failure. The default keeps authoring usable while a feature is still `draft`.
 Repository controls (CODEOWNERS, CI commands) must be paired with host
 configuration: protected branches/rulesets, required status checks, mandatory
 CODEOWNERS review, restricted workflow/gate edits, and protected release
-environments. Exact GitHub UI/API payloads, rollout order, rollback, and
-troubleshooting are in [`GITHUB_PROTECTION.md`](GITHUB_PROTECTION.md); verify
-the live state read-only with `bp hostcheck --repo OWNER/REPO --json`.
+environments. The CI trust boundary runs from the protected base commit via
+`.github/workflows/trusted-verifier.yml`; historical GitHub UI/API notes are
+archived in [`archive/GITHUB_PROTECTION.md`](archive/GITHUB_PROTECTION.md).
 
 ## 11. Limits
 
@@ -518,8 +482,8 @@ the live state read-only with `bp hostcheck --repo OWNER/REPO --json`.
 - The runner defaults to Python but accepts `interpreter` and explicit
   `commands` for non-Python CLIs. Non-CLI protocols still need an adapter or a
   custom harness with `--actuals` (one `{"id": ..., "actual": ...}` per line).
-  `bp diff` still assumes Python implementation paths; mutation metrics and
-  evidence accept configured interpreters and project roots.
+  `bp check`, `bp reconcile`, `bp diff`, `bp metrics`, and frozen-suite runs
+  accept configured interpreters and project roots.
 - Equivalence is under the declared comparators, not byte identity.
 - Known deviations are explicit, not fixed.
 - The example seam (`legacy/specd/`) is vendored test data; its upstream license

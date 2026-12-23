@@ -1,3 +1,8 @@
+> **Archived (v1 governance)**: This document describes the removed v1
+> `bp hostcheck` and acceptance-record governance layer (removed in commit
+> `6d6ad93`). Trust enforcement now relies on `bp protect`, `bp obligations plan`,
+> `.github/workflows/trusted-verifier.yml`, and host branch protection rules.
+
 # GitHub 宿主保护配置步骤
 
 > 对应 TODO B-075。这里的设置位于 GitHub 仓库/组织宿主，不能由仓库文件单独

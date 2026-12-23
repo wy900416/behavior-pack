@@ -74,6 +74,20 @@ def _suite_execution_root(suite, root: Path) -> Path | None:
     return None if suite.requires else root
 
 
+def _parse_interpreter_json(raw: str | None) -> list[str] | None:
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"--interpreter-json is invalid JSON: {exc}") from exc
+    if not isinstance(value, list) or not all(
+        isinstance(item, str) and item for item in value
+    ):
+        raise ValueError("--interpreter-json must be a JSON list of non-empty strings")
+    return value
+
+
 def _write(text: str, out: str | None, root: Path) -> None:
     if out:
         path = _resolve(out, root)
@@ -193,10 +207,16 @@ def cmd_diff(args) -> int:
         if not suite_path or not suite_path.is_dir():
             raise ValueError(f"no frozen suite at {suite_path}; run `bp freeze --feature {contract.feature_id}`")
     suite = load_suite(suite_path)
+    interpreter = (
+        _parse_interpreter_json(args.interpreter_json)
+        if args.interpreter_json is not None
+        else (contract.interpreter if contract else None)
+    )
     report = compare_implementations(
         suite,
         _impl_map(args.impl, root),
         root=_suite_execution_root(suite, root),
+        interpreter=interpreter,
     )
     if args.format == "json":
         _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out, root)
@@ -357,6 +377,11 @@ def cmd_metrics(args) -> int:
         if not suite_path or not suite_path.is_dir():
             raise ValueError(f"no frozen suite at {suite_path}; run `bp freeze --feature {contract.feature_id}`")
     suite = load_suite(suite_path)
+    interpreter = (
+        _parse_interpreter_json(args.interpreter_json)
+        if args.interpreter_json is not None
+        else (contract.interpreter if contract else None)
+    )
     data: dict = {
         "suite": suite.suite_id,
         "cases": len(suite.cases),
@@ -371,12 +396,14 @@ def cmd_metrics(args) -> int:
             _resolve(source, root),
             runs=args.runs,
             root=_suite_execution_root(suite, root),
+            interpreter=interpreter,
         )
     if args.impl:
         data["ambiguity"] = compare_implementations(
             suite,
             _impl_map(args.impl, root),
             root=_suite_execution_root(suite, root),
+            interpreter=interpreter,
         ).to_dict()
     if args.report:
         data["diff_noise"] = diff_noise(json.loads(_resolve(args.report, root).read_text(encoding="utf-8")))
@@ -391,7 +418,7 @@ def cmd_metrics(args) -> int:
             load_mutations(_resolve(args.mutants, root)),
             root=_suite_execution_root(suite, root),
             project_root=root,
-            interpreter=contract.interpreter if contract else None,
+            interpreter=interpreter,
         )
         data["mutation_score"] = data["mutation"]["mutation_score"]
     if "mutation" in data:
@@ -561,6 +588,10 @@ def _add_behavior_commands(sub) -> None:
     diff.add_argument("--feature")
     diff.add_argument("--suite")
     diff.add_argument("--impl", action="append", required=True, metavar="NAME=PATH")
+    diff.add_argument(
+        "--interpreter-json",
+        help="JSON argv prefix placed before each implementation (overrides runner.yaml)",
+    )
     diff.add_argument("--format", choices=["json", "markdown"], default="json")
     diff.add_argument("--out")
     diff.set_defaults(func=cmd_diff)
@@ -606,6 +637,10 @@ def _add_behavior_commands(sub) -> None:
     metrics.add_argument("--source")
     metrics.add_argument("--runs", type=int, default=0)
     metrics.add_argument("--impl", action="append", default=[], metavar="NAME=PATH")
+    metrics.add_argument(
+        "--interpreter-json",
+        help="JSON argv prefix placed before implementation(s) (overrides runner.yaml)",
+    )
     metrics.add_argument("--report")
     metrics.add_argument("--human-minutes")
     metrics.add_argument("--mutants", help="mutation YAML; requires --source or runner.yaml")

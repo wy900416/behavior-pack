@@ -11,12 +11,13 @@ verdict about which implementation is right; it is a pack question.
 from __future__ import annotations
 
 import itertools
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from engine.compare import Difference, compare
+from engine.frozen.runner import run_suite
 from engine.frozen.suite import Suite
-from engine.runner import run_cli
 
 
 class AmbiguityError(ValueError):
@@ -103,17 +104,25 @@ class AmbiguityReport:
 
 def compare_implementations(
     suite: Suite,
-    implementations: dict[str, str | Path],
+    implementations: Mapping[str, str | Path],
     root: str | Path | None = None,
+    *,
+    interpreter: Sequence[str] | None = None,
+    interpreters: Mapping[str, Sequence[str] | None] | None = None,
 ) -> AmbiguityReport:
     if len(implementations) < 2:
         raise AmbiguityError("need at least two implementations to measure ambiguity")
-    selected = [suite.trace(case.trace) for case in suite.cases]
+    actuals: dict[str, dict] = {}
     with suite.execution_root(root) as base:
-        actuals = {
-            name: run_cli(path, selected, base)
-            for name, path in implementations.items()
-        }
+        for name, path in implementations.items():
+            prefix = (
+                interpreters[name]
+                if interpreters is not None and name in interpreters
+                else interpreter
+            )
+            actuals[name] = run_suite(
+                suite, path, root=base, interpreter=prefix,
+            ).actuals
     comparators = suite.boundary["comparators"]
     names = list(implementations)
     divergences: list[CaseDivergence] = []

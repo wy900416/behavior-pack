@@ -14,19 +14,27 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 
 from engine.frozen import Suite, run_suite
 
 
-def flaky_rate(suite: Suite, source: str | Path, *, runs: int = 3, root: str | Path | None = None) -> dict:
+def flaky_rate(
+    suite: Suite,
+    source: str | Path,
+    *,
+    runs: int = 3,
+    root: str | Path | None = None,
+    interpreter: Sequence[str] | None = None,
+) -> dict:
     if runs < 2:
         raise ValueError("flaky_rate needs at least 2 runs")
     states: dict[str, set[bool]] = defaultdict(set)
     failures_per_run: list[int] = []
     with suite.execution_root(root) as base:
         for _ in range(runs):
-            result = run_suite(suite, source, root=base)
+            result = run_suite(suite, source, root=base, interpreter=interpreter)
             failed = {failure.trace for failure in result.failures}
             failures_per_run.append(len(failed))
             for case in suite.cases:

@@ -1,4 +1,4 @@
-# Review ownership for the acceptance trust boundary (docs/ACCEPTANCE.md).
+# Review ownership for the verification trust boundary (bp protect / trusted-verifier.yml).
 #
 # GitHub maps these paths to repository review requirements; branch protection
 # or a repository ruleset must make CODEOWNERS review mandatory. Local CLI

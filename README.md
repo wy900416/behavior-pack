@@ -110,8 +110,9 @@ A docs-only feature has no `behaviors.yaml`/`corpus.jsonl`; its validation
 evidence is a test reference or a command. An executable feature owns both and
 links them into the spec. Its `runner.yaml` (source, interpreter prefix,
 declared commands, optional mutation file, commit) is runner metadata:
-`bp check`, reconcile, the frozen runner, and evidence use it, but `bp freeze`
-never copies it into a suite. The behavior links itself to the spec:
+`bp check`, `bp reconcile`, `bp diff`, `bp metrics`, and the frozen runner use
+it, but `bp freeze` never copies it into a suite. The behavior links itself to
+the spec:
 
 ```yaml
 behaviors:
@@ -304,9 +305,12 @@ is changed.
 
 The long-form rationale and data model live in [`GOAL.md`](GOAL.md) and
 [`MODEL.md`](MODEL.md). The workflow is [`docs/WORKFLOW.md`](docs/WORKFLOW.md);
-acceptance policy and host controls are in [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md);
-agent rules are [`AGENTS.md`](AGENTS.md). [`TODO.md`](TODO.md) tracks the backlog
-and the done-when criteria.
+the experimental obligation planner is in
+[`docs/OBLIGATIONS.md`](docs/OBLIGATIONS.md); trusted verification runs via
+`bp protect` and `.github/workflows/trusted-verifier.yml` (historical v1
+governance manuals are preserved under `docs/archive/`); agent rules are
+[`AGENTS.md`](AGENTS.md). [`TODO.md`](TODO.md) tracks the backlog and the
+done-when criteria.
 
 ## Limitations
 
@@ -315,9 +319,9 @@ and the done-when criteria.
 - The runner defaults to Python (`sys.executable <source> <argv...>`). A
   non-Python CLI can set `interpreter` (argv prefix) and `commands` in
   `runner.yaml`; non-CLI protocols still need an adapter or `--actuals`.
-  Configured non-Python interpreters apply to check, reconcile, frozen-suite,
-  evidence, acceptance, and mutation metrics; `bp diff` still treats
-  implementation paths as Python sources.
+  Configured non-Python interpreters apply to `bp check`, `bp reconcile`,
+  `bp diff`, `bp metrics`, and frozen-suite runs (with optional
+  `--interpreter-json` for standalone `--suite` calls).
 - "Equivalent" means "equal under the declared comparators", not "correct".
   Known deviations are explicit, not fixed.
 - The framework protects declared faces. Undeclared behavior is an accepted risk

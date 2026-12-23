@@ -1,3 +1,10 @@
+> **Archived (v1 governance)**: This document describes the removed v1 acceptance
+> governance layer (`engine/evidence.py`, `engine/acceptance.py`,
+> `engine/exceptions.py`, `engine/hostprotection.py`, removed in commit `6d6ad93`).
+> It is replaced by direct deterministic checks (`bp spec check`, `bp check`,
+> `bp reconcile`, `engine.frozen run`), `bp protect`, `bp obligations plan`, and
+> `.github/workflows/trusted-verifier.yml`.
+
 # Acceptance policy and trust boundary
 
 > Governing decisions for TODO B-070 through B-079. The machine-readable
