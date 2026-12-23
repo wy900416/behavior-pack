@@ -80,8 +80,12 @@ def known_deviation_entries(
         if isinstance(spec, dict) and spec.get("path")
     }
     known: list[dict] = []
+    current_system = str(boundary.get("system") or "")
     for deviation in load_deviations(path):
         if deviation.status != "open":
+            continue
+        dev_system = str(deviation.system or "").split("@", 1)[0]
+        if current_system and dev_system and dev_system != current_system:
             continue
         if not deviation.behaviors:
             raise ClassificationError(

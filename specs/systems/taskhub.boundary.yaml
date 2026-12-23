@@ -1,0 +1,57 @@
+system: taskhub
+owner: yukun-wang
+version: 1
+declared_at: 2026-12-23
+
+faces:
+  upstream:
+    - protocol: http
+      operations:
+        - "POST /tasks"
+        - "GET /tasks"
+        - "POST /tasks/{id}/complete"
+      auth: none
+  user:
+    - surface: http
+      observables: [response]
+  downstream:
+    - name: webhook
+      kind: http
+      base_url_env: WEBHOOK_BASE_URL
+
+outcomes:
+  created: "HTTP 201"
+  ok: "HTTP 200"
+  bad-request: "HTTP 400"
+  not-found: "HTTP 404"
+  downstream-error: "HTTP 502"
+
+exclude:
+  - what: "GET /health"
+    why: "internal readiness probe for test runner startup"
+    risk_owner: yukun-wang
+  - what: "latency / throughput"
+    why: "only functional response, state, and downstream equivalence are declared"
+    risk_owner: yukun-wang
+
+state:
+  tasks_db:
+    mode: inside
+    kind: sqlite
+    target: tasks.db
+
+env:
+  clock: fixed
+  network: replay-only
+
+comparators:
+  - path: response.status
+    mode: exact
+  - path: response.body
+    mode: exact
+  - path: state.tasks_db.tasks
+    mode: exact
+  - path: downstream
+    mode: exact
+
+unknowns: []

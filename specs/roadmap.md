@@ -17,3 +17,4 @@ updated: 2026-12-23
 | 1 | 012-stateful-seams | accepted |
 | 1 | 013-downstream-replay | accepted |
 | 1 | 014-http-service-runner | accepted |
+| 1 | 015-factory-gate-and-seam2 | accepted |

@@ -1,0 +1,72 @@
+pack: taskhub/http
+version: 1
+boundary: taskhub@1
+owner: yukun-wang
+updated_at: 2026-12-23
+
+behaviors:
+  - id: BEH-TASKHUB-001
+    requirements: [FR-001, FR-002, FR-004]
+    title: create a task and persist it in SQLite
+    given: an empty tasks database
+    when: POST /tasks with a non-empty title (optionally padded with whitespace)
+    then: returns 201 with trimmed title and open status, persisted in SQLite and visible via GET /tasks
+    examples: [TR-0001, TR-0002]
+    invariants: [title-trimmed, persisted-open-task]
+    comparators: [response.status, response.body, state.tasks_db.tasks, downstream]
+    since: 1
+
+  - id: BEH-TASKHUB-002
+    requirements: [FR-002]
+    title: reject invalid task creation payloads
+    given: an empty tasks database
+    when: POST /tasks with blank title or malformed JSON
+    then: returns 400 and inserts no rows into SQLite
+    examples: [TR-0003, TR-0004]
+    invariants: [no-row-on-bad-request]
+    comparators: [response.status, response.body, state.tasks_db.tasks, downstream]
+    since: 1
+
+  - id: BEH-TASKHUB-003
+    requirements: [FR-002]
+    title: deduplicate task creation by idempotency_key
+    given: an empty tasks database
+    when: POST /tasks twice with the same idempotency_key
+    then: second request returns 200 with the original task and keeps only one row in SQLite
+    examples: [TR-0005]
+    invariants: [idempotent-create-single-row]
+    comparators: [response.status, response.body, state.tasks_db.tasks, downstream]
+    since: 1
+
+  - id: BEH-TASKHUB-004
+    requirements: [FR-002]
+    title: list tasks ordered by ascending id
+    given: an empty database or rows inserted out of id order
+    when: GET /tasks
+    then: returns 200 with tasks sorted by id ascending
+    examples: [TR-0006, TR-0007]
+    invariants: [ascending-id-order]
+    comparators: [response.status, response.body, state.tasks_db.tasks, downstream]
+    since: 1
+
+  - id: BEH-TASKHUB-005
+    requirements: [FR-001, FR-003, FR-004]
+    title: complete a task with webhook notification and idempotency
+    given: seeded tasks (task 1 open, task 2 already done)
+    when: POST /tasks/{id}/complete
+    then: open task notifies webhook once and marks done (200); missing task returns 404 with no webhook; already-done task returns 200 with notified=false and no duplicate webhook
+    examples: [TR-0008, TR-0009, TR-0010]
+    invariants: [notify-once-on-transition]
+    comparators: [response.status, response.body, state.tasks_db.tasks, downstream]
+    since: 1
+
+  - id: BEH-TASKHUB-006
+    requirements: [FR-003]
+    title: preserve open task state when downstream webhook fails
+    given: seeded open task 1 and a webhook stub returning 503
+    when: POST /tasks/1/complete
+    then: returns 502 with webhook_failed and leaves task 1 open in SQLite
+    examples: [TR-0011]
+    invariants: [atomic-complete-on-downstream-failure]
+    comparators: [response.status, response.body, state.tasks_db.tasks, downstream]
+    since: 1

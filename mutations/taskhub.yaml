@@ -1,0 +1,49 @@
+# Declarative mutations for the taskhub HTTP + SQLite + webhook seam.
+- id: trim-title
+  file: legacy/taskhub/taskhub.py
+  description: skip stripping surrounding whitespace from task title
+  find: 'title = raw_title.strip()'
+  replace: 'title = raw_title'
+  count: 1
+
+- id: create-status-code
+  file: legacy/taskhub/taskhub.py
+  description: return 200 instead of 201 when creating a new task
+  find: 'self._send_json(201, task)'
+  replace: 'self._send_json(200, task)'
+  count: 1
+
+- id: idempotency-dup-insert
+  file: legacy/taskhub/taskhub.py
+  description: skip returning existing row on duplicate idempotency_key
+  find: 'if existing is not None:'
+  replace: 'if False and existing is not None:'
+  count: 1
+
+- id: list-sort-order
+  file: legacy/taskhub/taskhub.py
+  description: sort GET /tasks descending instead of ascending
+  find: 'ORDER BY id ASC'
+  replace: 'ORDER BY id DESC'
+  count: 1
+
+- id: complete-missing-status
+  file: legacy/taskhub/taskhub.py
+  description: return 400 instead of 404 when completing a missing task
+  find: 'self._send_json(404, {"error": "not_found"})'
+  replace: 'self._send_json(400, {"error": "not_found"})'
+  count: 3
+
+- id: complete-idempotent-renotify
+  file: legacy/taskhub/taskhub.py
+  description: re-notify webhook for an already completed task
+  find: 'if current["status"] == "done":'
+  replace: 'if False and current["status"] == "done":'
+  count: 1
+
+- id: webhook-failure-commits
+  file: legacy/taskhub/taskhub.py
+  description: mark task done even when webhook returns non-2xx
+  find: 'if not notified:'
+  replace: 'if False and not notified:'
+  count: 1

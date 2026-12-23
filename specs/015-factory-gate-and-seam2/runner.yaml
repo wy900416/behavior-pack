@@ -1,0 +1,7 @@
+source: legacy/taskhub/taskhub.py
+root: .
+protocol: http
+serve_args: ["--port", "{port}"]
+health_path: /health
+startup_timeout: 5
+mutants: mutations/taskhub.yaml

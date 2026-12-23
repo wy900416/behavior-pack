@@ -218,7 +218,7 @@ def resolve_feature(root: Path, value: str) -> Feature:
 
 
 def default_feature(root: Path) -> Feature:
-    """The bundled default: the only feature that has an executable contract."""
+    """The bundled default: the sole executable feature, or `002-specd-seam`."""
     candidates = []
     for directory in discover_features(root):
         if (directory / BEHAVIORS_FILE).is_file() or (directory / CORPUS_FILE).is_file():
@@ -227,6 +227,9 @@ def default_feature(root: Path) -> Feature:
         return load_feature(candidates[0])
     if not candidates:
         raise ArtifactError("no feature has behaviors.yaml/corpus.jsonl; pass --feature")
+    for path in candidates:
+        if path.name == "002-specd-seam":
+            return load_feature(path)
     names = ", ".join(path.name for path in candidates)
     raise ArtifactError(f"multiple executable features ({names}); pass --feature")
 

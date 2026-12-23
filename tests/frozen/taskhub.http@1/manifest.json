@@ -1,0 +1,19 @@
+{
+  "boundary": "taskhub@1",
+  "created_at": "2026-12-23T11:35:07+00:00",
+  "files": {
+    "boundary.json": "e1dd7f9e4aef113f4d21297c6362b35724799706bc4760b678129b0afa0de7b0",
+    "cases.json": "d0b2a041a6257a70d1b1181d82159fccb61813d0863a632e235ee48d82474a40",
+    "corpus.jsonl": "98f57ee925842f9cd69931fd96f8cca178f07f7eee5811d197ec35ad22459de8",
+    "pack.json": "7882e86390cf20f7b48d429a9cdc8b0efbc6acac18ffc88303197d225feb726e"
+  },
+  "generator": "engine.frozen.generator@1",
+  "pack": "taskhub/http@1",
+  "requires": {
+    ".bp-root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "corpus/fixtures/taskhub-seed.sql": "e0c1c5a39341dacbbd88b1cbb1fa0f839e4e7ddfa08dc3df39776ccb145d213c",
+    "corpus/fixtures/taskhub-unsorted.sql": "775ba930b755860b2630b9dd18b913e7e3ea730203ff9434ee9450ec0b36bb5e"
+  },
+  "suite": "taskhub.http@1",
+  "suite_hash": "fa6af87ee7660a96657b7541665e6eba32e26645082dd5db500aa1a721f3e29d"
+}

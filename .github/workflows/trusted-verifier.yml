@@ -59,7 +59,7 @@ jobs:
 
       # Run with cwd=verifier so Python imports cli/engine/sdd from the
       # trusted base checkout, never from the candidate checkout.
-      - name: Run trusted verifier checks against candidate
+      - name: Run trusted verifier gate against candidate
         if: steps.base.outputs.sha != ''
         working-directory: verifier
         shell: bash
@@ -67,13 +67,8 @@ jobs:
           set -euo pipefail
           candidate="$GITHUB_WORKSPACE/candidate"
 
-          python -m cli protect \
+          python -m cli gate \
             --root "$candidate" \
             --base "${{ steps.base.outputs.sha }}" \
-            --head "${{ github.sha }}"
-          python -m cli spec check --root "$candidate"
-          python -m cli check --root "$candidate" --feature 002-specd-seam
-          python -m cli reconcile --root "$candidate" --feature 002-specd-seam
-          python -m engine.frozen run \
-            "$candidate/tests/frozen/specd.cli@6" \
-            --source "$candidate/legacy/specd/specd.py"
+            --head "${{ github.sha }}" \
+            --format markdown

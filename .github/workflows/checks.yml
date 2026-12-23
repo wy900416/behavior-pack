@@ -44,22 +44,14 @@ jobs:
             esac
           fi
           echo "sha=$base" >> "$GITHUB_OUTPUT"
-      - name: Protect oracle and approval records (B-074)
-        if: steps.base.outputs.sha != ''
-        run: >-
-          python -m cli protect
-          --base ${{ steps.base.outputs.sha }}
-          --head ${{ github.sha }}
-      - name: SDD structure and traceability (QG-01, QG-02)
-        run: python -m cli spec check
-      - name: Requirement trace matrix
-        run: python -m cli spec trace 002-specd-seam
-      - name: Behavior contract against the pinned implementation (QG-06)
-        run: python -m cli check --feature 002-specd-seam
-      - name: Declaration/implementation reconciliation (SC-004)
-        run: python -m cli reconcile --feature 002-specd-seam
-      - name: Frozen oracle (QG-06)
-        run: python -m engine.frozen run tests/frozen/specd.cli@6 --source legacy/specd/specd.py
+      - name: Unified factory gate (protect + spec + all accepted seams)
+        shell: bash
+        run: |
+          if [ -n "${{ steps.base.outputs.sha }}" ]; then
+            python -m cli gate --base "${{ steps.base.outputs.sha }}" --head "${{ github.sha }}" --format markdown
+          else
+            python -m cli gate --format markdown
+          fi
       - name: Framework tests (QG-05)
         run: python -m unittest discover -s tests -t .
       - name: Frozen snapshots are LF on this OS
@@ -75,14 +67,24 @@ jobs:
         run: |
           import json, subprocess, sys, tempfile
           from pathlib import Path
-          out = tempfile.mkdtemp()
-          subprocess.run(
-              [sys.executable, "-m", "cli", "freeze", "--feature", "002-specd-seam", "--out", out],
-              check=True,
-          )
-          checked = json.loads(Path("tests/frozen/specd.cli@6/manifest.json").read_text(encoding="utf-8"))
-          fresh = json.loads(Path(out, "manifest.json").read_text(encoding="utf-8"))
-          assert checked["suite_hash"] == fresh["suite_hash"], (checked["suite_hash"], fresh["suite_hash"])
+          from sdd.model import load_feature
+          from sdd.workspace import load_contract
+          from engine.gate import _accepted_roadmap_features
+
+          root = Path(".")
+          for fid in _accepted_roadmap_features(root):
+              feat = load_feature(root / "specs" / fid)
+              contract = load_contract(root, feat)
+              if contract is None:
+                  continue
+              out = tempfile.mkdtemp()
+              subprocess.run(
+                  [sys.executable, "-m", "cli", "freeze", "--feature", fid, "--out", out],
+                  check=True,
+              )
+              checked = json.loads((contract.suite_path(root) / "manifest.json").read_text(encoding="utf-8"))
+              fresh = json.loads(Path(out, "manifest.json").read_text(encoding="utf-8"))
+              assert checked["suite_hash"] == fresh["suite_hash"], (fid, checked["suite_hash"], fresh["suite_hash"])
 
       - name: Known-deviation expiry review
         run: python -m engine.known ledger/known-deviations.yaml

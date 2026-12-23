@@ -498,6 +498,18 @@ def cmd_protect(args) -> int:
     return protection_main(argv)
 
 
+def cmd_gate(args) -> int:
+    from engine.gate import run_gate
+
+    root = _root(args)
+    report = run_gate(root, base=args.base, head=args.head)
+    if args.format == "json":
+        _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out, root)
+    else:
+        _write(report.to_markdown(), args.out, root)
+    return report.exit_code
+
+
 def cmd_freeze(args) -> int:
     from engine.frozen import generate
     from engine.validate import load_yaml
@@ -743,6 +755,17 @@ def _add_behavior_commands(sub) -> None:
     protect.add_argument("--head", default="HEAD", help="candidate git ref")
     protect.add_argument("--format", choices=["json", "markdown"], default="json")
     protect.set_defaults(func=cmd_protect)
+
+    gate = sub.add_parser(
+        "gate",
+        help="run protect (optional), strict spec check, and check/reconcile/frozen for all accepted features",
+    )
+    gate.add_argument("--root", default=".", help="repository root (default: current directory)")
+    gate.add_argument("--base", help="optional trusted base git ref for bp protect")
+    gate.add_argument("--head", default="HEAD", help="candidate git ref (default: HEAD)")
+    gate.add_argument("--format", choices=["json", "markdown"], default="json")
+    gate.add_argument("--out")
+    gate.set_defaults(func=cmd_gate)
 
     adopt = sub.add_parser(
         "adopt",
