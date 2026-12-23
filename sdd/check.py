@@ -467,22 +467,22 @@ def _test_references(text: str) -> list[str]:
     return [f"{match.group(1)}::{match.group(2)}" for match in TEST_REF_RE.finditer(text)]
 
 
-def _resolve_test_reference(
+def _resolve_test_node(
     root: Path,
     reference: str,
     ast_cache: dict[Path, ast.Module | str] | None = None,
-) -> str | None:
+) -> tuple[ast.AST | None, str | None]:
     path_part, _, selector = reference.partition("::")
     candidate = (root / path_part).resolve()
     try:
         candidate.relative_to(root.resolve())
     except ValueError:
-        return f"{reference}: path escapes the project root"
+        return None, f"{reference}: path escapes the project root"
     if not candidate.is_file():
-        return f"{reference}: file not found"
+        return None, f"{reference}: file not found"
     cached = ast_cache.get(candidate) if ast_cache is not None else None
     if isinstance(cached, str):
-        return f"{reference}: {cached}"
+        return None, f"{reference}: {cached}"
     if cached is not None:
         tree = cached
     else:
@@ -492,7 +492,7 @@ def _resolve_test_reference(
             error = f"cannot parse ({exc})"
             if ast_cache is not None:
                 ast_cache[candidate] = error
-            return f"{reference}: {error}"
+            return None, f"{reference}: {error}"
         if ast_cache is not None:
             ast_cache[candidate] = tree
 
@@ -509,20 +509,91 @@ def _resolve_test_reference(
             None,
         )
         if node is None:
-            return f"{reference}: no {part!r}"
+            return None, f"{reference}: no {part!r}"
         if index < len(parts) - 1:
             if not isinstance(node, ast.ClassDef):
-                return f"{reference}: {part!r} is not a class"
+                return None, f"{reference}: {part!r} is not a class"
             body = node.body
     if isinstance(node, ast.ClassDef):
         if not any(
             isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
             for item in node.body
         ):
-            return f"{reference}: class has no test method"
+            return None, f"{reference}: class has no test method"
     elif node is not None and not node.name.startswith("test"):
-        return f"{reference}: function is not a test"
-    return None
+        return None, f"{reference}: function is not a test"
+    return node, None
+
+
+def _resolve_test_reference(
+    root: Path,
+    reference: str,
+    ast_cache: dict[Path, ast.Module | str] | None = None,
+) -> str | None:
+    _, problem = _resolve_test_node(root, reference, ast_cache=ast_cache)
+    return problem
+
+
+def _is_tautological_assert(expr: ast.expr) -> bool:
+    if isinstance(expr, ast.Constant):
+        return bool(expr.value)
+    if (
+        isinstance(expr, ast.Compare)
+        and len(expr.ops) == 1
+        and isinstance(expr.ops[0], (ast.Eq, ast.Is))
+        and ast.dump(expr.left) == ast.dump(expr.comparators[0])
+    ):
+        return True
+    return False
+
+
+def _is_tautological_assert_call(name: str, call: ast.Call) -> bool:
+    if name == "assertTrue" and call.args and isinstance(call.args[0], ast.Constant):
+        return bool(call.args[0].value)
+    if name == "assertFalse" and call.args and isinstance(call.args[0], ast.Constant):
+        return not bool(call.args[0].value)
+    if (
+        name in {"assertEqual", "assertEquals", "assertIs"}
+        and len(call.args) >= 2
+        and ast.dump(call.args[0]) == ast.dump(call.args[1])
+    ):
+        return True
+    return False
+
+
+def _func_has_nontrivial_assertion(func: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    for item in ast.walk(func):
+        if isinstance(item, ast.Assert):
+            if not _is_tautological_assert(item.test):
+                return True
+        elif isinstance(item, ast.Call):
+            fn = item.func
+            if isinstance(fn, ast.Attribute):
+                name = fn.attr
+            elif isinstance(fn, ast.Name):
+                name = fn.id
+            else:
+                name = ""
+            if (
+                name.startswith("assert")
+                or name.startswith("_assert")
+                or name in {"raises", "warns", "fail"}
+            ):
+                if not _is_tautological_assert_call(name, item):
+                    return True
+    return False
+
+
+def _has_nontrivial_assertion(node: ast.AST) -> bool:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return _func_has_nontrivial_assertion(node)
+    if isinstance(node, ast.ClassDef):
+        return any(
+            _func_has_nontrivial_assertion(item)
+            for item in node.body
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
+        )
+    return True
 
 
 def _check_evidence(
@@ -534,7 +605,7 @@ def _check_evidence(
     *,
     requirement_id: str | None = None,
     row_priority: str | None = None,
-) -> None:
+) -> list[str]:
     references = _test_references(evidence)
     if not references and row_priority == "must":
         label = requirement_id or "requirement"
@@ -545,9 +616,16 @@ def _check_evidence(
             "use tests/.../test_*.py::Class::test_method",
         )
     for reference in references:
-        problem = _resolve_test_reference(root, reference, ast_cache=ast_cache)
+        node, problem = _resolve_test_node(root, reference, ast_cache=ast_cache)
         if problem:
             check.add("error", "sdd.validation.evidence_unresolved", f"{where}: {problem}")
+        elif node is not None and not _has_nontrivial_assertion(node):
+            check.add(
+                "warning",
+                "sdd.validation.evidence_no_assertion",
+                f"{where}: {reference}: test body has no non-trivial assertion",
+            )
+    return references
 
 
 def _as_date(value):
@@ -608,6 +686,48 @@ def _check_contract(feature: Feature, check: FeatureCheck, contract: Contract | 
     })
 
 
+def _distinct_contract_behaviors(contract: Contract | None, rids: list[str]) -> bool:
+    if contract is None or not rids:
+        return False
+    sets = [frozenset(contract.behaviors_for_requirement(rid)) for rid in rids]
+    return all(sets) and len(set(sets)) == len(sets)
+
+
+def _check_shared_references(
+    where: str,
+    must_refs: dict[str, list[str]],
+    contract: Contract | None,
+    check: FeatureCheck,
+) -> None:
+    must_rids_with_refs = [rid for rid, refs in must_refs.items() if refs]
+    all_must_refs = {ref for refs in must_refs.values() for ref in refs}
+    reported: set[str] = set()
+    if len(must_rids_with_refs) >= 2 and len(all_must_refs) == 1:
+        only_ref = next(iter(all_must_refs))
+        if not _distinct_contract_behaviors(contract, must_rids_with_refs):
+            check.add(
+                "warning",
+                "sdd.validation.shared_test_reference",
+                f"{where}: all {len(must_rids_with_refs)} must requirements cite only {only_ref}",
+            )
+            reported.add(only_ref)
+    sole_ref_to_rids: dict[str, list[str]] = {}
+    for rid, refs in must_refs.items():
+        unique = list(dict.fromkeys(refs))
+        if len(unique) == 1:
+            sole_ref_to_rids.setdefault(unique[0], []).append(rid)
+    for ref, rids in sorted(sole_ref_to_rids.items()):
+        if ref in reported or len(rids) < 3:
+            continue
+        if not _distinct_contract_behaviors(contract, rids):
+            check.add(
+                "warning",
+                "sdd.validation.shared_test_reference",
+                f"{where}: {ref} is the sole test reference for {len(rids)} must requirements "
+                f"({human_list(rids)})",
+            )
+
+
 def _check_validation(
     feature: Feature,
     check: FeatureCheck,
@@ -633,6 +753,7 @@ def _check_validation(
     rows = parse_requirement_evidence(body)
     seen_rows: set[str] = set()
     mapped: set[str] = set()
+    must_refs: dict[str, list[str]] = {}
     behaviors: set[str] = set()
     traces: set[str] = set()
     for row in rows:
@@ -648,7 +769,7 @@ def _check_validation(
         if not row["evidence"]:
             check.add("error", "sdd.validation.evidence", f"{where}: {rid} has no evidence")
         else:
-            _check_evidence(
+            refs = _check_evidence(
                 root,
                 where,
                 row["evidence"],
@@ -657,11 +778,15 @@ def _check_validation(
                 requirement_id=rid,
                 row_priority=requirement_priorities[rid],
             )
+            if requirement_priorities[rid] == "must":
+                must_refs[rid] = refs
         if contract:
             for behavior_id in contract.behaviors_for_requirement(rid):
                 behaviors.add(behavior_id)
                 for trace in contract.behaviors[behavior_id].get("examples") or []:
                     traces.add(str(trace))
+
+    _check_shared_references(where, must_refs, contract, check)
 
     for rid in sorted(requirements - mapped):
         check.add("error", "sdd.validation.unmapped", f"{where}: {rid} has no evidence row")

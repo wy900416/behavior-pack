@@ -356,6 +356,92 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("sdd.validation.evidence_unresolved", codes(report))
         self.assertNotIn("sdd.validation.no_test_reference", codes(report))
 
+    def test_empty_or_tautological_test_body_warns(self):
+        write(
+            self.root / "tests/test_vacuous.py",
+            (
+                "import unittest\n\n"
+                "class VacuousTest(unittest.TestCase):\n"
+                "    def test_empty(self):\n"
+                "        pass\n\n"
+                "    def test_true_literal(self):\n"
+                "        self.assertTrue(True)\n\n"
+                "    def test_self_equal(self):\n"
+                "        x = 1\n"
+                "        self.assertEqual(x, x)\n\n"
+                "    def test_assert_true(self):\n"
+                "        assert True\n"
+            ),
+        )
+        for method in ("test_empty", "test_true_literal", "test_self_equal", "test_assert_true"):
+            (self.directory / "validation.md").write_text(
+                validation(evidence=f"tests/test_vacuous.py::VacuousTest::{method}"),
+                encoding="utf-8",
+            )
+            report = check_root(self.root)
+            self.assertEqual(report.errors, 0, (method, report.to_dict()))
+            self.assertEqual(report.warnings, 1, (method, report.to_dict()))
+            self.assertIn("sdd.validation.evidence_no_assertion", codes(report), method)
+
+    def test_single_test_backing_all_must_requirements_warns(self):
+        spec_path = self.directory / "spec.md"
+        spec_path.write_text(
+            spec_path.read_text(encoding="utf-8").replace(
+                "| FR-001 | the thing works | must | US-001 |",
+                "| FR-001 | the thing works | must | US-001 |\n"
+                "| FR-002 | another thing works | must | US-001 |",
+            ),
+            encoding="utf-8",
+        )
+        (self.directory / "tasks.md").write_text(
+            tasks(cite="FR-001, FR-002"),
+            encoding="utf-8",
+        )
+        val_text = validation().replace(
+            "| FR-001 | tests/test_demo.py::DemoTest::test_demo |",
+            "| FR-001 | tests/test_demo.py::DemoTest::test_demo |\n"
+            "| FR-002 | tests/test_demo.py::DemoTest::test_demo |",
+        )
+        (self.directory / "validation.md").write_text(val_text, encoding="utf-8")
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertIn("sdd.validation.shared_test_reference", codes(report))
+
+    def test_distinct_tests_for_multiple_must_requirements_are_clean(self):
+        write(
+            self.root / "tests/test_demo.py",
+            (
+                "import unittest\n\n"
+                "class DemoTest(unittest.TestCase):\n"
+                "    def test_demo(self):\n"
+                "        self.assertEqual(1 + 1, 2)\n\n"
+                "    def test_other(self):\n"
+                "        self.assertEqual(2 + 2, 4)\n"
+            ),
+        )
+        spec_path = self.directory / "spec.md"
+        spec_path.write_text(
+            spec_path.read_text(encoding="utf-8").replace(
+                "| FR-001 | the thing works | must | US-001 |",
+                "| FR-001 | the thing works | must | US-001 |\n"
+                "| FR-002 | another thing works | must | US-001 |",
+            ),
+            encoding="utf-8",
+        )
+        (self.directory / "tasks.md").write_text(
+            tasks(cite="FR-001, FR-002"),
+            encoding="utf-8",
+        )
+        val_text = validation().replace(
+            "| FR-001 | tests/test_demo.py::DemoTest::test_demo |",
+            "| FR-001 | tests/test_demo.py::DemoTest::test_demo |\n"
+            "| FR-002 | tests/test_demo.py::DemoTest::test_other |",
+        )
+        (self.directory / "validation.md").write_text(val_text, encoding="utf-8")
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertEqual(report.warnings, 0, report.to_dict())
+
     def test_missing_criterion_evidence(self):
         text = validation().replace("| SC-001 | unit test |", "| SC-001 |  |")
         (self.directory / "validation.md").write_text(text, encoding="utf-8")
