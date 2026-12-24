@@ -440,20 +440,16 @@ def _feature_pack_ref_at_ref(root: Path, ref: str, feature_dir: str) -> str:
 def _authorized_unverified_change(
     feature_name: str,
     base_pack_ref: str,
-    base_sha: str,
     requirement_id: str,
     accepted: list[Change],
     *,
     today: date | None = None,
 ) -> Change | None:
     current_day = today or date.today()
-    base_sha_lower = base_sha.lower()
     for change in accepted:
         if requirement_id not in change.unverified_requirements:
             continue
         if change.expires_at is None or change.expires_at < current_day:
-            continue
-        if change.base_commit and not base_sha_lower.startswith(change.base_commit):
             continue
         if change.feature:
             if change.feature != feature_name:
@@ -637,7 +633,7 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
         _, head_unverified = _feature_requirement_states_at_ref(root, head_sha, feature_dir)
         for rid in sorted(base_verified & head_unverified):
             auth = _authorized_unverified_change(
-                feature_name, base_pack_ref, base_sha, rid, accepted,
+                feature_name, base_pack_ref, rid, accepted,
             )
             if auth is not None:
                 result.warnings.append(

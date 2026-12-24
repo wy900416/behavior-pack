@@ -34,7 +34,6 @@ class Change:
     feature: str = ""
     unverified_requirements: frozenset[str] = frozenset()
     expires_at: date | None = None
-    base_commit: str = ""
 
     @property
     def approved(self) -> bool:
@@ -86,17 +85,6 @@ def change_from_dict(data: dict) -> Change:
                 errors.append(f"expires_at must be an ISO date (YYYY-MM-DD), got {expires_raw!r}")
         else:
             errors.append(f"expires_at must be an ISO date (YYYY-MM-DD), got {expires_raw!r}")
-    base_commit_raw = data.get("base_commit", "")
-    base_commit_val = ""
-    if base_commit_raw is not None and base_commit_raw != "":
-        if not isinstance(base_commit_raw, str) or not base_commit_raw.strip():
-            errors.append("base_commit must be a non-empty hex git commit SHA")
-        else:
-            candidate_sha = base_commit_raw.strip().lower()
-            if len(candidate_sha) < 7 or any(ch not in "0123456789abcdef" for ch in candidate_sha):
-                errors.append(f"base_commit must be a hex git commit SHA (>=7 chars), got {base_commit_raw!r}")
-            else:
-                base_commit_val = candidate_sha
     if unverified:
         if not str(data.get("reason") or "").strip():
             errors.append("unverified_requirements requires a non-empty `reason`")
@@ -118,7 +106,6 @@ def change_from_dict(data: dict) -> Change:
         feature=str(feature_val or "").strip(),
         unverified_requirements=frozenset(unverified),
         expires_at=expires_val,
-        base_commit=base_commit_val,
     )
 
 

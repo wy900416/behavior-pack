@@ -306,20 +306,6 @@ status: accepted
 declared_at: 2026-01-01
 expires_at: 2099-01-01
 """)
-        write(self.root / "changes/CHG-wrong-base.yaml", """\
-change: CHG-wrong-base
-pack: demo/cli@1
-boundary: demo@1
-feature: 001-demo
-behaviors: [BEH-DEMO-001]
-unverified_requirements: [FR-001]
-reason: bound to another base commit
-owner: tester
-status: accepted
-declared_at: 2026-01-01
-expires_at: 2099-01-01
-base_commit: deadbeef0000
-""")
         base = commit_all(self.root, "base with expired/wrong scopes")
         val.write_text(
             val.read_text(encoding="utf-8").replace(
