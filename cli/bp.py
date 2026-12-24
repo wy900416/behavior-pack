@@ -502,7 +502,13 @@ def cmd_gate(args) -> int:
     from engine.gate import run_gate
 
     root = _root(args)
-    report = run_gate(root, base=args.base, head=args.head)
+    report = run_gate(
+        root,
+        base=args.base,
+        head=args.head,
+        max_unverified=args.max_unverified,
+        min_verified_ratio=args.min_verified_ratio,
+    )
     if args.format == "json":
         _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out, root)
     else:
@@ -763,6 +769,12 @@ def _add_behavior_commands(sub) -> None:
     gate.add_argument("--root", default=".", help="repository root (default: current directory)")
     gate.add_argument("--base", help="optional trusted base git ref for bp protect")
     gate.add_argument("--head", default="HEAD", help="candidate git ref (default: HEAD)")
+    gate.add_argument("--max-unverified", type=int, help="fail if unverified must FR count exceeds N")
+    gate.add_argument(
+        "--min-verified-ratio",
+        type=float,
+        help="fail if verified / (verified + unverified) must FR ratio is below R (0.0-1.0)",
+    )
     gate.add_argument("--format", choices=["json", "markdown"], default="json")
     gate.add_argument("--out")
     gate.set_defaults(func=cmd_gate)

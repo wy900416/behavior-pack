@@ -304,6 +304,30 @@ updated: 2026-01-01
         # default_feature() returns 002-specd-seam.
         self.assertEqual(default_feature(REPO).feature_id, "002-specd-seam")
 
+    def test_gate_coverage_thresholds(self):
+        code, out, err = run_bp(
+            "gate", "--root", str(REPO), "--max-unverified", "34", "--min-verified-ratio", "0.25", "--format", "json",
+        )
+        self.assertEqual(code, 0, err + out)
+        code, out, _ = run_bp(
+            "gate", "--root", str(REPO), "--max-unverified", "10", "--format", "json",
+        )
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        by_name = {item["name"]: item for item in report["checks"]}
+        self.assertFalse(by_name["coverage:max-unverified"]["ok"])
+
+        code, out, _ = run_bp(
+            "gate", "--root", str(REPO), "--min-verified-ratio", "0.5", "--format", "json",
+        )
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        by_name = {item["name"]: item for item in report["checks"]}
+        self.assertFalse(by_name["coverage:min-verified-ratio"]["ok"])
+
+        code, _, _ = run_bp("gate", "--root", str(REPO), "--min-verified-ratio", "1.5")
+        self.assertEqual(code, 2)
+
     def test_repository_gate_verifies_both_specd_and_taskhub(self):
         code, out, err = run_bp("gate", "--root", str(REPO), "--format", "json")
         self.assertEqual(code, 0, err + out)

@@ -143,7 +143,13 @@ def run_gate(
     *,
     base: str | None = None,
     head: str = "HEAD",
+    max_unverified: int | None = None,
+    min_verified_ratio: float | None = None,
 ) -> GateReport:
+    if max_unverified is not None and max_unverified < 0:
+        raise ValueError(f"--max-unverified must be >= 0, got {max_unverified}")
+    if min_verified_ratio is not None and not (0.0 <= min_verified_ratio <= 1.0):
+        raise ValueError(f"--min-verified-ratio must be between 0.0 and 1.0, got {min_verified_ratio}")
     project_root = Path(root).expanduser().resolve()
     if not (project_root / "specs").is_dir():
         raise ValueError(f"{project_root}: no specs/ directory")
@@ -186,6 +192,29 @@ def run_gate(
         ),
         errors=tuple(spec_errors),
     ))
+    if max_unverified is not None:
+        ok = unverified_reqs <= max_unverified
+        checks.append(GateCheck(
+            name="coverage:max-unverified",
+            ok=ok,
+            detail=f"{unverified_reqs} unverified must FR(s) (limit {max_unverified})",
+            errors=() if ok else (
+                f"{unverified_reqs} unverified must FR(s) exceeds --max-unverified {max_unverified}",
+            ),
+        ))
+    if min_verified_ratio is not None:
+        total_must = verified_reqs + unverified_reqs
+        ratio = (verified_reqs / total_must) if total_must > 0 else 1.0
+        ok = ratio + 1e-12 >= min_verified_ratio
+        checks.append(GateCheck(
+            name="coverage:min-verified-ratio",
+            ok=ok,
+            detail=f"{ratio:.3f} ({verified_reqs}/{total_must}) verified (minimum {min_verified_ratio:.3f})",
+            errors=() if ok else (
+                f"verified ratio {ratio:.3f} ({verified_reqs}/{total_must}) is below "
+                f"--min-verified-ratio {min_verified_ratio:.3f}",
+            ),
+        ))
 
     default_ledger = project_root / "ledger/known-deviations.yaml"
     known_path = default_ledger if default_ledger.is_file() else None

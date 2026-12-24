@@ -199,9 +199,10 @@ def _suite_sort_key(suite_id: str) -> tuple:
         return (0, version, suite_id)
 
 
-def _accepted_changes_on_ref(root: Path, ref: str) -> tuple[list[Change], list[str]]:
+def _accepted_changes_on_ref(root: Path, ref: str) -> tuple[list[Change], list[str], list[str]]:
     changes: list[Change] = []
     sources: list[str] = []
+    warnings: list[str] = []
     for path in _paths_at_ref(root, ref, "changes"):
         if not path.endswith((".yaml", ".yml")):
             continue
@@ -211,12 +212,13 @@ def _accepted_changes_on_ref(root: Path, ref: str) -> tuple[list[Change], list[s
         try:
             data = safe_load_yaml(raw.decode("utf-8"))
             change = change_from_dict(data)
-        except (UnicodeDecodeError, yaml.YAMLError, ChangeError):
+        except (UnicodeDecodeError, yaml.YAMLError, ChangeError) as exc:
+            warnings.append(f"{path}: ignoring invalid change scope on base ({exc})")
             continue
         if change.status == "accepted":
             changes.append(change)
             sources.append(path)
-    return changes, sources
+    return changes, sources, warnings
 
 
 def _authorized_by_base_change(
@@ -418,7 +420,7 @@ def _load_corpus_ids_at_ref(root: Path, ref: str, feature_dir: str) -> set[str]:
     return ids
 
 
-def _feature_pack_id_at_ref(root: Path, ref: str, feature_dir: str) -> str:
+def _feature_pack_ref_at_ref(root: Path, ref: str, feature_dir: str) -> str:
     beh_raw = _file_at_ref(root, ref, f"{feature_dir}/behaviors.yaml")
     if beh_raw is None:
         return ""
@@ -428,24 +430,37 @@ def _feature_pack_id_at_ref(root: Path, ref: str, feature_dir: str) -> str:
         return ""
     if not isinstance(pack, dict):
         return ""
-    return str(pack.get("pack") or "").strip()
+    pack_id = str(pack.get("pack") or "").strip()
+    version = pack.get("version")
+    if not pack_id or version is None:
+        return ""
+    return f"{pack_id}@{version}"
 
 
 def _authorized_unverified_change(
     feature_name: str,
-    base_pack: str,
+    base_pack_ref: str,
+    base_sha: str,
     requirement_id: str,
     accepted: list[Change],
+    *,
+    today: date | None = None,
 ) -> Change | None:
+    current_day = today or date.today()
+    base_sha_lower = base_sha.lower()
     for change in accepted:
         if requirement_id not in change.unverified_requirements:
             continue
-        if change.feature:
-            if change.feature == feature_name:
-                return change
+        if change.expires_at is None or change.expires_at < current_day:
             continue
-        if base_pack and _pack_id(change.pack) == base_pack:
-            return change
+        if change.base_commit and not base_sha_lower.startswith(change.base_commit):
+            continue
+        if change.feature:
+            if change.feature != feature_name:
+                continue
+        if not base_pack_ref or change.pack != base_pack_ref:
+            continue
+        return change
     return None
 
 
@@ -514,8 +529,9 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
     changed_paths = [path for _, path in changed]
     changed_set = set(changed_paths)
 
-    accepted, accepted_sources = _accepted_changes_on_ref(root, base_sha)
+    accepted, accepted_sources, change_warnings = _accepted_changes_on_ref(root, base_sha)
     result.accepted_change_sources = accepted_sources
+    result.warnings.extend(change_warnings)
 
     # Candidate edits to trusted approval records never authorize the candidate.
     for path in changed_paths:
@@ -617,20 +633,23 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
         if not base_verified:
             continue
         feature_name = Path(feature_dir).name
-        base_pack = _feature_pack_id_at_ref(root, base_sha, feature_dir)
+        base_pack_ref = _feature_pack_ref_at_ref(root, base_sha, feature_dir)
         _, head_unverified = _feature_requirement_states_at_ref(root, head_sha, feature_dir)
         for rid in sorted(base_verified & head_unverified):
-            auth = _authorized_unverified_change(feature_name, base_pack, rid, accepted)
+            auth = _authorized_unverified_change(
+                feature_name, base_pack_ref, base_sha, rid, accepted,
+            )
             if auth is not None:
                 result.warnings.append(
                     f"{feature_dir}: {rid} downgraded from TR-verified to unverified "
-                    f"(authorized by {auth.change})"
+                    f"(authorized by {auth.change}, expires {auth.expires_at})"
                 )
             else:
                 result.errors.append(
                     f"{feature_dir}: {rid} downgraded from TR-verified on base to unverified "
-                    f"on candidate; add an accepted base-branch change scope listing `{rid}` "
-                    "under `unverified_requirements`"
+                    f"on candidate; add an accepted, unexpired base-branch change scope for "
+                    f"{base_pack_ref or '<pack@version>'} listing `{rid}` under "
+                    "`unverified_requirements` with `reason`, `owner`, and `expires_at`"
                 )
 
     reviewed_paths: list[tuple[str, str]] = []
