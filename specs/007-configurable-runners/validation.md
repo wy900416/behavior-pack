@@ -14,11 +14,11 @@ end-to-end non-Python behavior is verified by unit/CLI tests.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_contract_loads_interpreter_and_explicit_commands`; `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_invalid_interpreter_and_commands_are_contract_errors` |
-| FR-002 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_check_and_reconcile_use_configured_runner`; `tests/engine/test_runner.py::RunnerHardeningTest::test_explicit_command_prefix_runs_non_python_style_source` |
-| FR-003 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_non_python_reconcile_requires_explicit_commands` |
-| FR-004 | `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_contract_loads_interpreter_and_explicit_commands`; `sdd/workspace.py` |
-| FR-005 | `README.md` runner/limitations sections; `docs/WORKFLOW.md` runner section; `tests/sdd/test_discover.py::DiscoverPromptTest::test_prompt_describes_brownfield_discovery_and_gates` |
+| FR-001 | unverified: docs-only governance feature with no frozen behavior contract; `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_contract_loads_interpreter_and_explicit_commands`; `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_invalid_interpreter_and_commands_are_contract_errors` |
+| FR-002 | unverified: docs-only governance feature with no frozen behavior contract; `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_check_and_reconcile_use_configured_runner`; `tests/engine/test_runner.py::RunnerHardeningTest::test_explicit_command_prefix_runs_non_python_style_source` |
+| FR-003 | unverified: docs-only governance feature with no frozen behavior contract; `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_non_python_reconcile_requires_explicit_commands` |
+| FR-004 | unverified: docs-only governance feature with no frozen behavior contract; `tests/engine/test_nonpython_runner.py::ConfigurableRunnerTest::test_contract_loads_interpreter_and_explicit_commands`; `sdd/workspace.py` |
+| FR-005 | unverified: docs-only governance feature with no frozen behavior contract; `README.md` runner/limitations sections; `docs/WORKFLOW.md` runner section; `tests/sdd/test_discover.py::DiscoverPromptTest::test_prompt_describes_brownfield_discovery_and_gates` |
 
 ## Success criteria evidence
 

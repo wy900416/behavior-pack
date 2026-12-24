@@ -293,6 +293,23 @@ def parse_constitution_check(plan_body: str) -> list[dict]:
     ]
 
 
+UNVERIFIED_RE = re.compile(
+    r"(?:^|[;\n])\s*`?unverified\s*:\s*([^;\n`]+)`?",
+    re.I,
+)
+
+
+def parse_unverified_reason(evidence: str) -> str | None:
+    """Return the explicit reason if an evidence cell declares `unverified: <reason>`."""
+    if not evidence:
+        return None
+    match = UNVERIFIED_RE.search(evidence)
+    if not match:
+        return None
+    reason = match.group(1).strip()
+    return reason or None
+
+
 def parse_requirement_evidence(validation_body: str) -> list[dict]:
     """Rows of the Evidence table.
 

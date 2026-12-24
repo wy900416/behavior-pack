@@ -14,11 +14,11 @@ checks, and the full regression gate on `002-specd-seam`.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_validate_inside_kind_and_target`; `tests/engine/test_validate.py::ValidateBoundaryTest::test_inside_needs_snapshot_and_reset` |
-| FR-002 | `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_sqlite_traces_are_isolated_and_mixed_with_read_only`; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_missing_inside_fixture_rejected_by_check_paths` |
-| FR-003 | `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_sqlite_traces_are_isolated_and_mixed_with_read_only`; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_read_only_tamper_alongside_inside_store_raises_runner_error`; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_fs_isolation_binary_hash_and_dotted_comparator_paths` |
-| FR-004 | `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_sqlite_post_run_mismatch_classifies_regression_and_declared_change`; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_fs_isolation_binary_hash_and_dotted_comparator_paths` |
-| FR-005 | `tests/engine/test_stateful_freeze.py::StatefulFreezeTest::test_frozen_stateful_suite_runs_self_contained_outside_repo` |
+| FR-001 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_validate_inside_kind_and_target`; `tests/engine/test_validate.py::ValidateBoundaryTest::test_inside_needs_snapshot_and_reset` |
+| FR-002 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_sqlite_traces_are_isolated_and_mixed_with_read_only`; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_missing_inside_fixture_rejected_by_check_paths` |
+| FR-003 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_sqlite_traces_are_isolated_and_mixed_with_read_only`; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_read_only_tamper_alongside_inside_store_raises_runner_error`; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_fs_isolation_binary_hash_and_dotted_comparator_paths` |
+| FR-004 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_sqlite_post_run_mismatch_classifies_regression_and_declared_change`; `tests/engine/test_stateful_runner.py::StatefulRunnerTest::test_fs_isolation_binary_hash_and_dotted_comparator_paths` |
+| FR-005 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_stateful_freeze.py::StatefulFreezeTest::test_frozen_stateful_suite_runs_self_contained_outside_repo` |
 
 ## Success criteria evidence
 

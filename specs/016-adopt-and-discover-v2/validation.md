@@ -15,9 +15,9 @@ preserving CLI prompt compatibility and adoption idempotency.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `tests/sdd/test_discover.py::DiscoverPromptTest::test_prompt_describes_brownfield_discovery_and_gates` verifies native HTTP runner keys, `mode: inside` (`kind: sqlite`), `base_url_env` downstream replay, and `bp gate --root .`, and confirms CLI-wrapper advice for HTTP seams is removed. |
-| FR-002 | `tests/sdd/test_adopt.py::AdoptTest::test_generated_guidance_requires_discriminating_traces` and `tests/sdd/test_prompt.py::PromptTest::test_accept_prompt_summarizes_gate` verify `bp gate` guidance in generated adoption templates and the SDD `accept` stage prompt. |
-| FR-003 | `tests/engine/test_regenerate_prompt.py::RegenerationPromptTest::test_http_stateful_downstream_prompt_describes_service_and_stores` and `tests/engine/test_regenerate_prompt.py::RegenerationPromptTest::test_prompt_covers_the_pack_and_hides_the_implementation` verify HTTP/stateful/downstream and CLI regeneration prompts. |
+| FR-001 | unverified: prompt/template feature with no frozen behavior contract; `tests/sdd/test_discover.py::DiscoverPromptTest::test_prompt_describes_brownfield_discovery_and_gates` verifies native HTTP runner keys, `mode: inside` (`kind: sqlite`), `base_url_env` downstream replay, and `bp gate --root .`, and confirms CLI-wrapper advice for HTTP seams is removed. |
+| FR-002 | unverified: prompt/template feature with no frozen behavior contract; `tests/sdd/test_adopt.py::AdoptTest::test_generated_guidance_requires_discriminating_traces` and `tests/sdd/test_prompt.py::PromptTest::test_accept_prompt_summarizes_gate` verify `bp gate` guidance in generated adoption templates and the SDD `accept` stage prompt. |
+| FR-003 | unverified: prompt/template feature with no frozen behavior contract; `tests/engine/test_regenerate_prompt.py::RegenerationPromptTest::test_http_stateful_downstream_prompt_describes_service_and_stores` and `tests/engine/test_regenerate_prompt.py::RegenerationPromptTest::test_prompt_covers_the_pack_and_hides_the_implementation` verify HTTP/stateful/downstream and CLI regeneration prompts. |
 
 ## Success criteria evidence
 

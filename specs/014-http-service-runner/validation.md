@@ -14,10 +14,10 @@ SDD checks, and the full regression gate on `002-specd-seam`.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `tests/engine/test_http_runner.py::HttpRunnerTest::test_end_to_end_check_reconcile_freeze_diff_and_mutation`; `tests/engine/test_http_runner.py::HttpRunnerTest::test_http_route_scanning_and_reconciliation` |
-| FR-002 | `tests/engine/test_http_runner.py::HttpRunnerTest::test_end_to_end_check_reconcile_freeze_diff_and_mutation`; `tests/engine/test_http_runner.py::HttpRunnerTest::test_port_env_tcp_readiness_and_crash_timeout_cleanup` |
-| FR-003 | `tests/engine/test_http_runner.py::HttpRunnerTest::test_http_route_scanning_and_reconciliation` |
-| FR-004 | `tests/engine/test_http_runner.py::HttpRunnerTest::test_end_to_end_check_reconcile_freeze_diff_and_mutation` |
+| FR-001 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_http_runner.py::HttpRunnerTest::test_end_to_end_check_reconcile_freeze_diff_and_mutation`; `tests/engine/test_http_runner.py::HttpRunnerTest::test_http_route_scanning_and_reconciliation` |
+| FR-002 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_http_runner.py::HttpRunnerTest::test_end_to_end_check_reconcile_freeze_diff_and_mutation`; `tests/engine/test_http_runner.py::HttpRunnerTest::test_port_env_tcp_readiness_and_crash_timeout_cleanup` |
+| FR-003 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_http_runner.py::HttpRunnerTest::test_http_route_scanning_and_reconciliation` |
+| FR-004 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_http_runner.py::HttpRunnerTest::test_end_to_end_check_reconcile_freeze_diff_and_mutation` |
 
 ## Success criteria evidence
 

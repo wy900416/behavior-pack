@@ -33,6 +33,14 @@ from engine.classify import Change, ChangeError, change_from_dict
 from engine.frozen.audit import audit_suite_change
 from engine.frozen.suite import SuiteError, load_suite
 from engine.validate import safe_load_yaml
+from sdd.model import (
+    FEATURE_DIR_RE,
+    ArtifactError,
+    declared_requirements,
+    parse_requirement_evidence,
+    parse_unverified_reason,
+    split_front_matter,
+)
 
 
 @dataclass
@@ -393,6 +401,79 @@ def _widening_reasons(old: dict, new: dict) -> list[str]:
     return reasons
 
 
+def _load_corpus_ids_at_ref(root: Path, ref: str, feature_dir: str) -> set[str]:
+    raw = _file_at_ref(root, ref, f"{feature_dir}/corpus.jsonl")
+    if raw is None:
+        return set()
+    ids: set[str] = set()
+    for line in raw.decode("utf-8", "replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict) and row.get("id"):
+            ids.add(str(row["id"]))
+    return ids
+
+
+def _feature_requirement_states_at_ref(
+    root: Path,
+    ref: str,
+    feature_dir: str,
+) -> tuple[set[str], set[str]]:
+    """Return (tr_verified_must_frs, explicitly_unverified_must_frs) at `ref`."""
+    spec_raw = _file_at_ref(root, ref, f"{feature_dir}/spec.md")
+    val_raw = _file_at_ref(root, ref, f"{feature_dir}/validation.md")
+    if spec_raw is None or val_raw is None:
+        return set(), set()
+    try:
+        _, spec_body = split_front_matter(spec_raw.decode("utf-8", "replace"))
+        _, val_body = split_front_matter(val_raw.decode("utf-8", "replace"))
+    except ArtifactError:
+        return set(), set()
+    must_frs = {
+        row["id"]
+        for row in declared_requirements(spec_body)
+        if row["priority"].casefold() == "must"
+    }
+    unverified_frs = {
+        row["requirement"]
+        for row in parse_requirement_evidence(val_body)
+        if row["requirement"] in must_frs and parse_unverified_reason(row["evidence"])
+    }
+    beh_raw = _file_at_ref(root, ref, f"{feature_dir}/behaviors.yaml")
+    if beh_raw is None:
+        return set(), unverified_frs
+    try:
+        pack = safe_load_yaml(beh_raw.decode("utf-8", "replace")) or {}
+    except yaml.YAMLError:
+        return set(), unverified_frs
+    if not isinstance(pack, dict):
+        return set(), unverified_frs
+    corpus_ids = _load_corpus_ids_at_ref(root, ref, feature_dir)
+    if not corpus_ids:
+        return set(), unverified_frs
+    verified_frs: set[str] = set()
+    for behavior in pack.get("behaviors") or []:
+        if not isinstance(behavior, dict):
+            continue
+        examples = [str(item) for item in (behavior.get("examples") or [])]
+        if not any(trace_id in corpus_ids for trace_id in examples):
+            continue
+        reqs = behavior.get("requirements")
+        if isinstance(reqs, str):
+            reqs = [reqs]
+        if not isinstance(reqs, list):
+            continue
+        for rid in reqs:
+            rid = str(rid).strip()
+            if rid in must_frs and rid not in unverified_frs:
+                verified_frs.add(rid)
+    return verified_frs, unverified_frs
+
+
 def report(root: str | Path, base: str, head: str) -> ProtectionReport:
     root = Path(root).resolve()
     base_sha = _verify_ref(root, base)
@@ -486,6 +567,29 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
             "known deviations are protected approval records and must be approved "
             "on the base branch before an implementation candidate"
         )
+
+    # Ratchet: a `must` FR that was TR-verified on the base branch cannot be
+    # silently downgraded to `unverified` in the candidate.
+    touched_features: set[str] = set()
+    for path in changed_paths:
+        parts = Path(path).parts
+        if (
+            len(parts) == 3
+            and parts[0] == "specs"
+            and FEATURE_DIR_RE.match(parts[1])
+            and parts[2] in {"spec.md", "validation.md", "behaviors.yaml", "corpus.jsonl"}
+        ):
+            touched_features.add(f"specs/{parts[1]}")
+    for feature_dir in sorted(touched_features):
+        base_verified, _ = _feature_requirement_states_at_ref(root, base_sha, feature_dir)
+        if not base_verified:
+            continue
+        _, head_unverified = _feature_requirement_states_at_ref(root, head_sha, feature_dir)
+        for rid in sorted(base_verified & head_unverified):
+            result.errors.append(
+                f"{feature_dir}: {rid} downgraded from TR-verified on base to unverified "
+                "on candidate; removing TR coverage requires base-branch approval"
+            )
 
     reviewed_paths: list[tuple[str, str]] = []
     patterns = (

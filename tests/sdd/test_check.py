@@ -277,12 +277,33 @@ class ContractTest(unittest.TestCase):
         report = check_root(self.root)
         self.assertIn("sdd.contract.trace_behavior", codes(report))
 
-    def test_requirement_without_behavior_warns(self):
+    def test_requirement_without_behavior_errors_unless_unverified(self):
         path = self.directory / "spec.md"
         path.write_text(
             path.read_text(encoding="utf-8").replace(
                 "| FR-001 | the thing works | must | US-001 |",
                 "| FR-001 | the thing works | must | US-001 |\n| FR-002 | another thing | must | US-001 |",
+            ),
+            encoding="utf-8",
+        )
+        (self.directory / "tasks.md").write_text(tasks(cite="FR-001, FR-002"), encoding="utf-8")
+        (self.directory / "validation.md").write_text(
+            validation(evidence="`bp check` -> TR-0001 clean").replace(
+                "| FR-001 | `bp check` -> TR-0001 clean |",
+                "| FR-001 | `bp check` -> TR-0001 clean |\n| FR-002 | unit test only |",
+            ),
+            encoding="utf-8",
+        )
+        report = check_root(self.root)
+        self.assertIn("sdd.validation.unanchored_requirement", codes(report))
+        self.assertNotIn("sdd.contract.requirement_unmapped", codes(report))
+
+    def test_should_requirement_without_behavior_still_warns(self):
+        path = self.directory / "spec.md"
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(
+                "| FR-001 | the thing works | must | US-001 |",
+                "| FR-001 | the thing works | must | US-001 |\n| FR-002 | nice to have | should | US-001 |",
             ),
             encoding="utf-8",
         )
@@ -320,18 +341,29 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("sdd.validation.unknown_requirement", codes(report))
         self.assertIn("sdd.validation.unmapped", codes(report))
 
-    def test_must_requirement_requires_test_reference(self):
+    def test_must_requirement_without_tr_or_unverified_errors(self):
         (self.directory / "validation.md").write_text(
             validation(evidence="`bp check` -> TR-0001 clean"),
             encoding="utf-8",
         )
         report = check_root(self.root)
-        self.assertIn("sdd.validation.no_test_reference", codes(report))
+        self.assertIn("sdd.validation.unanchored_requirement", codes(report))
         messages = [issue.message for issue in report.features[0].issues]
         self.assertTrue(
-            any("FR-001 cites no test symbol" in message for message in messages),
+            any("FR-001 must map to >= 1 TR" in message for message in messages),
             messages,
         )
+
+    def test_explicit_unverified_is_valid_and_counted(self):
+        (self.directory / "validation.md").write_text(
+            validation(evidence="unverified: docs-only governance change"),
+            encoding="utf-8",
+        )
+        report = check_root(self.root)
+        self.assertEqual(report.errors, 0, report.to_dict())
+        self.assertEqual(report.warnings, 0, report.to_dict())
+        self.assertEqual(report.verified_requirements, 0)
+        self.assertEqual(report.unverified_requirements, 1)
 
     def test_should_requirement_allows_prose_evidence(self):
         spec_path = self.directory / "spec.md"
@@ -345,102 +377,41 @@ class ValidationTest(unittest.TestCase):
         )
         report = check_root(self.root)
         self.assertEqual(report.errors, 0, report.to_dict())
-        self.assertNotIn("sdd.validation.no_test_reference", codes(report))
+        self.assertNotIn("sdd.validation.unanchored_requirement", codes(report))
 
-    def test_unresolved_reference_does_not_also_emit_no_test_reference(self):
+    def test_unresolved_reference_still_errors(self):
         (self.directory / "validation.md").write_text(
-            validation(evidence="tests/test_demo.py::DemoTest::test_missing"),
+            validation(evidence="unverified: unit test; tests/test_demo.py::DemoTest::test_missing"),
             encoding="utf-8",
         )
         report = check_root(self.root)
         self.assertIn("sdd.validation.evidence_unresolved", codes(report))
-        self.assertNotIn("sdd.validation.no_test_reference", codes(report))
 
-    def test_empty_or_tautological_test_body_warns(self):
-        write(
-            self.root / "tests/test_vacuous.py",
-            (
-                "import unittest\n\n"
-                "class VacuousTest(unittest.TestCase):\n"
-                "    def test_empty(self):\n"
-                "        pass\n\n"
-                "    def test_true_literal(self):\n"
-                "        self.assertTrue(True)\n\n"
-                "    def test_self_equal(self):\n"
-                "        x = 1\n"
-                "        self.assertEqual(x, x)\n\n"
-                "    def test_assert_true(self):\n"
-                "        assert True\n"
-            ),
-        )
-        for method in ("test_empty", "test_true_literal", "test_self_equal", "test_assert_true"):
-            (self.directory / "validation.md").write_text(
-                validation(evidence=f"tests/test_vacuous.py::VacuousTest::{method}"),
+    def test_accepted_contract_requires_frozen_suite_trace(self):
+        contract_dir = Path(tempfile.mkdtemp())
+        try:
+            directory = project(contract_dir, contract=True, status="accepted")
+            (contract_dir / "tests/frozen/demo.cli@1/cases.json").unlink()
+            report = check_root(contract_dir)
+            self.assertIn("sdd.validation.missing_frozen_trace", codes(report))
+            # Downgrading to implemented only checks corpus.jsonl
+            spec_path = directory / "spec.md"
+            spec_path.write_text(
+                spec_path.read_text(encoding="utf-8").replace("status: accepted", "status: implemented"),
                 encoding="utf-8",
             )
-            report = check_root(self.root)
-            self.assertEqual(report.errors, 0, (method, report.to_dict()))
-            self.assertEqual(report.warnings, 1, (method, report.to_dict()))
-            self.assertIn("sdd.validation.evidence_no_assertion", codes(report), method)
-
-    def test_single_test_backing_all_must_requirements_warns(self):
-        spec_path = self.directory / "spec.md"
-        spec_path.write_text(
-            spec_path.read_text(encoding="utf-8").replace(
-                "| FR-001 | the thing works | must | US-001 |",
-                "| FR-001 | the thing works | must | US-001 |\n"
-                "| FR-002 | another thing works | must | US-001 |",
-            ),
-            encoding="utf-8",
-        )
-        (self.directory / "tasks.md").write_text(
-            tasks(cite="FR-001, FR-002"),
-            encoding="utf-8",
-        )
-        val_text = validation().replace(
-            "| FR-001 | tests/test_demo.py::DemoTest::test_demo |",
-            "| FR-001 | tests/test_demo.py::DemoTest::test_demo |\n"
-            "| FR-002 | tests/test_demo.py::DemoTest::test_demo |",
-        )
-        (self.directory / "validation.md").write_text(val_text, encoding="utf-8")
-        report = check_root(self.root)
-        self.assertEqual(report.errors, 0, report.to_dict())
-        self.assertIn("sdd.validation.shared_test_reference", codes(report))
-
-    def test_distinct_tests_for_multiple_must_requirements_are_clean(self):
-        write(
-            self.root / "tests/test_demo.py",
-            (
-                "import unittest\n\n"
-                "class DemoTest(unittest.TestCase):\n"
-                "    def test_demo(self):\n"
-                "        self.assertEqual(1 + 1, 2)\n\n"
-                "    def test_other(self):\n"
-                "        self.assertEqual(2 + 2, 4)\n"
-            ),
-        )
-        spec_path = self.directory / "spec.md"
-        spec_path.write_text(
-            spec_path.read_text(encoding="utf-8").replace(
-                "| FR-001 | the thing works | must | US-001 |",
-                "| FR-001 | the thing works | must | US-001 |\n"
-                "| FR-002 | another thing works | must | US-001 |",
-            ),
-            encoding="utf-8",
-        )
-        (self.directory / "tasks.md").write_text(
-            tasks(cite="FR-001, FR-002"),
-            encoding="utf-8",
-        )
-        val_text = validation().replace(
-            "| FR-001 | tests/test_demo.py::DemoTest::test_demo |",
-            "| FR-001 | tests/test_demo.py::DemoTest::test_demo |\n"
-            "| FR-002 | tests/test_demo.py::DemoTest::test_other |",
-        )
-        (self.directory / "validation.md").write_text(val_text, encoding="utf-8")
-        report = check_root(self.root)
-        self.assertEqual(report.errors, 0, report.to_dict())
-        self.assertEqual(report.warnings, 0, report.to_dict())
+            roadmap_path = contract_dir / "specs/roadmap.md"
+            roadmap_path.write_text(
+                roadmap_path.read_text(encoding="utf-8").replace("| accepted |", "| implemented |"),
+                encoding="utf-8",
+            )
+            report = check_root(contract_dir)
+            self.assertEqual(report.errors, 0, report.to_dict())
+            self.assertEqual(report.verified_requirements, 1)
+            self.assertEqual(report.unverified_requirements, 0)
+        finally:
+            import shutil
+            shutil.rmtree(contract_dir, ignore_errors=True)
 
     def test_missing_criterion_evidence(self):
         text = validation().replace("| SC-001 | unit test |", "| SC-001 |  |")

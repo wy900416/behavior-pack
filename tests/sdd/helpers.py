@@ -196,7 +196,7 @@ class DemoTest(unittest.TestCase):
 """
 
 
-def validation(evidence: str = "tests/test_demo.py::DemoTest::test_demo") -> str:
+def validation(evidence: str = "unverified: unit test fixture; tests/test_demo.py::DemoTest::test_demo") -> str:
     return f"""\
 ---
 feature: 001-demo
@@ -267,6 +267,22 @@ def project(
         write(directory / "behaviors.yaml", BEHAVIORS)
         write(
             directory / "corpus.jsonl",
-            '{"id": "TR-0001", "behavior": "BEH-DEMO-001", "outcome": "success"}\n',
+            '{"id": "TR-0001", "behavior": "BEH-DEMO-001", "boundary": "demo@1", '
+            '"outcome": "success", "inbound": {"argv": ["run"]}, '
+            '"state": {"paths": []}, "env": {"clock": "real"}, '
+            '"outbound": {"exit_code": 0, "stdout": ""}, '
+            '"source": "hand", "sanitized": true}\n',
+        )
+        write(directory / "validation.md", validation(evidence="`bp check --feature 001-demo` -> TR-0001 clean"))
+        from engine.frozen import generate
+        from engine.validate import load_yaml
+
+        generate(
+            load_yaml(root / "specs/systems/demo.boundary.yaml"),
+            load_yaml(directory / "behaviors.yaml"),
+            directory / "corpus.jsonl",
+            root / "tests/frozen/demo.cli@1",
+            root=root,
+            created_at="2026-01-01T00:00:00+00:00",
         )
     return directory

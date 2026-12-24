@@ -14,10 +14,10 @@ on `002-specd-seam`.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_validate_boundary_and_corpus_downstream` |
-| FR-002 | `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_validate_boundary_and_corpus_downstream` |
-| FR-003 | `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_happy_path_retry_fault_close_and_delay`; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_timeout_shuts_down_replay_socket_cleanly` |
-| FR-004 | `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_happy_path_retry_fault_close_and_delay`; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_extra_call_gets_599_and_missing_call_regresses`; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_frozen_suite_runs_offline_with_downstream_replay` |
+| FR-001 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_validate_boundary_and_corpus_downstream` |
+| FR-002 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_validate_boundary_and_corpus_downstream` |
+| FR-003 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_happy_path_retry_fault_close_and_delay`; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_timeout_shuts_down_replay_socket_cleanly` |
+| FR-004 | unverified: engine feature with no frozen behavior contract; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_happy_path_retry_fault_close_and_delay`; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_extra_call_gets_599_and_missing_call_regresses`; `tests/engine/test_downstream_replay.py::DownstreamReplayTest::test_frozen_suite_runs_offline_with_downstream_replay` |
 
 ## Success criteria evidence
 

@@ -61,6 +61,8 @@ class GateReport:
     head: str | None
     features: tuple[str, ...]
     checks: tuple[GateCheck, ...] = field(default_factory=tuple)
+    verified_requirements: int = 0
+    unverified_requirements: int = 0
 
     @property
     def ok(self) -> bool:
@@ -83,6 +85,8 @@ class GateReport:
                 "total": len(self.checks),
                 "passed": passed,
                 "failed": len(self.checks) - passed,
+                "verified_requirements": self.verified_requirements,
+                "unverified_requirements": self.unverified_requirements,
             },
             "checks": [check.to_dict() for check in self.checks],
         }
@@ -94,6 +98,7 @@ class GateReport:
             f"- root: `{self.root}`",
             f"- status: {'PASS' if self.ok else 'FAIL'}",
             f"- features: {', '.join(self.features) or '-'}",
+            f"- must FR coverage: {self.verified_requirements} verified, {self.unverified_requirements} unverified",
             "",
             "| check | status | detail |",
             "|---|---|---|",
@@ -168,13 +173,16 @@ def run_gate(
         for issue in feat.issues:
             if issue.level == "error" or issue.level == "warning":
                 spec_errors.append(f"{feat.feature.feature_id}: {issue.level}: {issue.message}")
+    verified_reqs = spec_report.verified_requirements
+    unverified_reqs = spec_report.unverified_requirements
     spec_ok = spec_report.errors == 0 and spec_report.warnings == 0
     checks.append(GateCheck(
         name="spec-check",
         ok=spec_ok,
         detail=(
             f"{len(spec_report.features)} feature(s), "
-            f"{spec_report.errors} error(s), {spec_report.warnings} warning(s)"
+            f"{spec_report.errors} error(s), {spec_report.warnings} warning(s), "
+            f"{verified_reqs} verified / {unverified_reqs} unverified must FR(s)"
         ),
         errors=tuple(spec_errors),
     ))
@@ -374,4 +382,6 @@ def run_gate(
         head=head if base else None,
         features=tuple(verified_features),
         checks=tuple(checks),
+        verified_requirements=verified_reqs,
+        unverified_requirements=unverified_reqs,
     )

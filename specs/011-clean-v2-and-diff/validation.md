@@ -14,10 +14,10 @@ Docs-only governance and engine parity feature verified by unit tests in
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_compare_implementations_with_configured_interpreter_zero_and_nonzero_divergence`; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_compare_implementations_per_impl_interpreters_mapping`; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_default_python_behavior_preserved_when_interpreter_unset` |
-| FR-002 | `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_bp_diff_uses_feature_runner_interpreter_and_standalone_override`; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_bp_metrics_impl_uses_configured_interpreter` |
-| FR-003 | `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_v1_docs_archived_and_active_docs_clean` |
-| FR-004 | `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_v1_docs_archived_and_active_docs_clean` |
+| FR-001 | unverified: docs-only governance/parity feature with no frozen behavior contract; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_compare_implementations_with_configured_interpreter_zero_and_nonzero_divergence`; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_compare_implementations_per_impl_interpreters_mapping`; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_default_python_behavior_preserved_when_interpreter_unset` |
+| FR-002 | unverified: docs-only governance/parity feature with no frozen behavior contract; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_bp_diff_uses_feature_runner_interpreter_and_standalone_override`; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_bp_metrics_impl_uses_configured_interpreter` |
+| FR-003 | unverified: docs-only governance/parity feature with no frozen behavior contract; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_v1_docs_archived_and_active_docs_clean` |
+| FR-004 | unverified: docs-only governance/parity feature with no frozen behavior contract; `tests/engine/test_nonpython_diff.py::NonPythonDiffParityTest::test_v1_docs_archived_and_active_docs_clean` |
 
 ## Success criteria evidence
 

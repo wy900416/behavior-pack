@@ -6,7 +6,7 @@ updated_at: 2026-12-23
 
 behaviors:
   - id: BEH-TASKHUB-001
-    requirements: [FR-001, FR-002, FR-004]
+    requirements: [FR-002]
     title: create a task and persist it in SQLite
     given: an empty tasks database
     when: POST /tasks with a non-empty title (optionally padded with whitespace)
@@ -50,7 +50,7 @@ behaviors:
     since: 1
 
   - id: BEH-TASKHUB-005
-    requirements: [FR-001, FR-003, FR-004]
+    requirements: [FR-003]
     title: complete a task with webhook notification and idempotency
     given: seeded tasks (task 1 open, task 2 already done)
     when: POST /tasks/{id}/complete

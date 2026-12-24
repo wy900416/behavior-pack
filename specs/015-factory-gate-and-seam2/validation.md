@@ -17,10 +17,10 @@ unittest suite.
 
 | Requirement | Evidence |
 |---|---|
-| FR-001 | `tests/cli/test_gate.py::FactoryGateTest::test_gate_discovers_multiple_accepted_features_and_passes`; `tests/cli/test_gate.py::FactoryGateTest::test_gate_fails_on_frozen_suite_regression`; `tests/cli/test_gate.py::FactoryGateTest::test_gate_fails_when_protect_detects_tampering`; `tests/cli/test_gate.py::FactoryGateTest::test_repository_gate_verifies_both_specd_and_taskhub` |
+| FR-001 | unverified: CLI gate orchestration outside taskhub HTTP seam; `tests/cli/test_gate.py::FactoryGateTest::test_gate_discovers_multiple_accepted_features_and_passes`; `tests/cli/test_gate.py::FactoryGateTest::test_gate_fails_on_frozen_suite_regression`; `tests/cli/test_gate.py::FactoryGateTest::test_gate_fails_when_protect_detects_tampering`; `tests/cli/test_gate.py::FactoryGateTest::test_repository_gate_verifies_both_specd_and_taskhub` |
 | FR-002 | `bp check --feature 015-factory-gate-and-seam2` (11 clean); `tests/cli/test_gate.py::FactoryGateTest::test_repository_gate_verifies_both_specd_and_taskhub` |
 | FR-003 | `bp check --feature 015-factory-gate-and-seam2` (11 clean, covering 200/404/idempotent/502 rollback); `tests/cli/test_gate.py::FactoryGateTest::test_repository_gate_verifies_both_specd_and_taskhub` |
-| FR-004 | `tests/cli/test_gate.py::FactoryGateTest::test_default_feature_falls_back_to_002_specd_seam_only_when_present`; `.github/workflows/checks.yml`; `.github/workflows/trusted-verifier.yml` |
+| FR-004 | unverified: CI workflow and default_feature compatibility outside taskhub HTTP seam; `tests/cli/test_gate.py::FactoryGateTest::test_default_feature_falls_back_to_002_specd_seam_only_when_present`; `.github/workflows/checks.yml`; `.github/workflows/trusted-verifier.yml` |
 
 ## Success criteria evidence
 

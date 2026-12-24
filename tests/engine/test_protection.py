@@ -148,6 +148,31 @@ declared_at: 2026-01-02
             any("widens the oracle" in error for error in result.errors), result.errors
         )
 
+    def test_downgrading_verified_must_fr_to_unverified_is_blocked(self):
+        val = self.root / "specs/001-demo/validation.md"
+        val.write_text(
+            val.read_text(encoding="utf-8").replace(
+                "unverified: unit test fixture; tests/test_demo.py::DemoTest::test_demo",
+                "`bp check --feature 001-demo` -> TR-0001 clean",
+            ),
+            encoding="utf-8",
+        )
+        base = commit_all(self.root, "base verified")
+        val.write_text(
+            val.read_text(encoding="utf-8").replace(
+                "`bp check --feature 001-demo` -> TR-0001 clean",
+                "unverified: dropped trace temporarily",
+            ),
+            encoding="utf-8",
+        )
+        self.advance()
+        result = report(self.root, base, "HEAD")
+        self.assertFalse(result.ok())
+        self.assertTrue(
+            any("FR-001" in error and "downgraded from TR-verified" in error for error in result.errors),
+            result.errors,
+        )
+
     def test_contract_and_gate_changes_require_host_review(self):
         behaviors = self.root / "specs/001-demo/behaviors.yaml"
         behaviors.write_text(
