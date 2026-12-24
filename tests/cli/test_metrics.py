@@ -46,13 +46,14 @@ class MetricsUnitTest(unittest.TestCase):
             wrapper.write_text(
                 "import pathlib, subprocess, sys\n"
                 f"real = {str(source)!r}\n"
-                'counter = pathlib.Path(__file__).with_name("counter")\n'
-                'n = int(counter.read_text()) if counter.exists() else 0\n'
-                'counter.write_text(str(n + 1))\n'
-                'if (n % 2 == 0 and sys.argv[1:2] == ["hash"]\n'
+                'if (sys.argv[1:2] == ["hash"]\n'
                 '        and "url-shortener/specs" in " ".join(sys.argv[2:])):\n'
-                '    sys.stdout.write("wrong\\n")\n'
-                '    sys.exit(0)\n'
+                '    counter = pathlib.Path(__file__).with_name("counter")\n'
+                '    n = int(counter.read_text()) if counter.exists() else 0\n'
+                '    counter.write_text(str(n + 1))\n'
+                '    if n % 2 == 0:\n'
+                '        sys.stdout.write("wrong\\n")\n'
+                '        sys.exit(0)\n'
                 'proc = subprocess.run([sys.executable, real, *sys.argv[1:]], capture_output=True, text=True)\n'
                 'sys.stdout.write(proc.stdout)\n'
                 'sys.stderr.write(proc.stderr)\n'
