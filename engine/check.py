@@ -22,8 +22,9 @@ from datetime import date
 from pathlib import Path
 
 from engine.classify import ClassificationError, ChangeError, classify, load_change
+from engine.classify.report import REGRESSION, Report, TraceResult
 from engine.known import DeviationError, load_deviations
-from engine.compare import ComparatorError
+from engine.compare import ComparatorError, Difference
 from engine.corpus import CorpusError, Trace, load_corpus
 from engine.runner import run_traces
 from engine.selection import select_traces
@@ -125,6 +126,99 @@ def known_deviation_entries(
     return known
 
 
+def _check_declarative_invariants(
+    traces: list[Trace],
+    observations: Mapping[str, dict],
+    pack: dict,
+) -> dict[str, list[Difference]]:
+    """Evaluate structured declarative invariants on each trace observation.
+
+    Supports dict entries in `behavior.invariants` (string labels remain
+    documentation-only):
+      - {"type": "exit_code_in", "values": [0, 2]}
+      - {"type": "stdout_contains", "value": "..."}
+      - {"type": "stderr_empty_on_success"} / {"type": "no_stderr_on_success"}
+      - {"type": "json_valid"}
+    """
+    beh_invariants: dict[str, list[dict]] = {}
+    for beh in pack.get("behaviors") or []:
+        if not isinstance(beh, dict) or not beh.get("id"):
+            continue
+        items = [
+            inv for inv in (beh.get("invariants") or [])
+            if isinstance(inv, dict) and inv.get("type")
+        ]
+        if items:
+            beh_invariants[str(beh["id"])] = items
+    if not beh_invariants:
+        return {}
+    failures: dict[str, list[Difference]] = {}
+    for trace in traces:
+        specs = beh_invariants.get(trace.behavior)
+        if not specs:
+            continue
+        actual = observations.get(trace.id)
+        if not isinstance(actual, dict):
+            continue
+        diffs: list[Difference] = []
+        for spec in specs:
+            inv_type = str(spec.get("type"))
+            if inv_type == "exit_code_in":
+                allowed = spec.get("values") or []
+                exit_code = actual.get("exit_code")
+                if exit_code not in allowed:
+                    diffs.append(Difference(
+                        path=f"invariant:{inv_type}",
+                        mode="invariant",
+                        expected=allowed,
+                        actual=exit_code,
+                        detail=f"exit_code {exit_code!r} not in {allowed!r}",
+                    ))
+            elif inv_type == "stdout_contains":
+                needle = str(spec.get("value", ""))
+                stdout = str(actual.get("stdout", ""))
+                if needle not in stdout:
+                    diffs.append(Difference(
+                        path=f"invariant:{inv_type}",
+                        mode="invariant",
+                        expected=needle,
+                        actual=stdout[:80],
+                        detail=f"stdout missing required substring {needle!r}",
+                    ))
+            elif inv_type in ("stderr_empty_on_success", "no_stderr_on_success"):
+                if actual.get("exit_code") == 0 and str(actual.get("stderr", "")):
+                    diffs.append(Difference(
+                        path=f"invariant:{inv_type}",
+                        mode="invariant",
+                        expected="",
+                        actual=str(actual.get("stderr", ""))[:80],
+                        detail="non-empty stderr on exit_code 0",
+                    ))
+            elif inv_type == "json_valid":
+                stdout = str(actual.get("stdout", ""))
+                try:
+                    json.loads(stdout)
+                except json.JSONDecodeError as exc:
+                    diffs.append(Difference(
+                        path=f"invariant:{inv_type}",
+                        mode="invariant",
+                        expected="valid JSON",
+                        actual=stdout[:80],
+                        detail=f"stdout is not valid JSON: {exc.msg}",
+                    ))
+            else:
+                diffs.append(Difference(
+                    path=f"invariant:{inv_type}",
+                    mode="invariant",
+                    expected="known invariant type",
+                    actual=inv_type,
+                    detail=f"unsupported declarative invariant type {inv_type!r}",
+                ))
+        if diffs:
+            failures[trace.id] = diffs
+    return failures
+
+
 def evaluate_check(
     boundary: dict,
     pack: dict,
@@ -142,11 +236,12 @@ def evaluate_check(
     trace_ids: list[str] | tuple[str, ...] = (),
     behaviors: list[str] | tuple[str, ...] = (),
     limit: int | None = None,
+    subset: bool = False,
 ):
     """Evaluate one corpus check and retain its structured observations."""
     all_traces = load_corpus(
         corpus, boundary=boundary, pack=pack,
-        check_paths=True, root=root,
+        check_paths=True, root=root, subset=subset,
     )
     behavior_ids = {
         str(behavior.get("id"))
@@ -160,6 +255,8 @@ def evaluate_check(
         limit=limit,
         known_behaviors=behavior_ids,
     )
+    if not traces:
+        raise CorpusError(["0 traces selected/executed (fail-closed)"])
     selected_ids = {trace.id for trace in traces}
     if actuals is not None:
         if trace_ids or behaviors or limit is not None:
@@ -199,6 +296,32 @@ def evaluate_check(
         known_behaviors=behavior_ids,
         total_traces=len(all_traces),
     )
+    inv_failures = _check_declarative_invariants(traces, observations, pack)
+    if inv_failures:
+        merged_results = []
+        for res in report.results:
+            extra = inv_failures.get(res.trace_id)
+            if extra:
+                merged_results.append(TraceResult(
+                    trace_id=res.trace_id,
+                    behavior=res.behavior,
+                    klass=REGRESSION,
+                    action="block",
+                    differences=tuple(res.differences) + tuple(extra),
+                    change=res.change,
+                    known_deviation=None,
+                ))
+            else:
+                merged_results.append(res)
+        report = Report(
+            boundary=report.boundary,
+            pack=report.pack,
+            change=report.change,
+            change_status=report.change_status,
+            results=tuple(merged_results),
+            require_accepted=report.require_accepted,
+            available_traces=report.available_traces,
+        )
     return CheckOutcome(
         report=report,
         actuals=observations,

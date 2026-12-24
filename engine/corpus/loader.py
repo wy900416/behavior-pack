@@ -191,6 +191,7 @@ def load_corpus(
     check_paths: bool = False,
     root: str | Path = ".",
     text: str | None = None,
+    subset: bool = False,
 ) -> list[Trace]:
     """Load and validate one JSONL corpus against its boundary and pack.
 
@@ -200,6 +201,9 @@ def load_corpus(
         pack: parsed behavior pack (MODEL v1 §2).
         check_paths: also require every `state.paths` entry to exist under `root`.
         root: base directory for `check_paths` (usually the repo root).
+        subset: when True (e.g. private holdout corpus), skip checking that every
+            pack example is present in this file and that every boundary outcome
+            is covered here. Still validates every trace and requires >= 1 trace.
     """
     b_id = boundary_id(boundary)
     errors: list[str] = []
@@ -301,19 +305,23 @@ def load_corpus(
         ))
 
     # Every example must exist and belong to the behavior that lists it.
-    for bid, beh in behaviors.items():
-        for example in beh.get("examples") or []:
-            if example not in raw_by_id:
-                errors.append(f"pack: behavior {bid!r} example {example!r} is not in the corpus")
-            elif raw_by_id[example].get("behavior") != bid:
-                errors.append(
-                    f"pack: behavior {bid!r} example {example!r} belongs to "
-                    f"{raw_by_id[example].get('behavior')!r}"
-                )
+    if not subset:
+        for bid, beh in behaviors.items():
+            for example in beh.get("examples") or []:
+                if example not in raw_by_id:
+                    errors.append(f"pack: behavior {bid!r} example {example!r} is not in the corpus")
+                elif raw_by_id[example].get("behavior") != bid:
+                    errors.append(
+                        f"pack: behavior {bid!r} example {example!r} belongs to "
+                        f"{raw_by_id[example].get('behavior')!r}"
+                    )
 
-    for outcome, count in coverage.items():
-        if count == 0:
-            errors.append(f"{b_id}: declared outcome {outcome!r} has no corpus trace")
+        for outcome, count in coverage.items():
+            if count == 0:
+                errors.append(f"{b_id}: declared outcome {outcome!r} has no corpus trace")
+
+    if not traces and not errors:
+        errors.append(f"{path}: corpus contains 0 traces (fail-closed)")
 
     if check_paths:
         base = Path(root)

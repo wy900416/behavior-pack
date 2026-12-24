@@ -31,6 +31,7 @@ from sdd.model import (
     declared_requirements,
     declared_stories,
     discover_features,
+    extract_open_questions,
     find_section,
     heading,
     human_list,
@@ -72,6 +73,7 @@ class FeatureCheck:
     issues: list[Issue] = field(default_factory=list)
     coverage: dict = field(default_factory=dict)
     contract: Contract | None = None
+    open_questions: list[dict] = field(default_factory=list)
 
     def add(self, level: str, code: str, message: str) -> None:
         self.issues.append(Issue(level, code, message))
@@ -92,6 +94,7 @@ class FeatureCheck:
             "phase": self.feature.phase,
             "coverage": self.coverage,
             "contract": self.contract.to_dict() if self.contract else None,
+            "open_questions": list(self.open_questions),
             "issues": [issue.to_dict() for issue in self.issues],
             "errors": self.errors,
             "warnings": self.warnings,
@@ -137,6 +140,17 @@ class CheckReport:
             f"{self.unverified_requirements} unverified must FR(s)"
         )
 
+    @property
+    def open_questions(self) -> list[dict]:
+        combined: list[dict] = []
+        for feature in self.features:
+            for item in feature.open_questions:
+                combined.append({
+                    "feature": feature.feature.feature_id,
+                    **item,
+                })
+        return combined
+
     def to_dict(self) -> dict:
         return {
             "root": str(self.root),
@@ -147,10 +161,12 @@ class CheckReport:
                 "issues": [issue.to_dict() for issue in self.roadmap_issues],
             },
             "features": [feature.to_dict() for feature in self.features],
+            "open_questions": self.open_questions,
             "summary": {
                 "features": len(self.features),
                 "errors": self.errors,
                 "warnings": self.warnings,
+                "open_questions": len(self.open_questions),
                 "verified_requirements": self.verified_requirements,
                 "unverified_requirements": self.unverified_requirements,
             },
@@ -364,13 +380,29 @@ def _check_spec(feature: Feature, check: FeatureCheck) -> None:
     for duplicate in sorted({value for value in ids if ids.count(value) > 1}):
         check.add("error", "sdd.spec.duplicate_criterion", f"{where}: duplicate criterion {duplicate}")
 
+    behaviors_path = feature.directory / "behaviors.yaml"
+    behaviors_text = ""
+    if behaviors_path.is_file():
+        try:
+            behaviors_text = behaviors_path.read_text(encoding="utf-8")
+        except OSError:
+            behaviors_text = ""
+    check.open_questions = extract_open_questions(
+        body,
+        behaviors_text=behaviors_text,
+        spec_file=f"specs/{feature.feature_id}/spec.md",
+        behaviors_file=f"specs/{feature.feature_id}/behaviors.yaml",
+    )
+
     if feature.status in ("accepted",) and not str(meta.get("owner", "")).strip():
         check.add("error", "sdd.spec.owner", f"{where}: accepted features need an owner")
     if feature.status == "accepted":
-        questions = find_section(body, "Open questions") or ""
-        for line in questions.splitlines():
-            if re.match(r"^\s*[-*]\s+\[ \]", line):
-                check.add("error", "sdd.spec.open_question", f"{where}: accepted with an open question: {line.strip()}")
+        for oq in check.open_questions:
+            check.add(
+                "error",
+                "sdd.spec.open_question",
+                f"{oq['location']}: accepted with unresolved open question ({oq['id']}): {oq['question']}",
+            )
 
     check.coverage.update({
         "requirements": len(requirements),
@@ -652,6 +684,33 @@ def _check_contract(feature: Feature, check: FeatureCheck, contract: Contract | 
         "behaviors": len(contract.behaviors),
         "traces": len(contract.corpus),
     })
+    # Advisory boundary outcome coverage (does not add errors/warnings for existing packs).
+    declared_outcomes = sorted((contract.boundary or {}).get("outcomes") or {})
+    missing_boundary_cases: list[dict] = []
+    for behavior_id, behavior in sorted(contract.behaviors.items()):
+        outcomes_seen = sorted({
+            str(contract.corpus[str(tid)].get("outcome") or "")
+            for tid in (behavior.get("examples") or [])
+            if str(tid) in contract.corpus
+        })
+        has_error = any(
+            any(tok in oc.casefold() for tok in ("error", "fail", "invalid", "4xx", "5xx", "not-found", "denied", "reject"))
+            for oc in outcomes_seen
+        )
+        has_edge = any(
+            any(tok in oc.casefold() for tok in ("empty", "edge", "bound", "zero", "limit"))
+            for oc in outcomes_seen
+        )
+        if not has_error and not has_edge:
+            missing_boundary_cases.append({
+                "behavior": behavior_id,
+                "outcomes": outcomes_seen,
+                "hint": "consider adding an error, empty-input, or boundary case",
+            })
+    check.coverage["boundary_coverage"] = {
+        "declared_outcomes": declared_outcomes,
+        "missing_boundary_cases": missing_boundary_cases,
+    }
 
 
 def _check_validation(

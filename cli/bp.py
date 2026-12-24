@@ -292,6 +292,37 @@ def cmd_accept(args) -> int:
         return 1
     old = load_suite(_resolve(args.old, root))
     new = load_suite(_resolve(args.new, root))
+    # Hard-block accepting a suite whose feature spec still has unresolved open questions.
+    from sdd.model import discover_features, extract_open_questions, load_feature
+    from sdd.workspace import load_contract as _load_contract
+
+    target_pack = str(new.manifest.get("pack") or "")
+    for fdir in discover_features(root):
+        try:
+            feat = load_feature(fdir)
+            con = _load_contract(root, feat)
+        except Exception:  # noqa: BLE001
+            continue
+        if con is not None and con.pack_id and con.version is not None:
+            if f"{con.pack_id}@{con.version}" == target_pack:
+                beh_text = (
+                    (fdir / "behaviors.yaml").read_text(encoding="utf-8")
+                    if (fdir / "behaviors.yaml").is_file()
+                    else ""
+                )
+                oqs = extract_open_questions(
+                    feat.spec_body,
+                    behaviors_text=beh_text,
+                    spec_file=f"specs/{feat.feature_id}/spec.md",
+                    behaviors_file=f"specs/{feat.feature_id}/behaviors.yaml",
+                )
+                if oqs:
+                    for oq in oqs:
+                        print(
+                            f"error: {oq['location']}: unresolved open question ({oq['id']}): {oq['question']}",
+                            file=sys.stderr,
+                        )
+                    return 1
     result = audit_suite_change(old.path, new.path, change)
     for warning in result.warnings:
         print(f"warning: {warning}")
@@ -459,6 +490,21 @@ def cmd_metrics(args) -> int:
             runner_config=runner_config,
         )
         data["mutation_score"] = data["mutation"]["mutation_score"]
+    elif getattr(args, "auto_mutants", False):
+        from engine.mutation import run_auto_mutations
+
+        source = args.source or (contract.source if contract else "")
+        if not source:
+            raise ValueError("--auto-mutants needs --source or a runner.yaml source")
+        data["mutation"] = run_auto_mutations(
+            _resolve(source, root),
+            suite,
+            root=_suite_execution_root(suite, root),
+            project_root=root,
+            interpreter=interpreter,
+            runner_config=runner_config,
+        )
+        data["mutation_score"] = data["mutation"]["mutation_score"]
     if "mutation" in data:
         mutation = data["mutation"]
         print(
@@ -468,11 +514,22 @@ def cmd_metrics(args) -> int:
             file=sys.stderr,
         )
     if not any(key in data for key in ("flaky", "ambiguity", "diff_noise", "human_minutes", "mutation")):
-        raise ValueError("no metric inputs; pass --runs, --impl, --report, --human-minutes, or --mutants")
+        raise ValueError("no metric inputs; pass --runs, --impl, --report, --human-minutes, --mutants, or --auto-mutants")
     if args.format == "json":
         _write(json.dumps(data, ensure_ascii=False, indent=2) + "\n", args.out, root)
     else:
         _write(_metrics_markdown(data), args.out, root)
+    min_score = getattr(args, "min_mutation_score", None)
+    if min_score is not None:
+        if not (0.0 <= min_score <= 1.0):
+            raise ValueError(f"--min-mutation-score must be between 0.0 and 1.0, got {min_score}")
+        score = data.get("mutation_score")
+        if score is None or float(score) + 1e-12 < min_score:
+            print(
+                f"error: mutation score {score!r} is below --min-mutation-score {min_score}",
+                file=sys.stderr,
+            )
+            return 1
     return 0
 
 
@@ -494,7 +551,15 @@ def cmd_obligations(args) -> int:
 def cmd_protect(args) -> int:
     from engine.protection import main as protection_main
 
-    argv = ["--root", str(_root(args)), "--base", args.base, "--head", args.head, "--format", args.format]
+    argv = ["--root", str(_root(args)), "--format", args.format]
+    if args.pre_approval:
+        argv += ["--pre-approval", args.pre_approval]
+    if args.approval:
+        argv += ["--approval", args.approval]
+    if args.base:
+        argv += ["--base", args.base]
+    if args.head:
+        argv += ["--head", args.head]
     return protection_main(argv)
 
 
@@ -508,6 +573,11 @@ def cmd_gate(args) -> int:
         head=args.head,
         max_unverified=args.max_unverified,
         min_verified_ratio=args.min_verified_ratio,
+        features=args.feature,
+        holdout=args.holdout,
+        checkout_head=args.checkout_head,
+        auto_mutants=args.auto_mutants,
+        min_mutation_score=args.min_mutation_score,
     )
     if args.format == "json":
         _write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n", args.out, root)
@@ -518,10 +588,44 @@ def cmd_gate(args) -> int:
 
 def cmd_freeze(args) -> int:
     from engine.frozen import generate
+    from engine.frozen.generator import strip_holdout_traces
     from engine.validate import load_yaml
+    from sdd.model import extract_open_questions
 
     root = _root(args)
     feature, contract = _feature_contract(args.feature, root)
+    # Hard-block freezing specs with unresolved open questions (QG-04).
+    beh_path = contract.path / "behaviors.yaml"
+    beh_text = beh_path.read_text(encoding="utf-8") if beh_path.is_file() else ""
+    oqs = extract_open_questions(
+        feature.spec_body,
+        behaviors_text=beh_text,
+        spec_file=f"specs/{feature.feature_id}/spec.md",
+        behaviors_file=f"specs/{feature.feature_id}/behaviors.yaml",
+    )
+    if oqs:
+        for oq in oqs:
+            print(
+                f"error: {oq['location']}: unresolved open question ({oq['id']}): {oq['question']}",
+                file=sys.stderr,
+            )
+        return 1
+
+    # Strip private holdout traces before generating the frozen suite.
+    holdout_out = _resolve(args.holdout_out, root) if args.holdout_out else None
+    holdout_info = strip_holdout_traces(
+        contract.path,
+        holdout_out,
+        require_holdout=bool(args.require_holdout),
+    )
+    if holdout_info["stripped_now"]:
+        print(
+            f"stripped {holdout_info['stripped_now']} holdout trace(s) to {holdout_info['holdout_out']}",
+            file=sys.stderr,
+        )
+        # Reload contract after public corpus.jsonl / behaviors.yaml rewrite.
+        feature, contract = _feature_contract(args.feature, root)
+
     out = _resolve(args.out, root) if args.out else contract.suite_path(root)
     if out is None:
         raise ValueError(f"{feature.feature_id}: cannot derive a suite path")
@@ -532,11 +636,27 @@ def cmd_freeze(args) -> int:
             f"{contract.suite_name!r}; align `version` and the change scope instead of "
             "renaming the suite"
         )
+    boundary = load_yaml(contract.boundary_path)
+    pack = load_yaml(contract.path / "behaviors.yaml")
+    if getattr(args, "verify_discriminating", False):
+        from engine.discriminating import verify_discriminating
+
+        disc_errors = verify_discriminating(
+            boundary,
+            pack,
+            contract.corpus_path,
+            root=root,
+            runner_config=contract.runner_config() or None,
+        )
+        if disc_errors:
+            for err in disc_errors:
+                print(f"error: {err}", file=sys.stderr)
+            return 1
     for warning in _freeze_change_warnings(root, contract):
         print(f"bp: warning: {warning}", file=sys.stderr)
     generate(
-        load_yaml(contract.boundary_path),
-        load_yaml(contract.path / "behaviors.yaml"),
+        boundary,
+        pack,
         contract.corpus_path,
         out,
         root=root,
@@ -692,6 +812,17 @@ def _add_behavior_commands(sub) -> None:
     freeze.add_argument("--root", default=".", help="project root (default: current directory)")
     freeze.add_argument("--feature")
     freeze.add_argument("--out")
+    freeze.add_argument("--holdout-out", help="external JSONL path for stripped holdout traces")
+    freeze.add_argument(
+        "--require-holdout",
+        action="store_true",
+        help="require every behavior to have at least one holdout trace",
+    )
+    freeze.add_argument(
+        "--verify-discriminating",
+        action="store_true",
+        help="verify every behavior's public traces kill trivial stubs",
+    )
     freeze.set_defaults(func=cmd_freeze)
 
     metrics = sub.add_parser("metrics", help="flaky / ambiguity / diff-noise / human-minutes")
@@ -712,6 +843,16 @@ def _add_behavior_commands(sub) -> None:
     metrics.add_argument("--report")
     metrics.add_argument("--human-minutes")
     metrics.add_argument("--mutants", help="mutation YAML; requires --source or runner.yaml")
+    metrics.add_argument(
+        "--auto-mutants",
+        action="store_true",
+        help="generate deterministic AST mutants for Python source",
+    )
+    metrics.add_argument(
+        "--min-mutation-score",
+        type=float,
+        help="exit 1 if mutation score is below R (0.0-1.0)",
+    )
     metrics.add_argument("--format", choices=["json", "markdown"], default="json")
     metrics.add_argument("--out")
     metrics.set_defaults(func=cmd_metrics)
@@ -757,7 +898,9 @@ def _add_behavior_commands(sub) -> None:
         help="CI guard: audit base→candidate suite changes, deviations, and approval records",
     )
     protect.add_argument("--root", default=".", help="repository root")
-    protect.add_argument("--base", required=True, help="trusted base git ref")
+    protect.add_argument("--pre-approval", help="pre-approval base git ref for three-stage lineage check")
+    protect.add_argument("--approval", help="approval commit git ref (Commit 1) for three-stage lineage check")
+    protect.add_argument("--base", help="trusted base (or contract) git ref")
     protect.add_argument("--head", default="HEAD", help="candidate git ref")
     protect.add_argument("--format", choices=["json", "markdown"], default="json")
     protect.set_defaults(func=cmd_protect)
@@ -768,7 +911,41 @@ def _add_behavior_commands(sub) -> None:
     )
     gate.add_argument("--root", default=".", help="repository root (default: current directory)")
     gate.add_argument("--base", help="optional trusted base git ref for bp protect")
-    gate.add_argument("--head", default="HEAD", help="candidate git ref (default: HEAD)")
+    gate.add_argument("--head", default=None, help="candidate git ref (exports clean tree when specified)")
+    gate.add_argument(
+        "--feature",
+        action="append",
+        default=[],
+        metavar="FEATURE_ID",
+        help="include a candidate feature not yet accepted on roadmap (repeatable)",
+    )
+    gate.add_argument(
+        "--holdout",
+        metavar="JSONL_OR_DIR",
+        help="external private holdout corpus JSONL file or directory",
+    )
+    gate.add_argument(
+        "--checkout-head",
+        action="store_true",
+        default=None,
+        help="export exact --head Git tree into a clean temp dir for dynamic checks",
+    )
+    gate.add_argument(
+        "--no-checkout-head",
+        action="store_false",
+        dest="checkout_head",
+        help="run dynamic checks directly on the working tree",
+    )
+    gate.add_argument(
+        "--auto-mutants",
+        action="store_true",
+        help="run deterministic AST auto-mutants against each feature's frozen suite",
+    )
+    gate.add_argument(
+        "--min-mutation-score",
+        type=float,
+        help="fail if mutation score is below R (0.0-1.0)",
+    )
     gate.add_argument("--max-unverified", type=int, help="fail if unverified must FR count exceeds N")
     gate.add_argument(
         "--min-verified-ratio",

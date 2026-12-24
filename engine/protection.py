@@ -691,17 +691,162 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
     return result
 
 
+_PROTECTED_PREFIXES = (
+    "specs/",
+    "tests/frozen/",
+    "changes/",
+    "ledger/",
+    "corpus/",
+    ".github/",
+    "AGENTS.md",
+)
+_CHG_PATH_RE = re.compile(r"^changes/CHG-[A-Za-z0-9._-]+\.ya?ml$")
+
+
+def _is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
+    return _git(root, "merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
+
+
+def _is_protected_path(path: str) -> bool:
+    norm = path.replace("\\", "/")
+    for prefix in _PROTECTED_PREFIXES:
+        if prefix.endswith("/"):
+            if norm.startswith(prefix):
+                return True
+        elif norm == prefix:
+            return True
+    return False
+
+
+def report_three_stage(
+    root: str | Path,
+    *,
+    pre_approval: str,
+    approval: str,
+    contract: str,
+    candidate: str | None = None,
+) -> ProtectionReport:
+    """Three-stage lineage audit:
+
+    1. `pre_approval -> approval`: ONLY `changes/CHG-*.yaml` may be added or
+       modified (plus `ledger/known-deviations.yaml` ONLY when an added/modified
+       `CHG` on `approval` explicitly sets `allow_known_deviations: true` or a
+       non-empty `known_deviations` list).
+    2. `approval -> contract`: full `bp protect` audit against accepted change
+       scopes already on `approval`.
+    3. `contract -> candidate` (optional): zero diff on protected paths.
+    """
+    repo = Path(root).resolve()
+    pre_sha = _verify_ref(repo, pre_approval)
+    app_sha = _verify_ref(repo, approval)
+    con_sha = _verify_ref(repo, contract)
+    cand_sha = _verify_ref(repo, candidate) if candidate else con_sha
+
+    combined = ProtectionReport(base=pre_sha, head=cand_sha)
+
+    # Verify ancestry chain.
+    if not _is_ancestor(repo, pre_sha, app_sha):
+        combined.errors.append(
+            f"approval commit {app_sha[:12]} does not descend from pre-approval commit {pre_sha[:12]}"
+        )
+        return combined
+    if not _is_ancestor(repo, app_sha, con_sha):
+        combined.errors.append(
+            f"contract commit {con_sha[:12]} does not descend from approval commit {app_sha[:12]}"
+        )
+        return combined
+    if candidate and not _is_ancestor(repo, con_sha, cand_sha):
+        combined.errors.append(
+            f"candidate commit {cand_sha[:12]} does not descend from contract commit {con_sha[:12]}"
+        )
+        return combined
+
+    # Segment 1: pre_approval -> approval
+    seg1_changed = _changed_paths(repo, pre_sha, app_sha)
+    seg1_paths = [p for _, p in seg1_changed]
+    allow_kd = False
+    for path in seg1_paths:
+        if _CHG_PATH_RE.match(path):
+            raw = _file_at_ref(repo, app_sha, path)
+            if raw is not None:
+                try:
+                    data = safe_load_yaml(raw.decode("utf-8"))
+                except (UnicodeDecodeError, yaml.YAMLError):
+                    data = None
+                if isinstance(data, dict):
+                    kd_list = data.get("known_deviations")
+                    if data.get("allow_known_deviations") is True or (
+                        isinstance(kd_list, list) and len(kd_list) > 0
+                    ):
+                        allow_kd = True
+    for status, path in seg1_changed:
+        if _CHG_PATH_RE.match(path):
+            continue
+        if path == "ledger/known-deviations.yaml" and allow_kd:
+            continue
+        combined.errors.append(
+            f"approval segment ({pre_sha[:12]}..{app_sha[:12]}): forbidden {status} change to {path}; "
+            "approval commit may only modify changes/CHG-*.yaml "
+            "(or ledger/known-deviations.yaml when authorized by the CHG)"
+        )
+
+    # Segment 2: approval -> contract
+    seg2 = report(repo, app_sha, con_sha)
+    combined.errors.extend(seg2.errors)
+    combined.warnings.extend(seg2.warnings)
+    combined.requires_review.extend(seg2.requires_review)
+    combined.suites.extend(seg2.suites)
+    combined.known_deviations.extend(seg2.known_deviations)
+    combined.accepted_change_sources.extend(seg2.accepted_change_sources)
+
+    # Segment 3: contract -> candidate
+    if candidate and cand_sha != con_sha:
+        seg3_changed = _changed_paths(repo, con_sha, cand_sha)
+        for status, path in seg3_changed:
+            if _is_protected_path(path):
+                combined.errors.append(
+                    f"candidate segment ({con_sha[:12]}..{cand_sha[:12]}): forbidden {status} "
+                    f"change to protected path {path}"
+                )
+
+    return combined
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Protect the oracle, change scopes, and acceptance records in CI."
     )
-    parser.add_argument("--base", required=True, help="trusted base git ref")
+    parser.add_argument("--pre-approval", help="pre-approval base git ref for three-stage lineage check")
+    parser.add_argument("--approval", help="approval commit git ref (Commit 1) for three-stage lineage check")
+    parser.add_argument("--base", help="trusted base (or contract) git ref")
     parser.add_argument("--head", default="HEAD", help="candidate git ref (default: HEAD)")
     parser.add_argument("--root", default=".", help="repository root")
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     args = parser.parse_args(argv)
     try:
-        result = report(args.root, args.base, args.head)
+        if args.pre_approval:
+            if not args.approval:
+                raise ValueError("--pre-approval requires --approval <approval_commit>")
+            if args.base:
+                result = report_three_stage(
+                    args.root,
+                    pre_approval=args.pre_approval,
+                    approval=args.approval,
+                    contract=args.base,
+                    candidate=args.head,
+                )
+            else:
+                result = report_three_stage(
+                    args.root,
+                    pre_approval=args.pre_approval,
+                    approval=args.approval,
+                    contract=args.head,
+                    candidate=None,
+                )
+        else:
+            if not args.base:
+                raise ValueError("--base is required")
+            result = report(args.root, args.base, args.head)
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

@@ -33,7 +33,7 @@ class RunResult:
     filters: dict = field(default_factory=dict)
 
     def ok(self) -> bool:
-        return not self.failures
+        return self.cases > 0 and not self.failures
 
 
 def run_suite(
@@ -64,6 +64,8 @@ def run_suite(
     )
     selected_ids = {trace.id for trace in selected}
     cases = [case for case in suite.cases if case.trace in selected_ids]
+    if not cases:
+        raise SuiteError(["0 frozen cases selected/executed (fail-closed)"])
     by_id = {trace.id: trace for trace in selected}
     with suite.execution_root(root) as base:
         actuals = run_traces(

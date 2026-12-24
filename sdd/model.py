@@ -346,6 +346,108 @@ def mentions_placeholder(text: str) -> list[str]:
     return sorted(set(m.group(0) for m in PLACEHOLDER_RE.finditer(text)))
 
 
+_OPEN_Q_HEADING_RE = re.compile(r"^(#{1,6})\s+Open\s+Questions?\b.*$", re.I)
+_ANY_HEADING_RE = re.compile(r"^(#{1,6})\s+")
+_UNCHECKED_TASK_RE = re.compile(r"^\s*(?:[-*]|\d+\.)\s+\[\s\]\s+(.*\S)\s*$")
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[-*]|\d+\.)\s+(?!\[[xX]\])(.*\S)\s*$")
+_OQ_PLACEHOLDER_RE = re.compile(r"(?:\b(?:TODO|TBD|FIXME|NEEDS CLARIFICATION)\b|\?\?\?)")
+_NONE_LINE_RE = re.compile(r"^(?:\(?none\)?|n/?a|-|—|无|暂无)\.?$", re.I)
+
+
+def extract_open_questions(
+    spec_body: str,
+    *,
+    behaviors_text: str = "",
+    spec_file: str = "spec.md",
+    behaviors_file: str = "behaviors.yaml",
+) -> list[dict]:
+    """Extract unresolved open questions, unchecked tasks, and placeholders.
+
+    Detects:
+      1. Any heading level matching `Open Question(s)`: unchecked task items
+         (`- [ ]` / `1. [ ]`) and non-empty unresolved bullets/numbered items.
+      2. Any unchecked task item (`- [ ]` / `1. [ ]`) anywhere in `spec.md`.
+      3. `TBD` / `TODO` / `FIXME` / `NEEDS CLARIFICATION` / `???` in
+         `Requirements` or `Open questions` sections, or in `behaviors.yaml`.
+    """
+    found: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(location: str, question: str) -> None:
+        cleaned = question.strip()
+        if not cleaned:
+            return
+        key = (location, cleaned)
+        if key not in seen:
+            seen.add(key)
+            found.append(key)
+
+    lines = spec_body.splitlines()
+    in_oq_level: int | None = None
+    in_req_level: int | None = None
+    in_fence = False
+
+    for lineno, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+
+        hmatch = _ANY_HEADING_RE.match(line)
+        if hmatch:
+            level = len(hmatch.group(1))
+            if in_oq_level is not None and level <= in_oq_level:
+                in_oq_level = None
+            if in_req_level is not None and level <= in_req_level:
+                in_req_level = None
+            if _OPEN_Q_HEADING_RE.match(line):
+                in_oq_level = level
+                continue
+            if re.match(r"^#{1,6}\s+Requirements\b", line, re.I):
+                in_req_level = level
+                continue
+
+        loc = f"{spec_file}:{lineno}"
+        tmatch = _UNCHECKED_TASK_RE.match(line)
+        if tmatch:
+            add(loc, tmatch.group(1))
+            continue
+
+        if in_oq_level is not None:
+            lmatch = _LIST_ITEM_RE.match(line)
+            if lmatch:
+                text = lmatch.group(1).strip()
+                # Ignore markdown checked items already skipped, and "none" placeholders.
+                if text and not _NONE_LINE_RE.match(text):
+                    add(loc, text)
+                continue
+            if _OQ_PLACEHOLDER_RE.search(line):
+                add(loc, stripped)
+                continue
+        elif in_req_level is not None and _OQ_PLACEHOLDER_RE.search(line):
+            add(loc, stripped)
+            continue
+
+        # Catch explicit `???` anywhere outside fenced blocks in spec.md.
+        if "???" in line:
+            add(loc, stripped)
+
+    if behaviors_text:
+        for lineno, line in enumerate(behaviors_text.splitlines(), 1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if _OQ_PLACEHOLDER_RE.search(line):
+                add(f"{behaviors_file}:{lineno}", stripped)
+
+    return [
+        {"id": f"OQ-{idx:03d}", "location": loc, "question": q}
+        for idx, (loc, q) in enumerate(found, 1)
+    ]
+
+
 def human_list(values) -> str:
     values = list(values)
     if not values:

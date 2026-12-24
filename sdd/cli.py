@@ -48,14 +48,40 @@ def cmd_new(args) -> int:
 
 
 def cmd_check(args) -> int:
-    report = check_root(_root(args.root), args.features)
+    root = _root(args.root)
+    report = check_root(root, args.features)
+    if args.strict and report.open_questions:
+        from sdd.check import Issue
+
+        for feature in report.features:
+            for oq in feature.open_questions:
+                msg = f"{oq['location']}: unresolved open question ({oq['id']}): {oq['question']}"
+                if not any(i.code == "sdd.spec.open_question" and i.message == msg for i in feature.issues):
+                    feature.issues.append(Issue("error", "sdd.spec.open_question", msg))
+    if getattr(args, "verify_discriminating", False):
+        from engine.discriminating import verify_discriminating
+        from sdd.check import Issue
+
+        for feature in report.features:
+            contract = feature.contract
+            if contract is None or contract.errors or not contract.boundary or not contract.corpus_path:
+                continue
+            disc_errors = verify_discriminating(
+                contract.boundary,
+                contract.pack,
+                contract.corpus_path,
+                root=root,
+                runner_config=contract.runner_config() or None,
+            )
+            for err in disc_errors:
+                feature.issues.append(Issue("error", "sdd.contract.non_discriminating", err))
     if args.json:
         sys.stdout.write(json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n")
     else:
         sys.stdout.write(format_text(report) + "\n")
     if report.errors:
         return 1
-    if args.strict and report.warnings:
+    if args.strict and (report.warnings or report.open_questions):
         return 1
     return 0
 
@@ -138,7 +164,12 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("features", nargs="*", metavar="FEATURE")
     check.add_argument("--root", default=DEFAULT_ROOT)
     check.add_argument("--json", action="store_true")
-    check.add_argument("--strict", action="store_true", help="fail on warnings too")
+    check.add_argument("--strict", action="store_true", help="fail on warnings and unresolved open questions too")
+    check.add_argument(
+        "--verify-discriminating",
+        action="store_true",
+        help="verify every behavior's public traces kill trivial stubs",
+    )
     check.set_defaults(func=cmd_check)
 
     trace = sub.add_parser("trace", help="requirement -> task -> behavior -> trace matrix")

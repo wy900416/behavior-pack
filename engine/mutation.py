@@ -13,6 +13,8 @@ file.
 from __future__ import annotations
 
 import argparse
+import ast
+import copy
 import json
 import os
 import shutil
@@ -286,6 +288,265 @@ def to_markdown(data: dict) -> str:
         failing = ", ".join(result["failing"]) or ("error: " + result["error"] if result["error"] else "-")
         lines.append(f"| {result['id']} | {'yes' if result['killed'] else 'NO'} | {failing} |")
     return "\n".join(lines) + "\n"
+
+
+def _ast_mutate_source(source_code: str, max_mutants: int = 30) -> list[tuple[str, str, str]]:
+    """Deterministically generate (id, description, mutated_code) via Python AST."""
+    try:
+        tree = ast.parse(source_code)
+    except SyntaxError:
+        return []
+
+    cmp_flips = {
+        ast.Eq: ast.NotEq,
+        ast.NotEq: ast.Eq,
+        ast.Lt: ast.LtE,
+        ast.LtE: ast.Lt,
+        ast.Gt: ast.GtE,
+        ast.GtE: ast.Gt,
+        ast.In: ast.NotIn,
+        ast.NotIn: ast.In,
+        ast.Is: ast.IsNot,
+        ast.IsNot: ast.Is,
+    }
+    bool_flips = {
+        ast.And: ast.Or,
+        ast.Or: ast.And,
+    }
+
+    # Skip docstrings by tracking module/class/function first Expr(Constant(str)).
+    docstring_nodes: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.body and isinstance(node.body[0], ast.Expr):
+                val = node.body[0].value
+                if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                    docstring_nodes.add(id(val))
+
+    # Skip `if __name__ == "__main__":` guards so CLI entrypoints keep executing.
+    main_guard_nodes: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Compare):
+            left = node.test.left
+            if (
+                isinstance(left, ast.Name)
+                and left.id == "__name__"
+                and len(node.test.comparators) == 1
+                and isinstance(node.test.comparators[0], ast.Constant)
+                and node.test.comparators[0].value == "__main__"
+            ):
+                main_guard_nodes.add(id(node))
+                main_guard_nodes.add(id(node.test))
+                main_guard_nodes.add(id(node.test.comparators[0]))
+
+    candidates: list[tuple[tuple[int, ...], str]] = []
+    # Collect node paths deterministically in pre-order traversal.
+    def collect(node: ast.AST, path: tuple[int, ...]) -> None:
+        if id(node) in main_guard_nodes:
+            return
+        if isinstance(node, ast.Compare) and node.ops and type(node.ops[0]) in cmp_flips:
+            candidates.append((path, "cmp_flip"))
+        elif isinstance(node, ast.BoolOp) and type(node.op) in bool_flips:
+            candidates.append((path, "bool_flip"))
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            candidates.append((path, "not_remove"))
+        elif isinstance(node, ast.If):
+            candidates.append((path, "if_invert"))
+        elif isinstance(node, ast.Return) and node.value is not None and not (
+            isinstance(node.value, ast.Constant) and node.value.value is None
+        ):
+            candidates.append((path, "return_none"))
+        elif isinstance(node, ast.Constant) and id(node) not in docstring_nodes:
+            if isinstance(node.value, bool):
+                candidates.append((path, "bool_const"))
+            elif isinstance(node.value, int) and not isinstance(node.value, bool):
+                candidates.append((path, "int_const"))
+            elif isinstance(node.value, str) and node.value:
+                candidates.append((path, "str_const"))
+
+        for idx, child in enumerate(ast.iter_child_nodes(node)):
+            collect(child, path + (idx,))
+
+    collect(tree, ())
+
+    def node_at(root_node: ast.AST, path: tuple[int, ...]) -> ast.AST:
+        cur = root_node
+        for idx in path:
+            cur = list(ast.iter_child_nodes(cur))[idx]
+        return cur
+
+    mutants: list[tuple[str, str, str]] = []
+    seen_code: set[str] = {source_code}
+    for path, kind in candidates:
+        if len(mutants) >= max_mutants:
+            break
+        cloned = copy.deepcopy(tree)
+        target = node_at(cloned, path)
+        desc = kind
+        if kind == "cmp_flip" and isinstance(target, ast.Compare):
+            old_op = target.ops[0]
+            new_op = cmp_flips[type(old_op)]()
+            target.ops[0] = new_op
+            desc = f"flip {type(old_op).__name__}->{type(new_op).__name__}"
+        elif kind == "bool_flip" and isinstance(target, ast.BoolOp):
+            old_op = target.op
+            new_op = bool_flips[type(old_op)]()
+            target.op = new_op
+            desc = f"flip {type(old_op).__name__}->{type(new_op).__name__}"
+        elif kind == "not_remove" and isinstance(target, ast.UnaryOp):
+            # Replace via parent lookup.
+            if path:
+                parent = node_at(cloned, path[:-1])
+                for field_name, value in ast.iter_fields(parent):
+                    if value is target:
+                        setattr(parent, field_name, target.operand)
+                        break
+                    elif isinstance(value, list) and target in value:
+                        value[value.index(target)] = target.operand
+                        break
+                desc = "remove unary not"
+            else:
+                continue
+        elif kind == "if_invert" and isinstance(target, ast.If):
+            target.test = ast.UnaryOp(op=ast.Not(), operand=target.test)
+            desc = "invert if condition"
+        elif kind == "return_none" and isinstance(target, ast.Return):
+            target.value = ast.Constant(value=None)
+            desc = "replace return with None"
+        elif kind == "bool_const" and isinstance(target, ast.Constant):
+            target.value = not target.value
+            desc = f"flip bool constant to {target.value}"
+        elif kind == "int_const" and isinstance(target, ast.Constant) and isinstance(target.value, int):
+            target.value = target.value + 1
+            desc = f"increment int constant to {target.value}"
+        elif kind == "str_const" and isinstance(target, ast.Constant) and isinstance(target.value, str):
+            target.value = ""
+            desc = "clear string constant"
+        else:
+            continue
+
+        ast.fix_missing_locations(cloned)
+        try:
+            mutated = ast.unparse(cloned) + "\n"
+        except Exception:  # noqa: BLE001
+            continue
+        if mutated in seen_code:
+            continue
+        seen_code.add(mutated)
+        line_no = getattr(target, "lineno", 0)
+        mutants.append((f"AST-{len(mutants) + 1:03d}", f"L{line_no}: {desc}", mutated))
+    return mutants
+
+
+def run_auto_mutations(
+    source: str | Path,
+    suite: Suite,
+    root: str | Path | None = None,
+    *,
+    project_root: str | Path | None = None,
+    interpreter: Sequence[str] | None = None,
+    runner_config: dict | None = None,
+    max_mutants: int = 30,
+) -> dict:
+    """Generate deterministic AST mutants for a Python source and run the suite."""
+    path = Path(source).resolve()
+    if not path.is_file():
+        raise MutationError(f"{path}: source file not found")
+    if not is_python_runner(path, interpreter):
+        return {
+            "source": str(path),
+            "suite": suite.suite_id,
+            "total": 0,
+            "killed": 0,
+            "survived": 0,
+            "mutation_score": None,
+            "skipped": True,
+            "reason": "non-Python runner",
+            "results": [],
+        }
+    project = (
+        Path(project_root).resolve()
+        if project_root is not None
+        else Path(root).resolve()
+        if root is not None
+        else Path.cwd().resolve()
+    )
+    try:
+        source_rel = path.relative_to(project)
+    except ValueError as exc:
+        raise MutationError(f"{path}: source is outside project root {project}") from exc
+
+    original_text = path.read_text(encoding="utf-8")
+    generated = _ast_mutate_source(original_text, max_mutants=max_mutants)
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        ignored: set[str] = set()
+        for name in names:
+            if name in {
+                ".git", "__pycache__", ".venv", "node_modules",
+                ".pytest_cache", ".mypy_cache", ".ruff_cache",
+            }:
+                ignored.add(name)
+        rel = Path(directory).resolve().relative_to(project).as_posix()
+        if rel == "tests" and "frozen" in names:
+            ignored.add("frozen")
+        if rel == "ledger":
+            ignored.update(name for name in ("evidence", "acceptance") if name in names)
+        return ignored
+
+    results: list[dict] = []
+    with tempfile.TemporaryDirectory(prefix="bp-auto-mutants-") as tmp, suite.execution_root(root) as exec_base:
+        mirror = Path(tmp) / "tree"
+        shutil.copytree(project, mirror, ignore=ignore)
+        copied_source = mirror / source_rel
+        baseline_bytecode = {
+            compiled
+            for pattern in ("*.pyc", "*.pyo")
+            for compiled in mirror.rglob(pattern)
+        }
+        mutation_env = {"PYTHONDONTWRITEBYTECODE": "1"}
+        for mid, desc, mutated_code in generated:
+            try:
+                copied_source.write_text(mutated_code, encoding="utf-8", newline="\n")
+                try:
+                    run = run_suite(
+                        suite,
+                        copied_source,
+                        root=exec_base,
+                        interpreter=interpreter,
+                        runner_config=runner_config,
+                        env=mutation_env,
+                    )
+                    failing = [f.trace for f in run.failures]
+                    killed = bool(run.failures)
+                    error = None
+                except RunnerError as exc:
+                    failing = []
+                    killed = True
+                    error = str(exc)
+                results.append({
+                    "id": mid,
+                    "file": source_rel.as_posix(),
+                    "description": desc,
+                    "killed": killed,
+                    "failing": failing,
+                    "error": error,
+                })
+            finally:
+                copied_source.write_text(original_text, encoding="utf-8", newline="\n")
+                _purge_python_cache(mirror, keep=baseline_bytecode)
+
+    killed_count = sum(1 for r in results if r["killed"])
+    total = len(results)
+    return {
+        "source": str(path),
+        "suite": suite.suite_id,
+        "total": total,
+        "killed": killed_count,
+        "survived": total - killed_count,
+        "mutation_score": round(killed_count / total, 4) if total else 0.0,
+        "results": results,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
