@@ -418,6 +418,37 @@ def _load_corpus_ids_at_ref(root: Path, ref: str, feature_dir: str) -> set[str]:
     return ids
 
 
+def _feature_pack_id_at_ref(root: Path, ref: str, feature_dir: str) -> str:
+    beh_raw = _file_at_ref(root, ref, f"{feature_dir}/behaviors.yaml")
+    if beh_raw is None:
+        return ""
+    try:
+        pack = safe_load_yaml(beh_raw.decode("utf-8", "replace")) or {}
+    except yaml.YAMLError:
+        return ""
+    if not isinstance(pack, dict):
+        return ""
+    return str(pack.get("pack") or "").strip()
+
+
+def _authorized_unverified_change(
+    feature_name: str,
+    base_pack: str,
+    requirement_id: str,
+    accepted: list[Change],
+) -> Change | None:
+    for change in accepted:
+        if requirement_id not in change.unverified_requirements:
+            continue
+        if change.feature:
+            if change.feature == feature_name:
+                return change
+            continue
+        if base_pack and _pack_id(change.pack) == base_pack:
+            return change
+    return None
+
+
 def _feature_requirement_states_at_ref(
     root: Path,
     ref: str,
@@ -569,7 +600,8 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
         )
 
     # Ratchet: a `must` FR that was TR-verified on the base branch cannot be
-    # silently downgraded to `unverified` in the candidate.
+    # silently downgraded to `unverified` in the candidate unless an accepted
+    # change scope already on the base branch authorizes it.
     touched_features: set[str] = set()
     for path in changed_paths:
         parts = Path(path).parts
@@ -584,12 +616,22 @@ def report(root: str | Path, base: str, head: str) -> ProtectionReport:
         base_verified, _ = _feature_requirement_states_at_ref(root, base_sha, feature_dir)
         if not base_verified:
             continue
+        feature_name = Path(feature_dir).name
+        base_pack = _feature_pack_id_at_ref(root, base_sha, feature_dir)
         _, head_unverified = _feature_requirement_states_at_ref(root, head_sha, feature_dir)
         for rid in sorted(base_verified & head_unverified):
-            result.errors.append(
-                f"{feature_dir}: {rid} downgraded from TR-verified on base to unverified "
-                "on candidate; removing TR coverage requires base-branch approval"
-            )
+            auth = _authorized_unverified_change(feature_name, base_pack, rid, accepted)
+            if auth is not None:
+                result.warnings.append(
+                    f"{feature_dir}: {rid} downgraded from TR-verified to unverified "
+                    f"(authorized by {auth.change})"
+                )
+            else:
+                result.errors.append(
+                    f"{feature_dir}: {rid} downgraded from TR-verified on base to unverified "
+                    f"on candidate; add an accepted base-branch change scope listing `{rid}` "
+                    "under `unverified_requirements`"
+                )
 
     reviewed_paths: list[tuple[str, str]] = []
     patterns = (

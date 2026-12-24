@@ -30,6 +30,8 @@ class Change:
     reason: str = ""
     owner: str = ""
     declared_at: str | None = None
+    feature: str = ""
+    unverified_requirements: frozenset[str] = frozenset()
 
     @property
     def approved(self) -> bool:
@@ -53,6 +55,22 @@ def change_from_dict(data: dict) -> Change:
         behaviors = []
     if len(set(behaviors)) != len(behaviors):
         errors.append("behaviors must not contain duplicates")
+    unverified_raw = data.get("unverified_requirements")
+    unverified: list[str] = []
+    if unverified_raw is not None:
+        if (
+            not isinstance(unverified_raw, list)
+            or not all(isinstance(item, str) and item.strip() for item in unverified_raw)
+        ):
+            errors.append("unverified_requirements must be a list of requirement ids")
+        else:
+            unverified = [item.strip() for item in unverified_raw]
+            if len(set(unverified)) != len(unverified):
+                errors.append("unverified_requirements must not contain duplicates")
+    feature_val = data.get("feature", "")
+    if feature_val is not None and not isinstance(feature_val, str):
+        errors.append("feature must be a string")
+        feature_val = ""
     if errors:
         raise ChangeError("; ".join(errors))
     return Change(
@@ -64,6 +82,8 @@ def change_from_dict(data: dict) -> Change:
         reason=str(data.get("reason", "")),
         owner=str(data.get("owner", "")),
         declared_at=data.get("declared_at"),
+        feature=str(feature_val or "").strip(),
+        unverified_requirements=frozenset(unverified),
     )
 
 

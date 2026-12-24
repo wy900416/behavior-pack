@@ -173,6 +173,80 @@ declared_at: 2026-01-02
             result.errors,
         )
 
+    def test_downgrading_verified_must_fr_allowed_by_base_change_scope(self):
+        val = self.root / "specs/001-demo/validation.md"
+        val.write_text(
+            val.read_text(encoding="utf-8").replace(
+                "unverified: unit test fixture; tests/test_demo.py::DemoTest::test_demo",
+                "`bp check --feature 001-demo` -> TR-0001 clean",
+            ),
+            encoding="utf-8",
+        )
+        write(self.root / "changes/CHG-9.yaml", """\
+change: CHG-9
+pack: demo/cli@1
+boundary: demo@1
+feature: 001-demo
+behaviors: [BEH-DEMO-001]
+unverified_requirements: [FR-001]
+reason: unmask bogus behavior mapping
+owner: tester
+status: accepted
+declared_at: 2026-01-02
+""")
+        base = commit_all(self.root, "base verified with change scope")
+        val.write_text(
+            val.read_text(encoding="utf-8").replace(
+                "`bp check --feature 001-demo` -> TR-0001 clean",
+                "unverified: does not belong to demo CLI seam",
+            ),
+            encoding="utf-8",
+        )
+        self.advance()
+        result = report(self.root, base, "HEAD")
+        self.assertTrue(result.ok(), result.errors)
+        self.assertTrue(
+            any("authorized by CHG-9" in warning for warning in result.warnings),
+            result.warnings,
+        )
+
+    def test_candidate_cannot_self_authorize_unverified_downgrade(self):
+        val = self.root / "specs/001-demo/validation.md"
+        val.write_text(
+            val.read_text(encoding="utf-8").replace(
+                "unverified: unit test fixture; tests/test_demo.py::DemoTest::test_demo",
+                "`bp check --feature 001-demo` -> TR-0001 clean",
+            ),
+            encoding="utf-8",
+        )
+        base = commit_all(self.root, "base verified")
+        write(self.root / "changes/CHG-9.yaml", """\
+change: CHG-9
+pack: demo/cli@1
+boundary: demo@1
+feature: 001-demo
+behaviors: [BEH-DEMO-001]
+unverified_requirements: [FR-001]
+reason: attempt self-authorization
+owner: tester
+status: accepted
+declared_at: 2026-01-02
+""")
+        val.write_text(
+            val.read_text(encoding="utf-8").replace(
+                "`bp check --feature 001-demo` -> TR-0001 clean",
+                "unverified: dropped trace",
+            ),
+            encoding="utf-8",
+        )
+        self.advance()
+        result = report(self.root, base, "HEAD")
+        self.assertFalse(result.ok())
+        self.assertTrue(
+            any("FR-001" in error and "downgraded from TR-verified" in error for error in result.errors),
+            result.errors,
+        )
+
     def test_contract_and_gate_changes_require_host_review(self):
         behaviors = self.root / "specs/001-demo/behaviors.yaml"
         behaviors.write_text(
